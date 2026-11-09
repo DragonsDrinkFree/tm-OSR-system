@@ -1,0 +1,27 @@
+/* Theme tokens arrive from the app, so this follows whichever theme is showing (Burnished Bronze included). */
+:root { color-scheme: dark; }
+body { margin: 0; padding: var(--space-4, 16px); background: var(--bg-main); color: var(--text);
+  font-family: var(--font-ui, sans-serif); font-size: var(--font-size-md, 14px); }
+h1 { margin: 0 0 var(--space-3, 12px); color: var(--text-strong); font-size: var(--font-size-xl, 20px); }
+h2 { margin: var(--space-4, 16px) 0 var(--space-2, 8px); color: var(--accent); font-size: var(--font-size-md, 14px);
+  text-transform: uppercase; letter-spacing: .06em; }
+.muted { color: var(--text-muted); }
+nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3, 12px); }
+nav.tabs button { background: transparent; color: var(--text-muted); border: 0; border-bottom: 2px solid transparent;
+  padding: 6px 12px; cursor: pointer; font: inherit; }
+nav.tabs button[aria-selected='true'] { color: var(--accent); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
+th { color: var(--text-muted); font-weight: 600; font-size: var(--font-size-sm, 12px); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+select, input[type='number'] { background: var(--bg-input, var(--bg-raised)); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 6px; font: inherit; }
+input[type='number'] { width: 7em; }
+button.primary { background: var(--accent); color: var(--accent-contrast); border: 0; border-radius: 4px; padding: 6px 14px;
+  cursor: pointer; font: inherit; font-weight: 600; }
+button.primary:disabled { opacity: .5; cursor: default; }
+button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0; text-align: left; }
+.row { display: flex; align-items: center; gap: var(--space-2, 8px); flex-wrap: wrap; margin: var(--space-2, 8px) 0; }
+.note { font-size: var(--font-size-sm, 12px); color: var(--text-faint, var(--text-muted)); }
+.total { font-weight: 700; color: var(--text-strong); }

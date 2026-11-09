@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OSR tools</title>
+    <link rel="stylesheet" href="osr.css" />
+  </head>
+  <body>
+    <main>
+      <h1>OSR tools</h1>
+      <p class="muted">Rest or let time pass for the active party: spell slots, ability uses and runes refresh by their period. The same options are in the Widgets menu.</p>
+      <div class="row">
+        <button type="button" class="primary" data-period="rest">The party rests</button>
+        <button type="button" class="primary" data-period="day">A day passes</button>
+        <button type="button" class="primary" data-period="week">A week passes</button>
+        <button type="button" class="primary" data-period="month">A month passes</button>
+      </div>
+      <p id="status" class="note" role="status"></p>
+    </main>
+    <script>
+      document.querySelectorAll('button[data-period]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          try {
+            const r = await tavern.actions.run('refresh', { period: b.dataset.period });
+            document.getElementById('status').textContent = r && r.error ? r.error : 'Done.';
+          } catch (e) { document.getElementById('status').textContent = String(e.message || e); }
+        }));
+    </script>
+  </body>
+</html>

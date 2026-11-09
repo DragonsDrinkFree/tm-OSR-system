@@ -1,0 +1,20 @@
+{
+  "type": "osr.character",
+  "data": {
+    "abilities": {
+      "str": 16,
+      "dex": 8,
+      "con": 3,
+      "int": 10,
+      "wis": 13,
+      "cha": 18
+    },
+    "attack": 1,
+    "saves": [
+      {
+        "label": "Death",
+        "target": 12
+      }
+    ]
+  }
+}

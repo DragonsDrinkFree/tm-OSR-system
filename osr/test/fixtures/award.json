@@ -1,0 +1,12 @@
+{
+  "action": "award-xp",
+  "doc": "party",
+  "as": { "role": "gm" },
+  "args": { "monsterXp": 100 },
+  "world": [
+    { "id": "party", "type": "core.party", "name": "Party", "data": { "members": ["pc", "ret"] }, "flags": { "osr": { "retainers": { "ret": { "retainer": true, "xpShare": "1/2", "lootShare": "1/2" } } } } },
+    { "id": "pc", "type": "osr.character", "name": "Hero", "data": { "xp": 0, "abilities": { "str": 10 } } },
+    { "id": "ret", "type": "osr.character", "name": "Torchbearer", "data": { "xp": 0 } },
+    { "id": "gold", "parentId": "pc", "type": "osr.treasure", "name": "Gold", "data": { "value": 1, "denomination": "gp", "quantity": 300, "givesXp": true } }
+  ]
+}

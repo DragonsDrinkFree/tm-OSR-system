@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Party</title>
+    <link rel="stylesheet" href="osr.css" />
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Party</h1>
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="members" aria-selected="true">Members</button>
+        <button type="button" role="tab" data-tab="retainers" aria-selected="false">Retainers</button>
+        <button type="button" role="tab" data-tab="xp" aria-selected="false">XP &amp; Treasure</button>
+      </nav>
+
+      <section id="members" role="tabpanel">
+        <table>
+          <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">XP</th></tr></thead>
+          <tbody id="members-body"></tbody>
+        </table>
+        <p class="note">Add or remove members in the party's core view (one click away from this sheet).</p>
+      </section>
+
+      <section id="retainers" role="tabpanel" hidden>
+        <p class="muted">Mark who is a retainer and set what share of experience and coin each one takes. Player characters always take a full share.</p>
+        <table>
+          <thead><tr><th>Name</th><th>Retainer</th><th>XP share</th><th>Loot share</th></tr></thead>
+          <tbody id="retainers-body"></tbody>
+        </table>
+      </section>
+
+      <section id="xp" role="tabpanel" hidden>
+        <div class="row">
+          <label>Experience from creatures <input id="monster-xp" type="number" min="0" step="1" value="0" /></label>
+          <button type="button" class="primary" id="award" disabled>Award XP (GM)</button>
+        </div>
+        <table>
+          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Modifier</th><th class="num">Award</th><th class="num">Loot share</th></tr></thead>
+          <tbody id="xp-body"></tbody>
+          <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
+        </table>
+        <p class="note">Treasure XP counts only treasure marked as giving XP that hasn't been banked. Awarding banks it. Loot share only divides the physical coin.</p>
+        <h2>Past awards</h2>
+        <ul id="ledger"></ul>
+      </section>
+      <p id="status" class="note" role="status"></p>
+    </main>
+    <script src="party.js"></script>
+  </body>
+</html>
