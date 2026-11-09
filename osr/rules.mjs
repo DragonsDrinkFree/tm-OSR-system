@@ -91,6 +91,11 @@ tavern.documents.prepare('osr.character', (doc) => {
   } else {
     out.xpToNext = 0;
   }
+  // Saves: from the class's progression at this level, else the character's own list.
+  const fromClass = klass?.data?.saves?.length
+    ? klass.data.saves.map((sv) => ({ label: sv.label, target: sv.progression?.[Math.min(level, sv.progression.length) - 1] ?? 0 })).filter((sv) => sv.target > 0)
+    : null;
+  out.savesFinal = fromClass && fromClass.length ? fromClass : (doc.data.saves ?? []).map((sv) => ({ label: sv.label, target: sv.target }));
   xpMod += doc.data.xpAdjust ?? 0;
   out.classLevel = level;
   out.attackFinal = attack;

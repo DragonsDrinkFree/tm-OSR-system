@@ -75,7 +75,7 @@ function gearBase(sys) {
 
 function applyFix(report, label, value) {
   const r = fixDoubled(value);
-  if (r.fixed) report.notes.push(`Repaired doubled characters in ${label}.`);
+  if (r.fixed) report.repaired = (report.repaired || 0) + 1;
   return r.text;
 }
 
@@ -303,11 +303,50 @@ export function convertPack(json, opts = {}) {
     if (!conv) { skipped.push(`${it.name ?? '(unnamed)'}: ${it.type} is not supported.`); continue; }
     try {
       const doc = conv(it, ctx);
-      if (doc) docs.push(doc);
+      if (doc) { doc.folder = it.folder || null; doc.sourceId = it._id || null; docs.push(doc); }
     } catch (err) {
       skipped.push(`${it.name ?? '(unnamed)'}: ${err.message}`);
     }
   }
+  if (report.repaired) report.notes.push(`Repaired doubled characters in ${report.repaired} text fields.`);
   if (report.unresolved) report.notes.push(`${report.unresolved} trait names used keys that were not found in a language file; they were made readable from their ids. Add Dolmenwood's lang/en.json to resolve them.`);
-  return { docs, skipped, notes: report.notes };
+  // Foundry's folders: { _id, name, folder (parent id or null) }. Only those the documents use, with their parents.
+  const byId = new Map((Array.isArray(json?.folders) ? json.folders : []).map((f) => [f._id, f]));
+  const used = new Set();
+  for (const d of docs) for (let f = d.folder; f && byId.has(f) && !used.has(f); f = byId.get(f).folder) used.add(f);
+  for (const d of docs) if (d.folder && !byId.has(d.folder)) d.folder = null;
+  const folders = [...used].map((id) => ({ id, name: String(byId.get(id).name || 'Folder').slice(0, 100), parent: byId.get(id).folder || null }));
+  // Parents before the folders inside them.
+  const depth = (f) => { let n = 0; for (let p = f.parent; p && byId.has(p) && n < 20; p = byId.get(p).folder) n++; return n; };
+  folders.sort((a, b) => depth(a) - depth(b));
+  const label = json?.metadata?.label || json?.metadata?.name || json?.package || '';
+  return { docs, folders, label: String(label), skipped, notes: report.notes };
+}
+
+const safe = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '-').replace(/-+/g, '-');
+const slug = (s) => safe(String(s).toLowerCase()).replace(/^-|-$/g, '');
+
+/**
+ * An archive file (`{ format: 1, name, entries }`, what a package's `archives` entry points at) from
+ * one converted pack: its folders as core.folder entries, then its documents in them, with what a
+ * document holds (a class's abilities) under it. Parents come before what they hold.
+ * @param {{docs: object[], folders: object[], label: string}} pack  a convertPack() result
+ * @param {{ prefix: string, name?: string }} opts  prefix keeps ids unique between archives
+ */
+export function buildArchiveFile(pack, { prefix, name }) {
+  const entries = [];
+  const fid = (id) => `${safe(prefix)}-f-${safe(id)}`.slice(0, 64);
+  for (const f of pack.folders) {
+    entries.push({ id: fid(f.id), type: 'core.folder', name: f.name, ...(f.parent ? { parentId: fid(f.parent) } : {}) });
+  }
+  const taken = new Set(entries.map((e) => e.id));
+  const unique = (base) => { let id = base.slice(0, 60); let n = 2; while (taken.has(id)) id = `${base.slice(0, 56)}-${n++}`; taken.add(id); return id; };
+  for (const d of pack.docs) {
+    const id = unique(`${safe(prefix)}-${safe(d.sourceId || slug(d.name))}`);
+    entries.push({ id, type: d.type, name: d.name.slice(0, 100), ...(d.folder ? { parentId: fid(d.folder) } : {}), data: d.data });
+    for (const c of d.children || []) {
+      entries.push({ id: unique(`${id}-${slug(c.name).slice(0, 20)}`), type: c.type, name: c.name.slice(0, 100), parentId: id, data: c.data });
+    }
+  }
+  return { format: 1, name: name || pack.label || prefix, entries };
 }

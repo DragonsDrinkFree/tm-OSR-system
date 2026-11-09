@@ -1,0 +1,31 @@
+/* Additions for the generic, declared-layout parts of the OSR sheets (on top of character.css). */
+.grid { display: grid; grid-template-columns: repeat(var(--cols, 1), max-content minmax(0, 1fr)); gap: .4rem .9rem; align-items: center; }
+.grid > .full { grid-column: 1 / -1; }
+.grid > .lbl, .subgrid > .lbl { color: var(--c-label); font-size: .8rem; }
+.grid > .lbl { grid-column: auto; }
+.grid > input, .grid > select, .grid > .derived { min-width: 0; }
+.derived { color: var(--c-bright); font-weight: 700; }
+.subgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem .6rem; align-items: center; }
+.subgrid > .full { grid-column: 1 / -1; }
+.pair { display: inline-flex; align-items: center; gap: .3rem; }
+.pair input { width: 4rem; text-align: center; }
+.tags { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
+.tag { white-space: nowrap; font-size: .85rem; }
+.list { display: flex; flex-direction: column; gap: .5rem; }
+.list-row { display: flex; align-items: flex-start; gap: .5rem; padding: .4rem; border: 1px solid var(--c-faint); border-radius: 4px; }
+.list-row > .subgrid { flex: 1; }
+.note { color: var(--c-dim); font-size: .8rem; }
+.table-wrap { overflow: auto; }
+table.prog { border-collapse: collapse; }
+table.prog th { color: var(--c-label); font-size: .7rem; text-transform: uppercase; padding: 2px 6px; white-space: nowrap; }
+table.prog td { padding: 1px 3px; }
+table.prog input { width: 3.4rem; padding: 2px 2px; text-align: center; }
+table.prog td:first-child { color: var(--c-dim); text-align: center; }
+.meter { height: .5rem; background: var(--c-bg); border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; }
+.meter > div { height: 100%; background: linear-gradient(90deg, var(--c-line), var(--c-bright)); }
+.meter.over > div { background: var(--c-bad); }
+
+input[type='checkbox'] { justify-self: start; }
+.creature-attacks { grid-column: 1 / -1 !important; grid-row: 2 !important; }
+.creature-abilities { grid-column: 3 !important; grid-row: 1 !important; overflow-y: auto; }
+.creature-bottom { display: none; }

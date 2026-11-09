@@ -10,6 +10,7 @@
     <main>
       <h1>Foundry import</h1>
       <p class="muted">Import exported Foundry compendium files (Dolmenwood's <code>fvtt-Item-pack-*.json</code> and <code>fvtt-Actor-pack-*.json</code>). Classes, kindreds, equipment, spells, runes, glamours and creatures become OSR documents at the top of their directories. GMs only.</p>
+      <p class="note"><strong>Archives:</strong> a page can't create an archive itself. To keep this content out of play, either archive the pack's folder afterwards (right-click it, Archive…, Move), or build read-only archives without importing at all with <code>node tools/foundry-to-archive.mjs</code> (see the README in <code>tools/</code>).</p>
       <div class="row">
         <label>Compendium files <input id="files" type="file" accept=".json,application/json" multiple /></label>
       </div>
@@ -20,6 +21,15 @@
         <summary class="muted">Or paste an export</summary>
         <textarea id="paste" rows="6" style="width:100%" placeholder="Paste the JSON of one export"></textarea>
       </details>
+      <div class="row">
+        <label><input id="folders" type="checkbox" checked /> Recreate the export's folders</label>
+      </div>
+      <div class="row">
+        <label><input id="wrap" type="checkbox" checked /> Put each pack in a folder named after it (easy to archive in one step)</label>
+      </div>
+      <div class="row">
+        <label><input id="skip" type="checkbox" checked /> Skip documents that already exist (same type and name)</label>
+      </div>
       <div class="row">
         <button type="button" class="primary" id="preview">Preview</button>
         <button type="button" class="primary" id="run" disabled>Import</button>
