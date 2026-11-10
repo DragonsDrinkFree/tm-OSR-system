@@ -31,9 +31,52 @@ export function fixDoubled(text) {
 }
 
 /** Foundry's HTML to the Markdown the OSR sheets show. */
+/**
+ * Foundry's inline text as Tavern Moot embeds (ADR 0111): inline rolls (`[[/r 1d6]]{Label}`,
+ * `[[1d6]]`) become `@roll[…]`; document links (`@UUID[…]{Label}`, `@Compendium[…]{Label}`) keep
+ * their label (the documents aren't here); Whiterook's enrichers (`@attack[mode:melee;label:Claw]`,
+ * `@damage[formula:2d6;type:fire]`, `@heal[formula:1d8]`, `@save[spell;formula:2]`) become this
+ * system's embeds of the same name.
+ */
+export function foundryEmbeds(text) {
+  if (!text || (!text.includes('[[') && !text.includes('@'))) return text ?? '';
+  const quote = (v) => `"${String(v).replace(/"/g, '')}"`;
+  const params = (raw) => {
+    const out = { positional: '' };
+    for (const part of raw.split(';').map((p) => p.trim()).filter(Boolean)) {
+      const at = part.indexOf(':');
+      if (at < 0) out.positional = part;
+      else out[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim();
+    }
+    return out;
+  };
+  return String(text)
+    .replace(/\[\[\/(?:r|roll|gmr|br|sr|publicroll)\s+([^\]]+?)\s*\]\](?:\{([^}]*)\})?/gi, (_, f, label) => `@roll[${f.replace(/#.*$/, '').trim()}]${label ? `{${label}}` : ''}`)
+    .replace(/\[\[([^/\]][^\]]*?)\]\](?:\{([^}]*)\})?/g, (_, f, label) => `@roll[${f.trim()}]${label ? `{${label}}` : ''}`)
+    .replace(/@(?:UUID|Compendium|Actor|Item|JournalEntry|RollTable|Scene|Macro)\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? '')
+    .replace(/@(attack|damage|heal|save)\[([^\]]*)\]/gi, (whole, kind, raw) => {
+      const p = params(raw);
+      const label = p.label ? `{${p.label.replace(/[{}]/g, '')}}` : '';
+      switch (kind.toLowerCase()) {
+        case 'attack': {
+          const mode = (p.mode || p.positional || '').toLowerCase();
+          return mode || label ? `@attack[${mode || 'bonus'}]${label}` : '@attack';
+        }
+        case 'damage':
+          return p.formula ? `@damage[${p.formula}]${label}${p.type ? `(type: ${quote(p.type)})` : ''}` : whole;
+        case 'heal':
+          return p.formula ? `@heal[${p.formula}]${label}` : whole;
+        default: {
+          const category = (p.category || p.positional || '').toLowerCase();
+          return category ? `@save[${category}]${label}${p.formula ? `(bonus: ${quote(p.formula)})` : ''}` : whole;
+        }
+      }
+    });
+}
+
 export function htmlToMarkdown(html) {
   if (!html) return '';
-  return String(html)
+  return foundryEmbeds(String(html)
     .replace(/<\s*br\s*\/?>/gi, '\n')
     .replace(/<\/p\s*>/gi, '\n\n')
     .replace(/<\s*(strong|b)\s*>/gi, '**').replace(/<\/\s*(strong|b)\s*>/gi, '**')
@@ -42,7 +85,7 @@ export function htmlToMarkdown(html) {
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/\n{3,}/g, '\n\n')
-    .trim();
+    .trim());
 }
 
 const humanize = (id) => String(id || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());

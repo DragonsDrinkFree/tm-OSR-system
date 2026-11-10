@@ -111,7 +111,6 @@
     }
   ],
   "permissions": [
-    "documents.write:osr.character",
     "documents.write:osr.class",
     "documents.write:osr.ability",
     "documents.write:osr.resource",
@@ -3351,5 +3350,214 @@
   "chat": {
     "styles": "ui/chat.css"
   },
+  "embeds": [
+    {
+      "name": "attack",
+      "does": "action",
+      "action": "embed-attack",
+      "target": "optional",
+      "label": "Attack",
+      "args": {
+        "mode": "{target}",
+        "modifier": "{modifier}"
+      },
+      "options": [
+        {
+          "key": "modifier",
+          "type": "number",
+          "default": 0
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "damage",
+      "does": "action",
+      "action": "embed-damage",
+      "label": "Damage ({target})",
+      "args": {
+        "formula": "{target}",
+        "type": "{type}"
+      },
+      "options": [
+        {
+          "key": "type",
+          "type": "text",
+          "default": ""
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "heal",
+      "does": "action",
+      "action": "embed-heal",
+      "label": "Heal ({target})",
+      "args": {
+        "formula": "{target}"
+      },
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "save",
+      "does": "action",
+      "action": "embed-save",
+      "label": "Save vs {target}",
+      "args": {
+        "save": "{target}",
+        "bonus": "{bonus}"
+      },
+      "options": [
+        {
+          "key": "bonus",
+          "type": "text",
+          "default": ""
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "reaction",
+      "does": "action",
+      "action": "embed-reaction",
+      "target": "none",
+      "label": "Reaction roll",
+      "args": {
+        "modifier": "{modifier}"
+      },
+      "options": [
+        {
+          "key": "modifier",
+          "type": "number",
+          "default": 0
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "morale",
+      "does": "action",
+      "action": "embed-morale",
+      "target": "none",
+      "label": "Morale check",
+      "args": {
+        "modifier": "{modifier}"
+      },
+      "options": [
+        {
+          "key": "modifier",
+          "type": "number",
+          "default": 0
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
+      "name": "refresh",
+      "does": "action",
+      "action": "embed-refresh",
+      "label": "A {target} passes",
+      "args": {
+        "period": "{target}"
+      }
+    },
+    {
+      "name": "xp",
+      "does": "action",
+      "action": "embed-xp",
+      "label": "{target} XP",
+      "args": {
+        "amount": "{target}",
+        "label": "{reason}"
+      },
+      "options": [
+        {
+          "key": "reason",
+          "type": "text",
+          "default": ""
+        }
+      ]
+    },
+    {
+      "name": "charlevel",
+      "target": "none",
+      "does": "value",
+      "path": "derived.level"
+    },
+    {
+      "name": "ac",
+      "target": "none",
+      "does": "value",
+      "path": "derived.ac.value"
+    },
+    {
+      "name": "hp",
+      "target": "none",
+      "does": "value",
+      "path": "hp.value"
+    },
+    {
+      "name": "str",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.str.mod",
+      "format": "signed"
+    },
+    {
+      "name": "int",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.int.mod",
+      "format": "signed"
+    },
+    {
+      "name": "wis",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.wis.mod",
+      "format": "signed"
+    },
+    {
+      "name": "dex",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.dex.mod",
+      "format": "signed"
+    },
+    {
+      "name": "con",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.con.mod",
+      "format": "signed"
+    },
+    {
+      "name": "cha",
+      "target": "none",
+      "does": "value",
+      "path": "derived.abilities.cha.mod",
+      "format": "signed"
+    }
+  ],
+  "embedDocs": "docs/embeds.json",
+  "documentation": [
+    {
+      "id": "guide",
+      "label": "OSR",
+      "file": "docs/guide.md"
+    }
+  ],
   "settingsPage": "ui/homebrew.html"
 }

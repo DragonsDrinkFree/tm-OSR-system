@@ -1,0 +1,46 @@
+{
+  "attack": {
+    "description": "Rolls the base attack die (Home Brew → Combat, 1d20 by default) plus a bonus by mode: flat (none), bonus (Attack Bonus, the default), melee (+ STR) or ranged (+ DEX). A creature uses its best attack bonus. Against what you have targeted, each target is marked Hit or Miss by its own Armor Class.",
+    "examples": ["@attack", "@attack[melee]", "@attack[ranged]{Longbow shot}", "@attack[flat](modifier: 2)"]
+  },
+  "damage": {
+    "description": "Rolls damage, with Apply damage, Double and Half buttons on the card. Apply takes HP from whatever the presser has targeted when pressing: a GM can apply to anything, a player only to what they own. `@level`, `@casterlevel`, `@charlevel` and `@str`…`@cha` work in the formula. `type` is flavour only.",
+    "examples": ["@damage[1d6]", "@damage[2d6 + @casterlevel](type: fire)", "@damage[1d8]{Bite}"]
+  },
+  "heal": {
+    "description": "Rolls healing, with an Apply heal button that adds HP (up to the maximum) to whatever the presser has targeted (a player: only what they own). The same formula variables as @damage.",
+    "examples": ["@heal[1d6 + 1]", "@heal[1d8 + @casterlevel]{Cure Light Wounds}"]
+  },
+  "save": {
+    "description": "A saving throw: death, ray, hold, breath or spell (Dolmenwood's doom and blast work too). Each targeted token (or, on a spell or ability card, each token its caster targeted) rolls its own save against its own save number, and its row says Saved or Failed. When some passed and some failed, the card has Target failed / Target passed buttons that re-target just that group (for a follow-up @damage's Apply). With nothing targeted, the character the text is about saves. `bonus` is an extra formula, read from each target's own level and scores.",
+    "examples": ["@save[spell]", "@save[breath]{Dragon's breath}", "@save[hold](bonus: \"-2\")"]
+  },
+  "reaction": {
+    "description": "A B/X reaction roll: 2d6 plus the speaker's CHA modifier, shown as Hostile, Unfriendly, Neutral, Indifferent or Friendly.",
+    "examples": ["@reaction", "@reaction(modifier: 1)"]
+  },
+  "morale": {
+    "description": "A B/X morale check: 2d6 against the creature's Morale; above it, the creature flees or surrenders. In a creature's text it checks that creature; elsewhere, each targeted creature.",
+    "examples": ["@morale", "@morale(modifier: -1)"]
+  },
+  "refresh": {
+    "description": "GM only: time passes for the active party (turn, hour, day, week or year). Resources, ability uses, spell slots and pools with that period refresh, as with the OSR tools.",
+    "examples": ["@refresh[turn]", "@refresh[day]{Rest for the night}"]
+  },
+  "xp": {
+    "description": "GM only: award XP to the active party, split by each member's share (retainers' shares from the party sheet) into their Awarded XP. Logged in the party's ledger.",
+    "examples": ["@xp[150]", "@xp[600](reason: \"Ogre lair\")"]
+  },
+  "charlevel": {
+    "description": "The character's level (its highest active class), or a creature's level. Works in formulas.",
+    "examples": ["@charlevel", "@roll[1d20 + @charlevel]"]
+  },
+  "ac": { "description": "Armor Class (ascending).", "examples": ["@ac"] },
+  "hp": { "description": "Current hit points.", "examples": ["@hp"] },
+  "str": { "description": "The Strength modifier. Works in formulas.", "examples": ["@str", "@roll[1d6 + @str]{Bash}"] },
+  "int": { "description": "The Intelligence modifier.", "examples": ["@int"] },
+  "wis": { "description": "The Wisdom modifier.", "examples": ["@wis"] },
+  "dex": { "description": "The Dexterity modifier.", "examples": ["@dex"] },
+  "con": { "description": "The Constitution modifier.", "examples": ["@con"] },
+  "cha": { "description": "The Charisma modifier.", "examples": ["@cha", "@roll[2d6 + @cha]{Reaction}"] }
+}

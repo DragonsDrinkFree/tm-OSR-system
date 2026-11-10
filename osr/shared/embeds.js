@@ -1,0 +1,124 @@
+// Whiterook's enrichers as Tavern Moot embeds (ADR 0111): the pure parts the rules script uses
+// (formula variables, save names, attack bonuses, result bands), kept here so they can be tested.
+import { ABILITIES, SAVES } from './config.js';
+
+/** The `@attack[mode]` modes: Whiterook's flat / bonus / melee / ranged. */
+export const ATTACK_MODES = { flat: 'Flat', bonus: 'Attack Bonus', melee: 'Melee', ranged: 'Ranged' };
+
+/**
+ * The formula variables an embed's formula may use, for an actor (a character or creature) and the
+ * item the text is on (a spell, an ability), as Whiterook resolves them:
+ * - `@charlevel`: the actor's level;
+ * - `@level`: the item's own level if it has one (a spell), else `@charlevel`;
+ * - `@casterlevel`: the casting level of the actor's casting system for the item's source (a
+ *   spell's), else its best casting level, else `@charlevel`;
+ * - `@str` … `@cha`: the actor's ability modifiers (0 for a creature).
+ */
+export function formulaVars(actor, item = null) {
+  const charlevel = Number(actor?.derived?.level ?? actor?.data?.level) || 0;
+  const itemLevel = Number(item?.data?.level);
+  const castings = Object.values(actor?.derived?.casting ?? {});
+  const sources = item?.data?.sources ?? [];
+  const matching = castings.filter((c) => sources.includes(c.source));
+  const best = (list) => list.reduce((m, c) => Math.max(m, Number(c.castingLevel) || 0), 0);
+  const casterlevel = best(matching) || best(castings) || charlevel;
+  const vars = { charlevel, level: Number.isFinite(itemLevel) && itemLevel > 0 ? itemLevel : charlevel, casterlevel };
+  for (const k of Object.keys(ABILITIES)) vars[k] = Number(actor?.derived?.abilities?.[k]?.mod) || 0;
+  return vars;
+}
+
+const VAR = /@(casterlevel|charlevel|level|str|int|wis|dex|con|cha)\b/gi;
+
+/** A formula with its `@level`-style variables replaced by numbers (others are left for the roller). */
+export function resolveVars(formula, vars) {
+  return String(formula ?? '').replace(VAR, (whole, name) => {
+    const v = vars[name.toLowerCase()];
+    return v === undefined ? whole : v < 0 ? `(${v})` : String(v);
+  });
+}
+
+/** Our embeds' names, as written in text (bare or `@osr.`-prefixed). */
+const OURS = '(?:osr\\.)?(?:attack|damage|heal|save)';
+const EMBED = new RegExp(`@${OURS}\\[[^\\]]*\\](?:\\{[^}]*\\})?(?:\\([^)]*\\))?`, 'gi');
+
+/**
+ * Text posted on a card (a spell's description) with the level variables in our embeds baked in.
+ * A card's embeds run as its speaker (the character), which no longer knows which spell it was, so
+ * `@level` and `@casterlevel` are fixed when the card is posted, as Whiterook re-resolved them from
+ * the message's flags.
+ */
+export function bakeLevels(text, vars) {
+  if (!text || !text.includes('@')) return text;
+  const levels = { level: vars.level, casterlevel: vars.casterlevel, charlevel: vars.charlevel };
+  return text.replace(EMBED, (embed) => embed.replace(/@(casterlevel|charlevel|level)\b/gi, (w, n) => String(levels[n.toLowerCase()] ?? w)));
+}
+
+/** A save's key from what was written (`spell`, `Death`, `doom`, `blast`, `paralysis` …). */
+export function saveKey(written) {
+  const s = String(written ?? '').trim().toLowerCase();
+  if (s in SAVES) return s;
+  const starts = [
+    ['death', ['death', 'doom', 'poison']],
+    ['ray', ['ray', 'wand']],
+    ['hold', ['hold', 'para', 'petri', 'stone']],
+    ['breath', ['breath', 'blast', 'dragon']],
+    ['spell', ['spell', 'magic', 'staff', 'rod']],
+  ];
+  for (const [key, words] of starts) if (words.some((w) => s.startsWith(w))) return key;
+  return null;
+}
+
+/** A creature's saves, `{ death: 12, … }`, from its list of `{ label, target }` rows. */
+export function creatureSaves(rows) {
+  const out = Object.fromEntries(Object.keys(SAVES).map((k) => [k, null]));
+  for (const r of rows ?? []) {
+    const key = saveKey(r.label);
+    const n = Number(r.target);
+    if (key && Number.isFinite(n) && n > 0) out[key] = n;
+  }
+  return out;
+}
+
+/** The attack bonus `@attack[mode]` adds, and what it's made of (for the card). */
+export function attackBonus(actor, mode) {
+  if (mode === 'flat') return { total: 0, parts: [] };
+  if (actor?.type === 'osr.creature') {
+    const best = (actor.data.attacks ?? []).reduce((m, a) => Math.max(m, Number(a.attackBonus) || 0), 0);
+    return { total: best, parts: best ? [['Attack', best]] : [] };
+  }
+  const parts = [['Attack', Number(actor?.derived?.attack?.value) || 0]];
+  if (mode === 'melee') parts.push(['STR', Number(actor?.derived?.abilities?.str?.mod) || 0]);
+  if (mode === 'ranged') parts.push(['DEX', Number(actor?.derived?.abilities?.dex?.mod) || 0]);
+  const shown = parts.filter(([, v]) => v);
+  return { total: parts.reduce((n, [, v]) => n + v, 0), parts: shown };
+}
+
+/** A target's Armor Class, if it has one. */
+export function armorClassOf(doc) {
+  if (!doc) return null;
+  const v = doc.derived?.ac?.value ?? doc.data?.ac;
+  return Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null;
+}
+
+/** A target's save number for a key, if it has one. */
+export function saveNumberOf(doc, key) {
+  if (!doc) return null;
+  const v = doc.derived?.saves?.[key] ?? (doc.type === 'osr.creature' ? creatureSaves(doc.data?.saves)[key] : null);
+  return Number.isFinite(Number(v)) && v !== null ? Number(v) : null;
+}
+
+/** B/X reaction roll (2d6 + CHA): the band a total falls in. */
+export function reactionBand(total) {
+  if (total <= 2) return { label: 'Hostile, attacks', tone: 'danger' };
+  if (total <= 5) return { label: 'Unfriendly, may attack', tone: 'warning' };
+  if (total <= 8) return { label: 'Neutral, uncertain', tone: 'info' };
+  if (total <= 11) return { label: 'Indifferent, uninterested', tone: 'info' };
+  return { label: 'Friendly, helpful', tone: 'success' };
+}
+
+/** B/X morale (2d6 against the score): above it, the creature flees or surrenders. 2 never breaks, 12 always does. */
+export function moraleResult(total, score) {
+  if (score >= 12) return { breaks: false, label: 'Fights to the death', tone: 'success' };
+  if (score <= 2) return { breaks: true, label: 'Breaks', tone: 'danger' };
+  return total > score ? { breaks: true, label: 'Breaks: flees or surrenders', tone: 'danger' } : { breaks: false, label: 'Stands firm', tone: 'success' };
+}

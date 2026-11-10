@@ -103,7 +103,7 @@
     try { ledger = (await tavern.store.get(`ledger.${party.id}`)) || []; } catch (e) { /* not readable: show none */ }
     list.replaceChildren(...ledger.slice().reverse().slice(0, 10).map((e) => {
       const li = document.createElement('li');
-      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${e.treasure} treasure, ${e.monster} creatures)`;
+      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${e.label ? `${e.label}` : `${e.treasure} treasure, ${e.monster} creatures`})`;
       return li;
     }));
     if (!ledger.length) list.innerHTML = '<li class="muted">None yet.</li>';

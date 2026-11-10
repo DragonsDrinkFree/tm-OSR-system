@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { convertPack, fixDoubled } from '../ui/convert.mjs';
+import { convertPack, fixDoubled, foundryEmbeds, htmlToMarkdown } from '../ui/convert.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, '..', 'tavern.json'), 'utf8'));
@@ -59,5 +59,24 @@ if (!r.fixed || !r.text.startsWith('5′ tall thickets')) problems.push(`fixDoub
 if (fixDoubled('A perfectly normal sentence here.').fixed) problems.push('fixDoubled changed normal text');
 
 console.log(`${docs} documents checked.`);
+// Foundry inline text as embeds.
+const fe = [
+  ['[[/r 1d6+1]]', '@roll[1d6+1]'],
+  ['[[/roll 2d6 # flavour]]{Reaction}', '@roll[2d6]{Reaction}'],
+  ['deals [[1d4]] damage', 'deals @roll[1d4] damage'],
+  ['see @UUID[Compendium.x.Item.abc]{Fireball} and @UUID[Actor.y]', 'see Fireball and '],
+  ['@attack[melee]', '@attack[melee]'],
+  ['@attack[mode:ranged;label:Longbow Shot]', '@attack[ranged]{Longbow Shot}'],
+  ['@attack[]', '@attack'],
+  ['@damage[formula:2d6+@level;type:fire]', '@damage[2d6+@level](type: "fire")'],
+  ['@heal[formula:1d8+@casterlevel]', '@heal[1d8+@casterlevel]'],
+  ['@save[spell]', '@save[spell]'],
+  ['@save[hold;formula:2]', '@save[hold](bonus: "2")'],
+  ['@damage[type:fire]', '@damage[type:fire]'],
+  ['mail me a@b.com', 'mail me a@b.com'],
+];
+for (const [from, want] of fe) if (foundryEmbeds(from) !== want) problems.push(`foundryEmbeds(${from}): ${foundryEmbeds(from)}, want ${want}`);
+if (htmlToMarkdown('<p>Roll [[/r 1d6]] or <strong>save</strong> @save[breath]</p>') !== 'Roll @roll[1d6] or **save** @save[breath]') problems.push('htmlToMarkdown embeds');
+
 if (problems.length) { console.log(`${problems.length} problems:`); for (const p of problems.slice(0, 40)) console.log(' ', p); process.exit(1); }
 console.log('OK');

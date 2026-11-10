@@ -15,7 +15,7 @@ import {
   runAction, inputValue, modal, wireFilter,
 } from './lib.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'core', collapsedCats: new Set(), collapsedContainers: new Set() };
+const S = { doc: null, hb: homebrewOf(null), tab: 'core', collapsedCats: new Set(), collapsedContainers: new Set(), editingNotes: false };
 const $root = () => document.getElementById('sheet');
 const D = () => S.doc.derived ?? {};
 const editable = () => !!S.doc.editable;
@@ -511,7 +511,9 @@ function detailsTab(ctx) {
     <div class="refresh-block"><div class="block-head"><h3 class="block-title">Refresh</h3></div><p class="hint">Restore everything on a refresh period: resources, limited-use abilities, and spell slots, pools and prepared spells.</p>
       ${ctx.activePeriods.length ? `<span class="period-refresh">${ctx.activePeriods.map((p) => `<a class="pr-btn" data-action="refreshPeriod" data-period="${esc(p.key)}">${esc(p.label)}</a>`).join('')}</span>` : '<p class="empty-hint">Nothing on a refresh period.</p>'}</div>
     <div class="refresh-block"><div class="block-head"><h3 class="block-title">Movement</h3></div><div class="awarded-xp"><label class="field-label">Base speed</label><input class="awarded-xp-input" type="number" data-field="movement.base" value="${d.movement?.base ?? 120}" data-dtype="Number"${dis(ed())} /><span class="hint">feet per exploration turn</span></div></div>
-    <div class="refresh-block"><div class="block-head"><h3 class="block-title">Notes</h3></div><textarea data-field="notes"${dis(ed())}>${esc(d.notes ?? '')}</textarea></div>`);
+    <div class="refresh-block markdown-edit"><div class="block-head"><h3 class="block-title">Notes</h3></div>
+      ${S.editingNotes ? `<textarea data-field="notes"${dis(ed())}>${esc(d.notes ?? '')}</textarea>` : `<div class="markdown-view" data-md-view="${esc(d.notes ?? '')}"></div>`}
+      ${ed() ? `<a class="md-toggle" data-action="toggleNotes">${S.editingNotes ? 'Done' : `${icon('edit')} Edit`}</a>` : ''}</div>`);
 }
 
 function effectsTab() {
@@ -525,6 +527,15 @@ function effectsTab() {
 }
 
 // ---------------------------------------------------------------- render
+/** Notes shown as the app draws Markdown, so their embeds (@save[spell], @damage[1d6] …) are buttons. */
+async function renderMarkdown(root) {
+  for (const el of root.querySelectorAll('[data-md-view]')) {
+    const text = el.dataset.mdView;
+    if (!text) { el.innerHTML = '<p class="empty-hint">Nothing written yet.</p>'; continue; }
+    try { el.innerHTML = await tavern.markdown.render(text); } catch { el.textContent = text; }
+  }
+}
+
 function render() {
   if (!S.doc) return;
   const root = $root();
@@ -536,6 +547,7 @@ function render() {
   restoreSyncs(root, open);
   wirePopovers(root);
   loadPictures(root);
+  renderMarkdown(root);
   const active = root.querySelector('section.tab.active');
   if (active) active.scrollTop = keep;
   const fav = root.querySelector('.favorites');
@@ -554,6 +566,7 @@ const writeCastings = (classId, castings) => guard(tavern.documents.update(class
 
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); },
+  toggleNotes: () => { S.editingNotes = !S.editingNotes; render(); },
   editItem: (el) => { closeCard(el); const it = itemOf(el); if (it) tavern.sheet.open(it.id).catch(() => undefined); },
   editImage: async () => { if (!ed()) return; const p = await tavern.assets.pick({ current: S.doc.data.img || undefined }); if (p) setPath(S.doc.id, 'img', p); },
   deleteItemConfirm: async (el) => {

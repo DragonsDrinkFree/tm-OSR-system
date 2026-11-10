@@ -10,6 +10,10 @@ import {
   poolCost, learnChance, spellSlug, castingEntry,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
+import {
+  ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
+  reactionBand, moraleResult,
+} from './shared/embeds.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
 
@@ -242,7 +246,16 @@ tavern.actions.register('weapon', (ctx) => {
     tavern.documents.update(weapon.id, [{ op: 'inc', path: 'quantity', by: -1, min: 0 }]);
     footer.push(`${weapon.name}: ${Math.max(0, (Number(w.quantity) || 0) - 1)} left`);
   }
-  return rolledCard({ title: weapon.name, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}${quick ? '' : ' (full)'}`, rows: footerRows(footer) }, rolls);
+  // Against what the attacker has targeted: each marked Hit or Miss by its own AC; the damage gets
+  // Apply buttons (as @damage's), which hit the presser's targets when pressed.
+  const { targets, refs } = currentTargets(ctx);
+  const result = rolledCard({
+    title: weapon.name, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}${quick ? '' : ' (full)'}`, rows: footerRows(footer),
+    ...(refs.length ? { targets: refs } : {}),
+  }, rolls);
+  if (targets.length) markHits(result.messageId, targets, result.totals[0]);
+  if (damage && result.totals[1] > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', result.totals[1]) });
+  return result;
 });
 
 // ---- abilities ----
@@ -280,7 +293,8 @@ tavern.actions.register('ability', (ctx) => {
   if ((a.uses?.max ?? 0) > 0) footer.push(`Uses ${Math.max(0, a.uses.value - 1)}/${a.uses.max}`);
   for (const s of spends) footer.push(`${s.res.name} −${s.cost.amount}`);
   if (a.modifier) footer.push(`${ABILITY_ABBR[a.modifier]} ${signed(abilMod)}`);
-  const card = { title: item.name, subtitle: a.category || 'Ability', text: a.description || undefined, rows: footerRows(footer) };
+  // Who the user had targeted goes on the card, for its embeds (@save, @attack) whoever presses them.
+  const card = { title: item.name, subtitle: a.category || 'Ability', text: bakeLevels(a.description, formulaVars(actor, item)) || undefined, rows: footerRows(footer), ...posterTargets() };
 
   if ((a.resolution === 'formula' || a.resolution === 'target') && a.formula) {
     const t = Number(a.target) || 0;
@@ -354,8 +368,12 @@ tavern.actions.register('cast', (ctx) => {
   if (method.resource !== 'unlimited') saveCastings(cls, castings);
   const time = s.castingTimeValue > 0 ? `Casting time: ${s.castingTimeValue} ${s.castingTimeUnit}` : '';
   return tavern.chat.card({
-    title: spell.name, subtitle: `Level ${level} · ${cls.name}`, text: s.description || undefined,
+    // Its description's embeds become buttons on the card; @level / @casterlevel are this spell's and this casting's.
+    title: spell.name, subtitle: `Level ${level} · ${cls.name}`,
+    text: bakeLevels(s.description, { ...formulaVars(actor, spell), level, casterlevel: summary.castingLevel || formulaVars(actor, spell).casterlevel }) || undefined,
     rows: footerRows([time, footer].filter(Boolean)),
+    // Who the caster targeted, for its embeds (@save, @attack) whoever presses them (a GM rolling the saves).
+    ...posterTargets(),
   });
 });
 
@@ -505,30 +523,40 @@ tavern.actions.register('preview-xp', (ctx) => {
   return { treasure, monster, total: treasure + monster, split: splitXp(treasure + monster, members), members };
 });
 
-tavern.actions.register('award-xp', (ctx) => {
-  if (ctx.user.role !== 'gm') return { error: 'Only a GM awards XP.' };
-  if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
-  const members = partyMembers(ctx.doc);
+/**
+ * Split XP over a party into each character's Awarded XP: creature XP (`monster`), plus (with
+ * `treasure`) the members' unawarded treasure, which is then marked XP Awarded. Logged in the ledger.
+ */
+function awardXp(party, monster, { treasure: withTreasure = true, label = '' } = {}) {
+  const members = partyMembers(party);
   if (!members.length) return { error: 'The party has no characters.' };
-  const treasure = members.reduce((n, m) => n + m.treasureXp, 0);
-  const monster = Number(ctx.args.monsterXp) || 0;
+  const treasure = withTreasure ? members.reduce((n, m) => n + m.treasureXp, 0) : 0;
   const total = treasure + monster;
   const split = splitXp(total, members);
   for (const s of split) tavern.documents.update(s.id, [{ op: 'inc', path: 'xp.pending', by: s.xp }]);
   // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again.
   let marked = 0;
-  const parents = new Map(tavern.documents.list({}).map((d) => [d.id, d.parentId]));
-  const ownedByMember = (id) => { for (let p = parents.get(id); p; p = parents.get(p)) if (members.some((m) => m.id === p)) return true; return false; };
-  for (const t of tavern.documents.list({ type: 'osr.treasure' })) {
-    if (!ownedByMember(t.id)) continue;
-    const doc = tavern.documents.get(t.id);
-    if (doc && doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(t.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
+  if (withTreasure) {
+    const parents = new Map(tavern.documents.list({}).map((d) => [d.id, d.parentId]));
+    const ownedByMember = (id) => { for (let p = parents.get(id); p; p = parents.get(p)) if (members.some((m) => m.id === p)) return true; return false; };
+    for (const t of tavern.documents.list({ type: 'osr.treasure' })) {
+      if (!ownedByMember(t.id)) continue;
+      const doc = tavern.documents.get(t.id);
+      if (doc && doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(t.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
+    }
   }
-  const entry = { at: Date.now(), session: tavern.sessions?.active?.()?.id ?? null, treasure, monster, total, split, marked };
-  const key = `ledger.${ctx.doc.id}`;
+  const entry = { at: Date.now(), session: tavern.sessions?.active?.()?.id ?? null, treasure, monster, total, split, marked, ...(label ? { label } : {}) };
+  const key = `ledger.${party.id}`;
   tavern.store.set(key, [...(tavern.store.get(key) ?? []), entry].slice(-100));
-  tavern.chat.card({ title: 'Experience awarded', subtitle: `${total} XP: ${treasure} from treasure, ${monster} from creatures.`, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
+  const subtitle = withTreasure ? `${total} XP: ${treasure} from treasure, ${monster} from creatures.` : `${total} XP${label ? ` for ${label}` : ''}.`;
+  tavern.chat.card({ title: 'Experience awarded', subtitle, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
   return entry;
+}
+
+tavern.actions.register('award-xp', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM awards XP.' };
+  if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
+  return awardXp(ctx.doc, Number(ctx.args.monsterXp) || 0);
 });
 
 // ---- creature and vehicle (kept from the first pass until they get Whiterook-style sheets) ----
@@ -541,4 +569,249 @@ tavern.documents.prepare('osr.vehicle', (doc) => {
   let cargo = 0;
   for (const h of doc.held ?? []) cargo += (Number(h.data.weight) || 0) * (Number(h.data.quantity) || 1);
   return { cargoLoad: cargo };
+});
+
+// A creature's worked-out values in the character's shape (level, AC, saves by key), so embeds,
+// attacks and saves read every actor the same way.
+tavern.documents.prepare('osr.creature', (doc) => ({
+  level: Number(doc.data.level) || 0,
+  ac: { value: Number(doc.data.ac) || 0 },
+  saves: creatureSaves(doc.data.saves),
+}));
+
+// ---- embeds (ADR 0111): Whiterook's enrichers, @attack / @damage / @heal / @save, and B/X extras ----
+const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
+
+/** The actor an embed acts for: the text's document if it's an actor, else the actor holding it (a spell in a book). */
+function embedContext(ctx) {
+  let doc = ctx.doc ? tavern.documents.get(ctx.doc.id) ?? ctx.doc : null;
+  const item = doc && !ACTOR_TYPES.has(doc.type) ? doc : null;
+  for (let hops = 0; doc && !ACTOR_TYPES.has(doc.type) && hops < 6; hops++) doc = doc.parentId ? tavern.documents.get(doc.parentId) : null;
+  return { actor: doc && ACTOR_TYPES.has(doc.type) ? doc : null, item };
+}
+const needActor = (actor) => { if (!actor) throw new Error('Speak as a character (or open its sheet) to use this.'); return actor; };
+const embedLabel = (ctx, fallback) => (typeof ctx.args.label === 'string' && ctx.args.label.trim() ? ctx.args.label.trim() : fallback);
+const asNumber = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/**
+ * Who an embed or roll aims at, as a card's explicit targets (so their order is known). Clicked on one
+ * of our cards that recorded targets (a spell cast at the goblins), the card's: so a GM pressing a
+ * player's @save gets the creatures the player chose, whatever the GM has targeted. Otherwise the
+ * member's targets now.
+ */
+function currentTargets(ctx = null) {
+  const onCard = ctx?.card?.targets ?? [];
+  const targets = onCard.length ? onCard : tavern.targets.get();
+  return { targets, refs: targets.map((t) => ({ mapId: t.mapId, tokenId: t.tokenId })), fromCard: onCard.length > 0 };
+}
+/** The poster's targets now, for a card whose embeds will aim at them (a spell's, an ability's). */
+function posterTargets() {
+  const refs = tavern.targets.get().map((t) => ({ mapId: t.mapId, tokenId: t.tokenId }));
+  return refs.length ? { targets: refs } : {};
+}
+const targetDoc = (t) => (t.actorId ? tavern.documents.get(t.actorId) : null);
+
+/** A roll for one of a card's targets: on its row when the member may roll for it, else worked out on the server and shown as text. */
+function rollForTarget(messageId, index, formula, label) {
+  try {
+    const r = tavern.rolls.onCard(messageId, { formula, label, target: index });
+    return { total: r.total, shown: true };
+  } catch {
+    return { total: tavern.rolls.evaluate(formula).total, shown: false };
+  }
+}
+
+/** Buttons that apply a rolled amount to the presser's targets at the moment they press (Whiterook's Apply). */
+function applyButtons(kind, amount) {
+  if (kind === 'heal') return [{ label: `Apply heal (${amount})`, action: 'apply-hp', args: { kind, amount, mult: 1 }, who: 'all' }];
+  return [
+    { label: `Apply damage (${amount})`, action: 'apply-hp', args: { kind, amount, mult: 1 }, who: 'all' },
+    { label: 'Double', action: 'apply-hp', args: { kind, amount, mult: 2 }, who: 'all' },
+    { label: 'Half', action: 'apply-hp', args: { kind, amount, mult: 0.5 }, who: 'all' },
+  ];
+}
+
+tavern.actions.register('apply-hp', (ctx) => {
+  const kind = ctx.args.kind === 'heal' ? 'heal' : 'damage';
+  const n = Math.floor(asNumber(ctx.args.amount) * (Number(ctx.args.mult) || 1));
+  if (n <= 0) return { error: 'Nothing to apply.' };
+  const change = kind === 'heal'
+    ? { op: 'adjust', path: 'data.hp.value', amount: n, max: 'data.hp.max' }
+    : { op: 'adjust', path: 'data.hp.value', amount: -n, min: 0 };
+  const results = tavern.targets.apply([change], { label: kind === 'heal' ? `Healed ${n}` : `${n} damage` });
+  if (!results.length) return { error: 'Target someone first: Apply uses your targets as you press it.' };
+  // Tavern Moot's own rule decides who may change what: a GM anything, a player only what they can
+  // edit (the system holds no write grant on actors). The rest are refused, and said so.
+  const refused = results.filter((r) => r.refused);
+  const why = refused.map((r) => r.refused).join('; ');
+  if (refused.length === results.length) return { error: why };
+  return { applied: results.length - refused.length, ...(refused.length ? { error: `Not applied: ${why}` } : {}) };
+});
+
+/** A rolled amount (damage or healing) on a card, with its Apply buttons. */
+function amountCard(ctx, kind) {
+  const { actor, item } = embedContext(ctx);
+  const raw = String(ctx.args.formula ?? '').trim();
+  if (!raw) return { error: `@${kind} needs a formula: @${kind}[1d6].` };
+  const formula = resolveVars(raw, formulaVars(actor, item));
+  const type = typeof ctx.args.type === 'string' ? ctx.args.type.trim() : '';
+  const title = embedLabel(ctx, kind === 'heal' ? 'Heal' : 'Damage');
+  const sub = [actor?.name ?? item?.name, type].filter(Boolean).join(' · ');
+  const { messageId } = tavern.chat.card({ title, ...(sub ? { subtitle: sub } : {}) });
+  const r = tavern.rolls.onCard(messageId, { formula, label: kind === 'heal' ? 'Healing' : 'Damage' });
+  tavern.chat.updateCard(messageId, { buttons: applyButtons(kind, r.total) });
+  return { messageId, total: r.total };
+}
+tavern.actions.register('embed-damage', (ctx) => amountCard(ctx, 'damage'));
+tavern.actions.register('embed-heal', (ctx) => amountCard(ctx, 'heal'));
+
+/** Mark each of a card's targets hit or missed by an attack total (against its own AC). */
+function markHits(messageId, targets, total) {
+  targets.forEach((t, i) => {
+    const ac = armorClassOf(targetDoc(t));
+    if (ac === null) return tavern.chat.updateTarget(messageId, i, { result: 'No AC', tone: 'info' });
+    const hit = total >= ac;
+    tavern.chat.updateTarget(messageId, i, { result: `${hit ? 'Hit' : 'Miss'} (AC ${ac})`, tone: hit ? 'success' : 'danger' });
+  });
+}
+
+tavern.actions.register('embed-attack', (ctx) => {
+  const { actor } = embedContext(ctx);
+  needActor(actor);
+  const written = String(ctx.args.mode ?? '').trim().toLowerCase();
+  const mode = written in ATTACK_MODES ? written : written === 'missile' ? 'ranged' : 'bonus';
+  const { total: bonus, parts } = attackBonus(actor, mode);
+  const modifier = asNumber(ctx.args.modifier);
+  const all = bonus + modifier;
+  const footer = parts.map(([l, v]) => `${l} ${signed(v)}`);
+  if (modifier) footer.push(`Modifier ${signed(modifier)}`);
+  const { targets, refs } = currentTargets(ctx);
+  const { messageId } = tavern.chat.card({
+    title: embedLabel(ctx, 'Attack'), subtitle: `${actor.name} · ${ATTACK_MODES[mode]}`, rows: footerRows(footer),
+    ...(refs.length ? { targets: refs } : {}),
+  });
+  const r = tavern.rolls.onCard(messageId, { formula: all ? `${die()} + ${all}` : die(), label: 'Attack' });
+  markHits(messageId, targets, r.total);
+  return { messageId, total: r.total };
+});
+
+tavern.actions.register('embed-save', (ctx) => {
+  const key = saveKey(ctx.args.save);
+  if (!key) return { error: `Not a save: "${ctx.args.save}". Use death, ray, hold, breath or spell.` };
+  const label = `${SAVES[key]} save`;
+  const bonusFormula = typeof ctx.args.bonus === 'string' ? ctx.args.bonus.trim() : '';
+  const { actor: self, item } = embedContext(ctx);
+  const { targets, refs } = currentTargets(ctx);
+  // Each target saves with its own numbers (the bonus formula reads the target's level and scores, as
+  // in Whiterook). With no one targeted, the character the text is about saves.
+  const savers = targets.length ? targets.map((t) => targetDoc(t)) : self ? [self] : [];
+  if (!savers.length) return { error: 'Target who must save (or speak as a character).' };
+  const { messageId } = tavern.chat.card({
+    title: embedLabel(ctx, label),
+    subtitle: [self?.name ?? item?.name, bonusFormula ? `Bonus ${bonusFormula}` : ''].filter(Boolean).join(' · ') || label,
+    ...(refs.length ? { targets: refs } : {}),
+  });
+  let saved = 0;
+  const counts = { passed: 0, failed: 0 };
+  savers.forEach((doc, i) => {
+    const always = Number(doc?.derived?.saveBonuses?.[key]?.always) || 0;
+    const extra = bonusFormula ? resolveVars(bonusFormula, formulaVars(doc, null)) : '';
+    const formula = [die(), always ? String(always) : '', extra].filter(Boolean).join(' + ');
+    const need = saveNumberOf(doc, key);
+    if (refs.length) {
+      const r = rollForTarget(messageId, i, formula, label);
+      const ok = need !== null && r.total >= need;
+      if (ok) saved++;
+      if (need !== null) counts[ok ? 'passed' : 'failed']++;
+      const verdict = need === null ? `No ${SAVES[key]} save` : `${ok ? 'Saved' : 'Failed'} (${need}+)`;
+      // The outcome is kept on the target's row (`data`), for the Target passed / failed buttons.
+      tavern.chat.updateTarget(messageId, i, {
+        result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: need === null ? 'info' : ok ? 'success' : 'danger',
+        ...(need !== null ? { data: { saved: ok } } : {}),
+      });
+      return;
+    }
+    const r = tavern.rolls.onCard(messageId, { formula, label });
+    const ok = need !== null && r.total >= need;
+    if (ok) saved++;
+    tavern.chat.updateCard(messageId, need === null ? { rows: [{ label: 'Target', value: `No ${SAVES[key]} save` }] }
+      : { tone: ok ? 'success' : 'danger', rows: [{ label: `Target ${need}`, value: ok ? 'Saved' : 'Failed', tone: ok ? 'success' : 'danger' }] });
+  });
+  // Whiterook's Target Passed / Target Failed: re-target just that group (when there's one of each),
+  // e.g. before a follow-up @damage's Apply or a status from the token menu.
+  if (counts.passed && counts.failed) {
+    tavern.chat.updateCard(messageId, { buttons: [
+      { label: `Target failed (${counts.failed})`, action: 'save-target', args: { saved: false }, who: 'all' },
+      { label: `Target passed (${counts.passed})`, action: 'save-target', args: { saved: true }, who: 'all' },
+    ] });
+  }
+  return { messageId, saved, failed: savers.length - saved };
+});
+
+// A save card's Target passed / Target failed: the presser now targets the card's targets with that
+// outcome (tavern.targets.set; tokens they can't see are left out).
+tavern.actions.register('save-target', (ctx) => {
+  const want = ctx.args.saved === true;
+  const rows = (ctx.card?.targets ?? []).filter((t) => t.data && t.data.saved === want);
+  if (!rows.length) return { error: `No one ${want ? 'passed' : 'failed'}.` };
+  tavern.targets.set(rows.map((t) => ({ mapId: t.mapId, tokenId: t.tokenId })));
+  return { targeted: rows.length };
+});
+
+// B/X extras: a reaction roll (2d6 + the speaker's CHA) and a creature's morale check.
+tavern.actions.register('embed-reaction', (ctx) => {
+  const { actor } = embedContext(ctx);
+  const cha = actor?.type === 'osr.character' ? Number(actor.derived?.abilities?.cha?.mod) || 0 : 0;
+  const modifier = asNumber(ctx.args.modifier);
+  const all = cha + modifier;
+  const footer = [cha ? `CHA ${signed(cha)}` : '', modifier ? `Modifier ${signed(modifier)}` : ''].filter(Boolean);
+  return rolledCard({ title: embedLabel(ctx, 'Reaction'), subtitle: actor?.name ?? 'Reaction roll', rows: footerRows(footer) },
+    [{ formula: all ? `2d6 + ${all}` : '2d6', label: 'Reaction' }],
+    ([r]) => { const b = reactionBand(r.total); return { tone: b.tone, rows: [{ label: 'Reaction', value: b.label, tone: b.tone }, ...footerRows(footer)] }; });
+});
+
+tavern.actions.register('embed-morale', (ctx) => {
+  const { actor } = embedContext(ctx);
+  const modifier = asNumber(ctx.args.modifier);
+  const formula = modifier ? `2d6 + ${modifier}` : '2d6';
+  // The creature the text is on; else each targeted creature.
+  if (actor?.type === 'osr.creature') {
+    const score = Number(actor.data.morale) || 0;
+    return rolledCard({ title: embedLabel(ctx, 'Morale'), subtitle: `${actor.name} · Morale ${score}` }, [{ formula, label: 'Morale' }],
+      ([r]) => { const m = moraleResult(r.total, score); return { tone: m.tone, rows: [{ label: `Morale ${score}`, value: m.label, tone: m.tone }] }; });
+  }
+  const { targets, refs } = currentTargets(ctx);
+  if (!refs.length) return { error: 'Use this on a creature, or target the creatures that check morale.' };
+  const { messageId } = tavern.chat.card({ title: embedLabel(ctx, 'Morale'), subtitle: 'Morale check', targets: refs });
+  targets.forEach((t, i) => {
+    const doc = targetDoc(t);
+    if (doc?.type !== 'osr.creature') return tavern.chat.updateTarget(messageId, i, { result: 'No morale', tone: 'info' });
+    const score = Number(doc.data.morale) || 0;
+    const r = rollForTarget(messageId, i, formula, 'Morale');
+    const m = moraleResult(r.total, score);
+    tavern.chat.updateTarget(messageId, i, { result: `${r.shown ? '' : `${r.total}: `}${m.label} (${score})`, tone: m.tone });
+  });
+  return { messageId };
+});
+
+// GM tools for adventure text: let time pass for the active party, and award XP to it.
+tavern.actions.register('embed-refresh', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM lets time pass.' };
+  const period = String(ctx.args.period ?? '').trim().toLowerCase();
+  if (!['turn', 'hour', 'day', 'week', 'year'].includes(period)) return { error: `Not a period: "${period}". Use turn, hour, day, week or year.` };
+  const party = tavern.parties.active();
+  if (!party) return { error: 'There is no active party.' };
+  let changed = 0;
+  for (const id of party.data.members ?? []) changed += refreshActor(id, period);
+  tavern.chat.card({ title: `A ${period} passes`, subtitle: `${party.name}: ${changed} things refreshed.` });
+  return { changed };
+});
+
+tavern.actions.register('embed-xp', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM awards XP.' };
+  const amount = Math.floor(asNumber(ctx.args.amount));
+  if (amount <= 0) return { error: '@xp needs an amount: @xp[150].' };
+  const party = tavern.parties.active();
+  if (!party) return { error: 'There is no active party.' };
+  return awardXp(party, amount, { treasure: false, label: embedLabel(ctx, '') });
 });
