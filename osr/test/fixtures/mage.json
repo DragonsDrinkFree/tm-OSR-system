@@ -1,0 +1,9 @@
+{
+  "type": "osr.character",
+  "data": { "abilities": { "str": { "value": 9 }, "dex": { "value": 10 }, "con": { "value": 10 }, "int": { "value": 17 }, "wis": { "value": 16 }, "cha": { "value": 10 } } },
+  "held": [
+    { "id": "mu", "type": "osr.class", "name": "Magic-User", "data": { "active": true, "level": 3, "levels": [ { "xp": 0, "attack": 0, "death": 13, "ray": 14, "hold": 13, "breath": 16, "spell": 15 }, { "xp": 2500 }, { "xp": 5000 } ],
+      "castings": { "main": { "method": "vancian-book", "source": "arcane", "bonus": { "ability": "wis", "table": "wis-bonus-slots" }, "learn": { "ability": "int", "table": "int-learn-chance" },
+        "progression": { "slots": [ [1], [2], [2, 1] ] } } } } }
+  ]
+}

@@ -1,100 +1,485 @@
-// The OSR item sheet: one page for every item-like type (gear, weapon, armour, container, treasure,
-// ancestry, class, ability, spell, rune). Fields and tabs come from the type's declared layout;
-// the class gets a level-by-level progression table.
-import { kit, h, SCHEMAS, start, nameHeader, tabsBar, layoutTab, effectsList, heldList, addable, val, putData, editable, numInput, derived, toast } from './kit.js';
+// The Whiterook item sheet (module/sheets/item-sheet.mjs + templates/item/parts/*) for every OSR item
+// type: class (level chart + spellcasting systems), ancestry, ability, resource, item, armor, weapon,
+// ammunition, container, spell and treasure. Markup mirrors the templates so the ported stylesheet
+// applies. Damage is one formula (Whiterook's S/M and L split is simplified away).
+import {
+  ABILITY_ABBR, SAVES, REFRESH_PERIODS, ITEM_MATERIALS, ARMOR_TYPES, WEAPON_QUALITIES, AMMO_RECOVERABILITY, CONTAINER_KINDS,
+  CASTING_TIME_UNITS, SPELL_LEVELS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
+  IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
+} from '../shared/config.js';
+import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression } from '../shared/magic.js';
+import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
-let tab = new URLSearchParams(location.search).get('tab') || null;
-const $ = (id) => document.getElementById(id);
+const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '' };
+const $root = () => document.getElementById('sheet');
+const d = () => S.doc.data;
+const ed = () => !!S.doc.editable;
+const isGM = () => S.doc.viewer?.role === 'gm';
+const type = () => S.doc.type;
+const identifiable = () => IDENTIFIABLE_TYPES.has(type());
+const showIdentified = () => !identifiable() || isGM() || d().identified !== false;
+const unknownLabel = () => (type() === 'osr.spell' ? 'Unknown Spell' : 'Unknown Item');
+const LABEL = { 'osr.class': 'Class', 'osr.ancestry': 'Ancestry', 'osr.ability': 'Ability', 'osr.resource': 'Resource', 'osr.item': 'Item', 'osr.armor': 'Armor', 'osr.weapon': 'Weapon', 'osr.ammunition': 'Ammunition', 'osr.container': 'Container', 'osr.spell': 'Spell', 'osr.treasure': 'Treasure' };
 
-/** The quick facts shown beside the name. */
-function facts(type) {
-  const d = (k) => val(k);
-  switch (type) {
-    case 'osr.weapon': return [`Damage ${d('damage') || '1d6'}`, d('toHit') ? `To-hit ${d('toHit') > 0 ? '+' : ''}${d('toHit')}` : ''];
-    case 'osr.armor': return [`AC ${d('ac')}${d('armorType') === 'shield' ? ' (shield bonus)' : ''}`, d('bulk') ? `${d('bulk')} bulk` : ''];
-    case 'osr.container': return [`Capacity ${d('capacityCoins')} coins`];
-    case 'osr.treasure': return [`${d('value') ?? 0} ${d('denomination') || 'gp'} each`, d('givesXp') === false ? 'No XP' : 'Gives XP', d('banked') ? 'Banked' : ''];
-    case 'osr.spell': return [`${cap(d('source') || 'arcane')} rank ${d('rank') ?? 0}`, d('range'), d('duration')];
-    case 'osr.rune': return [cap(d('magnitude') || 'lesser'), `${d('usesValue') ?? 0}/${d('usesMax') ?? 0} per ${d('period') || '—'}`];
-    case 'osr.ability': return [d('category'), cap(d('activation') || 'passive')];
-    case 'osr.class': return [`Hit die ${d('hitDie') || '1d6'}`, d('spellSource') ? `Casts ${d('spellSource')}` : ''];
-    case 'osr.ancestry': return [cap(d('size') || 'medium'), d('creatureType')];
-    case 'osr.item': return [d('availability') === 'foraged' ? `Foraged ${d('foragedType') || ''}` : '', d('isAmmo') ? 'Ammunition' : ''];
-    default: return [];
+// ---------------------------------------------------------------- shared bits
+const num = (path, value, extra = '') => `<input type="number" data-field="${path}" value="${esc(value ?? 0)}" data-dtype="Number"${extra}${dis(ed())} />`;
+const txt = (path, value, extra = '') => `<input type="text" data-field="${path}" value="${esc(value ?? '')}"${extra}${dis(ed())} />`;
+const select = (path, src, value, opts) => `<select data-field="${path}"${dis(ed())}>${options(src, value, opts)}</select>`;
+const checkbox = (path, value, label, enabled = ed()) => `<label class="checkbox-field"><input type="checkbox" data-field="${path}"${chk(value)}${dis(enabled)} /> ${esc(label)}</label>`;
+
+/** A Markdown field shown rendered, with a pencil to edit it (Whiterook's toggled ProseMirror). */
+function markdown(path, value, label) {
+  const editing = S.editing.has(path);
+  return `<div class="markdown-edit" data-md="${path}">${label ? `<label class="field-label">${esc(label)}</label>` : ''}
+    ${editing ? `<textarea data-field="${path}"${dis(ed())}>${esc(value ?? '')}</textarea>` : `<div class="markdown-view" data-md-view="${esc(value ?? '')}"></div>`}
+    ${ed() ? `<a class="md-toggle" data-action="toggleEdit" data-path="${path}">${editing ? 'Done' : `${icon('edit')} Edit`}</a>` : ''}</div>`;
+}
+async function renderMarkdown(root) {
+  for (const el of root.querySelectorAll('[data-md-view]')) {
+    const text = el.dataset.mdView;
+    if (!text) { el.innerHTML = '<p class="empty-hint">Nothing written yet.</p>'; continue; }
+    try { el.innerHTML = await tavern.markdown.render(text); } catch { el.textContent = text; }
   }
 }
-const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
-// ---- class progression table ----
-function classTable() {
-  const xp = val('xpThresholds') || [];
-  const atk = val('attackProgression') || [];
-  const saves = val('saves') || [];
-  const skills = val('skillProgressions') || [];
-  const slots = val('spellSlots') || [];
-  const casts = !!val('spellSource');
-  const levels = Math.max(1, xp.length, atk.length, slots.length, ...saves.map((s) => s.progression?.length || 0), ...skills.map((s) => s.progression?.length || 0));
-  const cell = (value, onChange, f = {}) => h('td', {}, numInput(value ?? 0, onChange, { integer: true, ...f }));
-  const arr = (a, i, v, fill = 0) => { const out = [...a]; while (out.length <= i) out.push(out.at(-1) ?? fill); out[i] = v; return out; };
-  const colHead = (label, onRemove) => h('th', {}, label, editable() && onRemove ? h('button', { class: 'ghost icon', title: 'Remove column', onclick: onRemove }, '×') : '');
-  const head = h('tr', {}, h('th', {}, 'Lv'), h('th', {}, 'XP'), h('th', {}, 'Attack'),
-    ...saves.map((s, j) => colHead(s.label, () => putData('saves', saves.filter((_, k) => k !== j)))),
-    ...(casts ? [1, 2, 3, 4, 5, 6].map((r) => h('th', {}, `R${r}`)) : []),
-    ...skills.map((s, j) => colHead(s.label, () => putData('skillProgressions', skills.filter((_, k) => k !== j)))));
-  const rows = Array.from({ length: levels }, (_, i) => h('tr', {},
-    h('td', {}, String(i + 1)),
-    cell(xp[i], (v) => putData('xpThresholds', arr(xp, i, v)), { min: 0 }),
-    cell(atk[i], (v) => putData('attackProgression', arr(atk, i, v))),
-    ...saves.map((s, j) => cell(s.progression?.[i], (v) => putData('saves', saves.map((x, k) => (k === j ? { ...x, progression: arr(x.progression || [], i, v) } : x))), { min: 1, max: 30 })),
-    ...(casts ? [1, 2, 3, 4, 5, 6].map((r) => cell(slots[i]?.[`r${r}`], (v) => {
-      const next = [...slots]; while (next.length <= i) next.push({ ...(next.at(-1) || {}) });
-      next[i] = { ...next[i], [`r${r}`]: v }; putData('spellSlots', next);
-    }, { min: 0 })) : []),
-    ...skills.map((s, j) => cell(s.progression?.[i], (v) => putData('skillProgressions', skills.map((x, k) => (k === j ? { ...x, progression: arr(x.progression || [], i, v) } : x))), { min: 2, max: 6 }))));
-  const addColumn = (key, list, label) => async () => {
-    const name = await tavern.ui.prompt(`${label} name`, '');
-    if (name) putData(key, [...list, { label: name.slice(0, 60), progression: Array(levels).fill(key === 'saves' ? 14 : 6) }]);
-  };
-  const grow = () => {
-    putData('xpThresholds', [...xp, (xp.at(-1) ?? 0) * 2 || 2000]);
-    putData('attackProgression', [...atk, atk.at(-1) ?? 0]);
-  };
-  return h('section', { class: 'tab' },
-    editable() ? h('div', { class: 'toolbar' }, h('button', { onclick: grow }, '+ Level'), h('button', { onclick: addColumn('saves', saves, 'Save') }, '+ Save'), h('button', { onclick: addColumn('skillProgressions', skills, 'Skill') }, '+ Skill')) : '',
-    h('div', { class: 'table-wrap' }, h('table', { class: 'prog' }, h('thead', {}, head), h('tbody', {}, ...rows))),
-    h('p', { class: 'note' }, 'XP is the total needed to reach each level. Saves and skills are the target to meet or beat. Attack is a bonus.'));
+// ---------------------------------------------------------------- header (header.hbs)
+function header() {
+  const s = d();
+  const hide = !showIdentified();
+  const shown = s.unidentifiedName || unknownLabel();
+  let rows = '';
+  const field = (cls, label, control) => `<div class="hdr-field ${cls}"><label>${esc(label)}</label>${control}</div>`;
+  if (type() === 'osr.ability') rows = `<div class="item-header-row">${field('category', 'Category', txt('category', s.category, ' placeholder="Thief Skill, Spell-like, …"'))}${field('activation', 'Activation', select('activation', ABILITY_ACTIVATIONS, s.activation ?? 'passive'))}</div>`;
+  if (type() === 'osr.resource') rows = `<div class="item-header-row">${field('identifier', 'Identifier', `${txt('identifier', s.identifier, ' placeholder="Blank: from the name"')}<span class="derived">${esc(slugify(s.identifier || S.doc.name))}</span>`)}
+    ${field('refresh', 'Refresh', `${select('period', REFRESH_PERIODS, s.period ?? '', { blank: '' })}${s.period === 'custom' ? txt('customLabel', s.customLabel, ' class="custom-refresh" placeholder="When it refreshes"') : ''}`)}</div>`;
+  if (type() === 'osr.armor' && !hide) rows = `<div class="item-header-row">${field('armor-type', 'Type', select('armorType', ARMOR_TYPES, s.armorType ?? 'armor'))}${field('armor-ac', 'AC', num('ac', s.ac, ' min="0"'))}</div>`;
+  if (type() === 'osr.weapon' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
+  if (type() === 'osr.ammunition' && !hide) rows = `<div class="item-header-row">${field('recoverability', 'Recoverability', select('recoverability', AMMO_RECOVERABILITY, s.recoverability ?? 'half'))}</div>
+    <div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
+  if (type() === 'osr.treasure' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Value (each)', num('value', s.value, ' min="0" step="any"'))}
+    ${field('denomination', 'Denomination', select('denomination', S.hb.currencies.map((c) => ({ key: c.key, label: `${c.label} (${c.key})` })), s.denomination ?? 'gp'))}</div>`;
+  const img = picture(s.img || S.doc.picture, type(), 'item-img', 48, hide ? shown : S.doc.name).replace('<img ', '<img data-action="editImage" title="Change picture" ');
+  return `<div class="item-header"><header class="sheet-header">${img}<h1 class="itemname">${hide ? `<span class="unidentified-name">${esc(shown)}</span>` : `<input data-field="__name" type="text" value="${esc(S.doc.name)}" placeholder="Name"${dis(ed())} />`}</h1></header>${rows}</div>`;
 }
 
-// ---- tabs ----
-function tabsFor(type) {
-  const schema = SCHEMAS[type];
-  const tabs = schema.layout.tabs.map((t) => [t.label, t]);
+// ---------------------------------------------------------------- tabs
+function tabList() {
+  const t = [['details', 'Details']];
+  if (type() === 'osr.class') t.push(['magic', 'Spellcasting']);
+  if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
+  if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
+  if (type() === 'osr.container') t.push(['contents', 'Contents']);
+  t.push(['effects', 'Effects']);
+  return t;
+}
+const tab = (id, inner) => `<section class="tab item-body ${id === S.tab ? 'active' : ''}" data-group="primary" data-tab="${id}">${inner}</section>`;
+
+// ---------------------------------------------------------------- details bodies
+function physicalFields() {
+  const s = d();
+  const shown = showIdentified();
+  return `<div class="sidebar-field flags-row">${checkbox('identified', s.identified !== false, 'Identified', ed() && isGM())}${shown ? checkbox('magic', s.magic, 'Magic') : ''}</div>
+    <div class="sidebar-field-row"><div class="sidebar-field"><label>Quantity</label>${num('quantity', s.quantity ?? 1, ' class="item-quantity" min="0"')}</div>
+      <div class="sidebar-field"><label>Weight</label>${num('weight', s.weight ?? 0, ' class="item-weight" min="0" step="any"')}</div></div>
+    ${shown ? `<div class="sidebar-field cost-field"><label>Cost</label><div class="cost-line">${num('costValue', s.costValue ?? 0, ' class="item-cost" min="0" step="any"')}${select('costDenomination', S.hb.currencies.map((c) => ({ key: c.key, label: c.key })), s.costDenomination ?? 'gp')}</div></div>
+      <div class="sidebar-field"><label>Material</label>${select('material', ITEM_MATERIALS, s.material ?? '', { blank: '' })}</div>` : ''}`;
+}
+function physicalDescription() {
+  const s = d();
+  if (!showIdentified()) return `<div class="item-main">${markdown('unidentifiedDescription', s.unidentifiedDescription, 'Description')}</div>`;
+  return `<div class="item-main">${markdown('description', s.description, 'Description')}
+    ${identifiable() ? `<fieldset class="unidentified-fieldset"><legend>Unidentified</legend><p class="hint">What players see until a GM marks it Identified.</p>
+      <div class="field-row"><label class="field-label">Name</label>${txt('unidentifiedName', s.unidentifiedName)}</div>${markdown('unidentifiedDescription', s.unidentifiedDescription, 'Description')}</fieldset>` : ''}</div>`;
+}
+const physicalBody = (extraSidebar = '') => `<div class="item-layout"><div class="item-sidebar">${extraSidebar}${physicalFields()}</div>${physicalDescription()}</div>`;
+
+function treasureSidebar() {
+  const s = d();
+  if (!showIdentified()) return '';
+  return `<div class="sidebar-field flags-row">${checkbox('coin', s.coin, 'Coins')}${checkbox('givesXp', s.givesXp !== false, 'Gives XP')}</div>
+    <div class="sidebar-field flags-row">${checkbox('xpAwarded', s.xpAwarded, 'XP awarded', ed() && isGM())}</div>`;
+}
+function containerSidebar() {
+  const s = d();
+  if (!showIdentified()) return '';
+  return `<div class="sidebar-field"><label>Kind</label>${select('kind', CONTAINER_KINDS, s.kind ?? 'generic')}</div>
+    <div class="sidebar-field"><label title="Most weight it holds (0 = no limit)">Capacity</label>${num('capacity', s.capacity, ' min="0" step="any"')}</div>
+    <div class="sidebar-field"><label title="Percent knocked off the weight of what it holds">Weight Reduction (%)</label>${num('weightReduction', s.weightReduction, ' min="0" max="100"')}</div>`;
+}
+
+function abilityBody() {
+  const s = d();
+  const uses = s.uses ?? {};
+  const costs = s.costs ?? [];
+  const res = s.resolution ?? 'none';
+  const modifier = `<div class="field-row"><label class="field-label">Modifier</label>${select('modifier', ABILITY_ABBR, s.modifier ?? '', { blank: '' })}</div>`;
+  let block = '';
+  if (res === 'formula') block = `<legend>Formula</legend><div class="field-row"><label class="field-label">Formula</label>${txt('formula', s.formula, ' placeholder="1d20"')}</div>${modifier}`;
+  if (res === 'target') block = `<legend>Target Number</legend><div class="field-row"><label class="field-label">Formula</label>${txt('formula', s.formula, ' placeholder="1d20"')}</div>
+    <div class="field-row"><label class="field-label">Target</label>${select('comparison', TARGET_COMPARISONS, s.comparison ?? 'gte')}${num('target', s.target, ' class="target-number"')}</div>${modifier}`;
+  if (res === 'save') block = `<legend>Saving Throw</legend><div class="field-row"><label class="field-label">Save</label>${select('save', SAVES, s.save ?? '', { blank: '' })}</div>${modifier}`;
+  return `<div class="item-layout"><div class="item-sidebar">
+      <div class="sidebar-field"><label>Resolution</label>${select('resolution', ABILITY_RESOLUTIONS, res)}</div>
+      <fieldset class="uses-block"><legend>Uses</legend><div class="uses-line">
+        <div class="uses-field"><label>Max <i class="ic uses-info" title="0 means unlimited">ⓘ</i></label>${num('uses.max', uses.max, ' class="uses-max" min="0"')}</div>
+        <div class="uses-field"><label>Refresh</label>${select('uses.period', REFRESH_PERIODS, uses.period ?? '', { blank: '' })}${uses.period === 'custom' ? txt('uses.customLabel', uses.customLabel, ' class="custom-refresh" placeholder="When it refreshes"') : ''}</div></div>
+        ${(uses.max ?? 0) > 0 ? `<div class="uses-field"><label>Left</label>${num('uses.value', uses.value, ' min="0"')}</div>` : ''}</fieldset>
+      <fieldset class="costs-block"><legend>Resource Costs</legend>
+        ${costs.length ? '<div class="cost-header"><span class="cost-h-slug">Resource</span><span class="cost-h-amount">Amount</span><span class="cost-h-remove"></span></div>' : ''}
+        ${costs.map((c, i) => `<div class="cost-row" data-row="${i}"><input type="text" data-list="costs" data-key="slug" value="${esc(c.slug)}" placeholder="Resource id"${dis(ed())} /><input class="cost-amount" type="number" data-list="costs" data-key="amount" value="${esc(c.amount)}" min="0" data-dtype="Number"${dis(ed())} />${ed() ? `<a class="row-remove" data-action="listRemove" data-list="costs" title="Delete">${icon('trash')}</a>` : ''}</div>`).join('') || '<p class="empty-hint cost-empty">No resource costs.</p>'}
+        ${ed() ? `<div class="costs-footer"><button type="button" class="add-cost" data-action="listAdd" data-list="costs">${icon('plus')} Add cost</button>${costs.length >= 2 ? select('costMode', ABILITY_COST_MODES, s.costMode ?? 'all') : ''}</div>` : ''}</fieldset>
+    </div><div class="item-main">${markdown('description', s.description, 'Description')}${res !== 'none' ? `<fieldset class="resolution-block">${block}</fieldset>` : ''}</div></div>`;
+}
+
+function resourceBody() {
+  const s = d();
+  return `<div class="item-layout"><div class="item-sidebar"><div class="sidebar-field"><label>Maximum</label>${num('max', s.max, ' class="res-max" min="0"')}<span class="derived derived-line">Effects on the character can raise it.</span></div>
+    <div class="sidebar-field"><label>Current</label>${num('value', s.value, ' class="res-value" min="0"')}</div></div><div class="item-main">${markdown('description', s.description, 'Description')}</div></div>`;
+}
+
+// ---- class: details (class-body.hbs) ----
+const LEVEL_COLS = ['xp', 'attack', ...Object.keys(SAVES)];
+function classBody() {
+  const s = d();
+  const levels = s.levels ?? [];
+  return `<div class="field-row"><label class="field-label">Hit Dice</label>${txt('hitDice', s.hitDice ?? 'd8', ' class="hit-dice" placeholder="d8"')}</div>
+    <div class="field-row"><label class="field-label">Class XP</label>${num('xp', s.xp, ' class="class-xp"')}<span class="derived">Level ${s.level ?? 1}</span></div>
+    <div class="field-row"><label class="field-label">Level</label>${num('level', s.level ?? 1, ' class="class-xp" min="0"')}<span class="hint">Advanced by Level Up on the character sheet</span></div>
+    <div class="field-row"><label class="field-label">Active</label><input type="checkbox" data-field="active"${chk(s.active !== false)}${dis(ed())} /></div>
+    <fieldset class="level-chart"><legend>Level Chart <a class="smart-toggle${S.smart ? ' is-on' : ''}" data-action="toggleSmartFill" title="Smart fill: a change also fills the rows below that still held the old value">${icon('wand-magic-sparkles')} Smart</a></legend>
+      <table class="levels"><thead><tr><th>Level</th><th>XP</th><th>Attack</th>${Object.values(SAVES).map((l) => `<th>${l}</th>`).join('')}${ed() ? '<th></th>' : ''}</tr></thead>
+        <tbody>${levels.map((row, i) => `<tr class="level-row"><td class="level-number">${i + 1}</td>${LEVEL_COLS.map((c) => `<td><input type="number" data-level-row="${i}" data-level-col="${c}" value="${esc(row[c] ?? (c === 'xp' || c === 'attack' ? 0 : 18))}" data-dtype="Number"${c in SAVES ? ' min="0" max="20"' : ''}${dis(ed())} /></td>`).join('')}
+          ${ed() ? `<td><a class="row-remove" data-action="removeLevel" data-index="${i}" title="Remove level">${icon('trash')}</a></td>` : ''}</tr>`).join('')}</tbody></table>
+      ${ed() ? `<button type="button" class="add-level" data-action="addLevel">${icon('plus')} Add Level</button>` : ''}</fieldset>
+    ${markdown('description', s.description, 'Description')}`;
+}
+
+// ---- class: spellcasting (class-magic.hbs) ----
+function classMagic() {
+  const castings = castingsOf(S.doc);
+  const levels = (d().levels ?? []).length;
+  const methods = S.hb.methods;
+  const smart = `<a class="smart-toggle${S.smart ? ' is-on' : ''}" data-action="toggleSmartFill" title="Smart fill">${icon('wand-magic-sparkles')} Smart</a>`;
+  const system = ([id, e]) => {
+    const method = methods.find((m) => m.key === e.method) ?? null;
+    const tagOptions = S.hb.tags.filter((t) => t.source === e.source);
+    const P = (f) => `castings.${id}.${f}`;
+    const sNum = (f, v, extra = '') => `<input type="number" data-cfield="${P(f)}" value="${esc(v ?? 0)}" data-dtype="Number"${extra}${dis(ed())} />`;
+    const sSel = (f, src, v, o) => `<select data-cfield="${P(f)}"${dis(ed())}>${options(src, v, o)}</select>`;
+    const label = e.name || method?.label || 'New spellcasting system';
+    const grid = (key, cols) => {
+      const rows = Array.from({ length: levels }, (_, i) => `<tr class="level-row"><td class="level-number">${i + 1}</td>${cols(i)}</tr>`).join('');
+      return rows;
+    };
+    let tables = '';
+    if (method?.resource === 'slots') tables += `<table class="levels casting-table"><caption>Spell slots by casting level ${smart}</caption><thead><tr><th>Casting Level</th>${SPELL_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${grid('slots', (i) => SPELL_LEVELS.map((_, j) => `<td><input type="number" data-prog="${id}|slots|${i}|${j}" value="${e.progression.slots[i]?.[j] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`).join(''))}</tbody></table>`;
+    if (method?.resource === 'pool') tables += `<table class="levels casting-table"><caption>Pool by casting level ${smart}</caption><thead><tr><th>Casting Level</th><th>Pool</th><th>Max Spell Level</th></tr></thead>
+      <tbody>${grid('pool', (i) => `<td><input type="number" data-prog="${id}|pool|${i}" value="${e.progression.pool[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td><td><input type="number" data-prog="${id}|maxLevel|${i}" value="${e.progression.maxLevel[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`)}</tbody></table>`;
+    if (method?.resource === 'unlimited') tables += `<table class="levels casting-table"><caption>Highest spell level by casting level ${smart}</caption><thead><tr><th>Casting Level</th><th>Max Spell Level</th></tr></thead>
+      <tbody>${grid('max', (i) => `<td><input type="number" data-prog="${id}|maxLevel|${i}" value="${e.progression.maxLevel[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`)}</tbody></table>`;
+    if (method?.acquisition === 'known') tables += `<table class="levels casting-table"><caption>Spells known by casting level ${smart}</caption><thead><tr><th>Casting Level</th>${SPELL_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${grid('known', (i) => SPELL_LEVELS.map((_, j) => `<td><input type="number" data-prog="${id}|known|${i}|${j}" value="${e.progression.known[i]?.[j] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`).join(''))}</tbody></table>`;
+    const overrides = e.access.tags.map((o, idx) => {
+      const opts = tagOptions.map((t) => ({ key: t.key, label: t.label }));
+      if (o.tag && !opts.some((x) => x.key === o.tag)) opts.push({ key: o.tag, label: `${S.hb.tags.find((t) => t.key === o.tag)?.label ?? o.tag} (other source)` });
+      return `<div class="access-row"><select class="access-tag" data-cfield="${P(`access.tags.${idx}.tag`)}"${dis(ed())}>${options(opts, o.tag)}</select>
+        <select class="access-grade" data-cfield="${P(`access.tags.${idx}.grade`)}"${dis(ed())}>${options(ACCESS_GRADES, o.grade)}</select>
+        <input class="access-max${o.grade === 'limited' ? '' : ' is-inactive'}" type="number" data-cfield="${P(`access.tags.${idx}.maxLevel`)}" value="${o.maxLevel ?? 1}" min="1" data-dtype="Number" title="Highest spell level allowed"${o.grade === 'limited' ? '' : ' readonly tabindex="-1"'}${dis(ed())} />
+        ${ed() ? `<a class="row-remove" data-action="removeAccessTag" data-casting-id="${id}" data-index="${idx}" title="Delete">${icon('trash')}</a>` : ''}</div>`;
+    }).join('');
+    return `<details class="casting-config casting-system" open data-sync="casting-${id}" data-casting-id="${id}"><summary class="casting-summary">${icon('caret-down', 'caret')}<span class="cs-title">${esc(label)}</span>${ed() ? `<a class="row-remove" data-action="removeCasting" title="Remove">${icon('trash')}</a>` : ''}</summary>
+      <div class="field-row"><label class="field-label">Name</label><input class="casting-name" type="text" data-cfield="${P('name')}" value="${esc(e.name)}" placeholder="Blank: the method's name"${dis(ed())} /></div>
+      <div class="field-row"><label class="field-label">Casting Method</label>${sSel('method', methods, e.method, { blank: 'Not a caster' })}</div>
+      ${method ? `<div class="field-row"><label class="field-label">Source</label>${sSel('source', S.hb.sources, e.source, { blank: 'No source' })}</div>
+        <div class="field-row"><label class="field-label">Level Offset</label>${sNum('levelOffset', e.levelOffset, ' class="casting-offset"')}<span class="derived" title="Casting level = class level + offset">Casting Level ${Math.max(0, (Number(d().level) || 0) + e.levelOffset)}</span></div>
+        <div class="casting-access"><div class="field-row"><label class="field-label">Access (default)</label><select class="access-grade" data-cfield="${P('access.default')}"${dis(ed())}>${options(ACCESS_GRADES, e.access.default)}</select>
+          <input class="access-max${e.access.default === 'limited' ? '' : ' is-inactive'}" type="number" data-cfield="${P('access.defaultMaxLevel')}" value="${e.access.defaultMaxLevel}" min="1" data-dtype="Number"${e.access.default === 'limited' ? '' : ' readonly tabindex="-1"'}${dis(ed())} /></div>
+          <p class="hint">How freely it may cast spells of its Source; override per school or sphere below. A barred school blocks a spell outright.</p>
+          ${e.source ? (tagOptions.length ? '' : '<p class="hint">This Source has no schools or spheres (Home Brew).</p>') : '<p class="hint">Pick a Source to override schools or spheres.</p>'}
+          ${overrides}${ed() && tagOptions.length ? `<button type="button" class="add-level" data-action="addAccessTag" data-casting-id="${id}">${icon('plus')} Add override</button>` : ''}</div>
+        ${method.resource === 'slots' ? `<div class="field-row"><label class="field-label">Bonus Slots</label>${sSel('bonus.ability', ABILITY_ABBR, e.bonus.ability, { blank: '' })}${sSel('bonus.table', S.hb.scoreTables, e.bonus.table, { blank: '' })}</div>` : ''}
+        ${method.acquisition === 'book' ? `<div class="field-row"><label class="field-label">Chance to Learn</label>${sSel('learn.ability', ABILITY_ABBR, e.learn.ability, { blank: '' })}${sSel('learn.table', S.hb.scoreTables, e.learn.table, { blank: '' })}</div>` : ''}
+        ${tables}` : ''}</details>`;
+  };
+  return `<p class="hint">Each spellcasting system has its own Casting Method (Home Brew), Source, access, progression and per-character spells and slots. A class may have several.</p>
+    ${Object.entries(castings).map(system).join('') || '<p class="empty-hint">This class does not cast spells.</p>'}
+    ${ed() ? `<button type="button" class="add-level add-casting" data-action="addCasting">${icon('plus')} Add spellcasting system</button>` : ''}`;
+}
+
+// ---- weapon (weapon-tab.hbs) ----
+function weaponTab() {
+  const s = d();
+  const q = s.qualities ?? {};
+  const ranges = (g) => `<div class="field-row"><label class="field-label">Ranges</label>${num(`${g}.rangeShort`, s[g]?.rangeShort, ' class="short-number" min="0" step="any" title="Short"')}${num(`${g}.rangeMedium`, s[g]?.rangeMedium, ' class="short-number" min="0" step="any" title="Medium"')}${num(`${g}.rangeLong`, s[g]?.rangeLong, ' class="short-number" min="0" step="any" title="Long"')}</div>`;
+  return `<div class="item-layout"><div class="item-sidebar"><fieldset class="qualities-block"><legend>Qualities</legend>${Object.entries(WEAPON_QUALITIES).map(([k, l]) => checkbox(`qualities.${k}`, q[k], l)).join('')}</fieldset></div>
+    <div class="item-main">
+      ${q.melee ? `<fieldset class="resolution-block quality-block"><legend>Melee</legend><div class="field-row"><label class="field-label">Length</label>${num('melee.length', s.melee?.length, ' class="short-number" min="0" step="any"')}<label class="field-label">Speed</label>${num('melee.speed', s.melee?.speed, ' class="short-number" min="0" step="any"')}</div>
+        <div class="field-row"><label class="field-label">Damage</label>${txt('melee.damage', s.melee?.damage, ' placeholder="1d6"')}</div></fieldset>` : ''}
+      ${q.missile ? `<fieldset class="resolution-block quality-block"><legend>Missile</legend><div class="field-row"><label class="field-label">Weapon ID</label>${txt('missile.weaponId', s.missile?.weaponId, ` placeholder="${esc(S.doc.name)}"`)}</div>${ranges('missile')}<p class="hint">Missile damage comes from the ammunition's row for this Weapon ID.</p></fieldset>` : ''}
+      ${q.thrown ? `<fieldset class="resolution-block quality-block"><legend>Thrown</legend><div class="field-row"><label class="field-label">Damage</label>${txt('thrown.damage', s.thrown?.damage, ' placeholder="1d6"')}</div>${ranges('thrown')}</fieldset>` : ''}
+      ${q.melee || q.missile || q.thrown ? '' : '<p class="empty-hint">Tick Melee, Thrown or Missile to give it an attack.</p>'}</div></div>`;
+}
+
+function ammoTab() {
+  const rows = d().weaponDamages ?? [];
+  return `<fieldset class="resolution-block weapon-damages-block"><legend>Compatible Weapons</legend>
+    ${rows.length ? `<div class="wd-header"><span>Weapon ID</span><span>Damage</span>${ed() ? '<span class="wd-h-remove"></span>' : ''}</div>` : ''}
+    ${rows.map((r, i) => `<div class="wd-row" data-row="${i}"><input type="text" data-list="weaponDamages" data-key="weaponId" value="${esc(r.weaponId)}" placeholder="Weapon ID"${dis(ed())} /><input type="text" data-list="weaponDamages" data-key="damage" value="${esc(r.damage)}" placeholder="1d6"${dis(ed())} />
+      ${ed() ? `<a class="row-remove" data-action="listRemove" data-list="weaponDamages" title="Delete">${icon('trash')}</a>` : ''}</div>`).join('') || '<p class="empty-hint">No compatible weapons yet.</p>'}
+    ${ed() ? `<button type="button" class="add-cost" data-action="listAdd" data-list="weaponDamages">${icon('plus')} Add weapon</button>` : ''}</fieldset>`;
+}
+
+function contentsTab() {
+  const kids = S.doc.children ?? [];
+  const s = d();
+  const weight = kids.reduce((n, k) => n + (Number(k.data?.weight) || 0) * (Number(k.data?.quantity) || 0), 0);
+  const counted = weight * (1 - (Number(s.weightReduction) || 0) / 100);
+  const over = (s.capacity ?? 0) > 0 && weight > s.capacity;
+  return `<fieldset class="resolution-block container-contents-block" data-drop-target="contents"><legend>Contents</legend>
+    <p class="container-summary${over ? ' over-capacity' : ''}">Weight: ${Math.round(weight * 100) / 100}${s.capacity ? ` / ${s.capacity}` : ''}${s.weightReduction ? ` · Reduction ${s.weightReduction}% → ${Math.round(counted * 100) / 100}` : ''}</p>
+    ${kids.map((k) => `<div class="contained-row" data-contained-id="${k.id}">${picture(k.data?.img, k.type, 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(isGM() || k.data?.identified !== false ? k.name : k.data?.unidentifiedName || 'Unknown Item')}</a>
+      ${k.type === 'osr.container' ? icon('box-open') : ''}${k.type === 'osr.spell' ? `${icon('sparkles')}<span class="contained-qty"></span><span class="contained-weight"></span>`
+        : `<input type="number" class="contained-qty" data-contained-qty value="${k.data?.quantity ?? 1}" min="0" step="1" title="Quantity"${dis(ed())} /><span class="contained-weight" title="Weight">${k.data?.weight ?? 0}</span>`}
+      ${ed() ? `<a class="row-remove" data-action="removeContained" title="Delete">${icon('times')}</a>` : ''}</div>`).join('') || '<p class="empty-hint">Empty.</p>'}
+    ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop items here${s.kind === 'spellbook' ? ' (spells too)' : ''}.</p>` : ''}</fieldset>`;
+}
+
+function spellBody() {
+  const s = d();
+  const shown = showIdentified();
+  const chosen = new Set(s.sources ?? []);
+  const tags = new Set(s.tags ?? []);
+  const tagRows = S.hb.tags.filter((t) => chosen.has(t.source) || tags.has(t.key));
+  for (const k of tags) if (!S.hb.tags.some((t) => t.key === k)) tagRows.push({ key: k, label: `${k} (removed)`, source: '' });
+  const srcLabel = new Map(S.hb.sources.map((x) => [x.key, x.label]));
+  return `<div class="item-layout"><div class="item-sidebar">
+      <div class="sidebar-field flags-row">${checkbox('identified', s.identified !== false, 'Identified', ed() && isGM())}</div>
+      ${shown ? `<div class="sidebar-field"><label>Identifier</label>${txt('identifier', s.identifier, ' placeholder="Blank: from the name"')}<span class="derived">${esc(s.identifier || slugify(S.doc.name))}</span></div>
+      <div class="sidebar-field"><label>Level</label>${num('level', s.level ?? 1, ' class="spell-level" min="1"')}</div>
+      <div class="sidebar-field"><label>Sources</label><div class="multi-checks">${S.hb.sources.map((x) => `<label><input type="checkbox" data-tagset="sources" value="${esc(x.key)}"${chk(chosen.has(x.key))}${dis(ed())} />${esc(x.label)}</label>`).join('')}</div></div>
+      <div class="sidebar-field tag-picker"><label>Schools / Spheres</label>
+        ${tagRows.length ? `<input type="search" class="tag-filter" autocomplete="off" placeholder="Filter" value="${esc(S.tagFilter)}" /><div class="tag-checks">${tagRows.map((t) => `<label data-tag-label="${esc(t.label.toLowerCase())}"><input type="checkbox" data-tagset="tags" value="${esc(t.key)}"${chk(tags.has(t.key))}${dis(ed())} />${esc(t.label)}${chosen.size > 1 && srcLabel.has(t.source) ? ` (${esc(srcLabel.get(t.source))})` : ''}${t.source && !chosen.has(t.source) ? ' — source not chosen' : ''}</label>`).join('')}</div>`
+          : `<p class="hint">${chosen.size ? 'No schools or spheres for these sources.' : 'Pick a Source first.'}</p>`}</div>
+      <div class="sidebar-field"><label>Casting Time</label><div class="field-row">${num('castingTimeValue', s.castingTimeValue ?? 1, ' class="short-number" min="0"')}${select('castingTimeUnit', CASTING_TIME_UNITS, s.castingTimeUnit ?? 'round')}</div></div>` : ''}
+    </div><div class="item-main-column">${physicalDescription()}</div></div>`;
+}
+
+function details() {
+  switch (type()) {
+    case 'osr.class': return classBody();
+    case 'osr.ancestry': return markdown('description', d().description, 'Description');
+    case 'osr.ability': return abilityBody();
+    case 'osr.resource': return resourceBody();
+    case 'osr.spell': return spellBody();
+    case 'osr.container': return physicalBody(containerSidebar());
+    case 'osr.treasure': return physicalBody(treasureSidebar());
+    default: return physicalBody();
+  }
+}
+
+function effectsTab() {
+  const list = S.doc.effects ?? [];
+  return `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Effects</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
+    <ul class="effects-list">${list.map((e) => `<li class="effect-row" data-effect-id="${esc(e.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
+      <span class="effect-duration">${esc((e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', '))}</span>
+      ${ed() ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>` : ''}</li>`).join('') || '<li class="effect-empty empty-hint">No effects.</li>'}</ul>
+    <p class="hint">An item's effects apply to the character holding it${type() === 'osr.ability' ? ' (a toggle ability: only while it is on)' : ''}.</p></div></div>`;
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  if (!S.doc) return;
+  const root = $root();
+  const open = openSyncs(root);
+  const scroll = root.querySelector('section.tab.active')?.scrollTop ?? 0;
+  const tabs = tabList();
+  if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
+  const body = { details: details, magic: classMagic, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
+  root.innerHTML = header()
+    + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
+    + tabs.map(([id]) => tab(id, id === S.tab ? body[id]() : '')).join('');
+  restoreSyncs(root, open);
+  wirePopovers(root);
+  loadPictures(root);
+  renderMarkdown(root);
+  applyTagFilter();
+  const active = root.querySelector('section.tab.active');
+  if (active) active.scrollTop = scroll;
+  document.title = `${LABEL[type()] ?? 'Item'}: ${showIdentified() ? S.doc.name : d().unidentifiedName || unknownLabel()}`;
+}
+function applyTagFilter() {
+  const needle = S.tagFilter.trim().toLowerCase();
+  for (const l of document.querySelectorAll('[data-tag-label]')) l.hidden = !!needle && !l.dataset.tagLabel.includes(needle);
+}
+
+// ---------------------------------------------------------------- writes
+const writeData = (patch) => guard(tavern.documents.update(S.doc.id, { data: patch }));
+const writeCastings = (castings) => writeData({ castings });
+const listOf = (key) => (d()[key] ?? []).map((r) => ({ ...r }));
+const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' } };
+
+/** Whiterook's smart fill-down: rows below a changed cell that still held its old value follow it. */
+function fillDown(column, row, oldValue, newValue) {
   const out = [];
-  for (const [label, t] of tabs) {
-    if (type === 'osr.class' && label === 'Progression') out.push(['Progression', () => classTable()]);
-    else if (label === 'Details' || label === 'Class') out.push([label, () => layoutTab(type, t)]);
-    else if (label === 'Notes') out.push([type === 'osr.spell' || type === 'osr.rune' || type === 'osr.ability' ? 'Description' : 'Notes', () => layoutTab(type, t)]);
-    else out.push([label, () => layoutTab(type, t)]);
-  }
-  const holds = (schema.contains || []).length && !['osr.item', 'osr.weapon', 'osr.armor', 'osr.treasure', 'osr.spell', 'osr.rune', 'osr.ability'].includes(type);
-  if (holds && !schema.layout.tabs.some((t) => t.sections.some((s) => s.items.some((i) => i.items)))) {
-    out.push(['Contents', () => h('section', { class: 'tab' }, heldList(null, addable(type)))]);
-  }
-  out.push(['Effects', () => h('section', { class: 'tab' }, effectsList())]);
+  if (oldValue === newValue) return out;
+  for (let i = row + 1; i < column.length; i++) { if (column[i] !== oldValue) break; out.push(i); }
   return out;
 }
 
-function render() {
-  const d = kit.doc;
-  const schema = SCHEMAS[d.type];
-  if (!schema) { $('main').replaceChildren(h('p', { class: 'empty' }, `This sheet doesn't draw ${d.type}.`)); return; }
-  const tabs = tabsFor(d.type);
-  if (!tab || !tabs.some(([id]) => id === tab)) tab = tabs[0][0];
-  $('header').replaceChildren(...nameHeader({ typeLabel: schema.label, facts: facts(d.type) }));
-  $('tabs').replaceChildren(tabsBar(tabs.map(([id]) => [id, id]), tab, (id) => { tab = id; render(); }));
-  const keep = $('main').scrollTop;
-  $('main').replaceChildren(tabs.find(([id]) => id === tab)[1]());
-  $('main').scrollTop = keep;
+const ACTIONS = {
+  tab: (el) => { S.tab = el.dataset.tab; render(); },
+  editImage: async () => { if (!ed()) return; const p = await tavern.assets.pick({ current: d().img || undefined }); if (p) setPath(S.doc.id, 'img', p); },
+  toggleEdit: (el) => { const p = el.dataset.path; if (S.editing.has(p)) S.editing.delete(p); else S.editing.add(p); render(); },
+  toggleSmartFill: () => { S.smart = !S.smart; for (const b of document.querySelectorAll('.smart-toggle')) b.classList.toggle('is-on', S.smart); },
+  listAdd: (el) => writeData({ [el.dataset.list]: [...listOf(el.dataset.list), { ...BLANK[el.dataset.list] }] }),
+  listRemove: (el) => { const i = Number(el.closest('[data-row]').dataset.row); const rows = listOf(el.dataset.list); rows.splice(i, 1); writeData({ [el.dataset.list]: rows }); },
+  addLevel: () => {
+    const levels = listOf('levels');
+    const prev = levels[levels.length - 1];
+    const castings = castingsOf(S.doc);
+    for (const e of Object.values(castings)) addProgressionRow(e.progression, levels.length);
+    levels.push(prev ? { ...prev } : { xp: 0, attack: 0, death: 18, ray: 18, hold: 18, breath: 18, spell: 18 });
+    writeData({ levels, castings });
+  },
+  removeLevel: (el) => {
+    const levels = listOf('levels');
+    levels.splice(Number(el.dataset.index), 1);
+    const castings = castingsOf(S.doc);
+    for (const e of Object.values(castings)) trimProgression(e.progression, levels.length);
+    writeData({ levels, castings });
+  },
+  addCasting: () => writeCastings({ ...castingsOf(S.doc), [`c${Math.random().toString(36).slice(2, 10)}`]: castingEntry({}) }),
+  removeCasting: async (el) => {
+    const id = el.closest('[data-casting-id]').dataset.castingId;
+    if (!(await tavern.ui.confirm('Remove this spellcasting system? Characters holding this class lose its slots, prepared, known and learned spells.', { ok: 'Remove' }))) return;
+    const castings = castingsOf(S.doc);
+    delete castings[id];
+    writeCastings(castings);
+  },
+  addAccessTag: (el) => {
+    const id = el.dataset.castingId;
+    const castings = castingsOf(S.doc);
+    castings[id].access.tags.push({ tag: S.hb.tags.find((t) => t.source === castings[id].source)?.key ?? '', grade: 'full', maxLevel: 1 });
+    writeCastings(castings);
+  },
+  removeAccessTag: (el) => {
+    const castings = castingsOf(S.doc);
+    castings[el.dataset.castingId].access.tags.splice(Number(el.dataset.index), 1);
+    writeCastings(castings);
+  },
+  openContained: (el) => tavern.sheet.open(el.closest('[data-contained-id]').dataset.containedId).catch(() => undefined),
+  removeContained: async (el) => {
+    const id = el.closest('[data-contained-id]').dataset.containedId;
+    const kid = (S.doc.children ?? []).find((k) => k.id === id);
+    if (kid && await tavern.ui.confirm(`Delete **${kid.name}** from this container?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
+  },
+  effectCreate: () => editEffect(null),
+  effectEdit: (el) => editEffect((S.doc.effects ?? []).find((e) => e.id === el.closest('[data-effect-id]')?.dataset.effectId)),
+  effectDelete: async (el) => {
+    const id = el.closest('[data-effect-id]')?.dataset.effectId;
+    if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) runAction('effect-remove', { targetId: S.doc.id, effectId: id });
+  },
+};
+
+async function editEffect(effect) {
+  const keys = [
+    ...Object.entries(ABILITY_ABBR).map(([k, l]) => [`abilities.${k}.bonus`, `${l} score`]),
+    ['bonuses.ac', 'AC'], ['bonuses.attack', 'Attack'], ['bonuses.attackMelee', 'Melee attack'], ['bonuses.attackMissile', 'Missile attack'], ['bonuses.magicResist', 'Magic resist'],
+    ...Object.entries(SAVES).flatMap(([k, l]) => [[`bonuses.saves.${k}.always`, `${l} save (always)`], [`bonuses.saves.${k}.optional`, `${l} save (optional)`]]),
+  ];
+  const first = effect?.changes?.[0];
+  const fields = [
+    { type: 'text', key: 'name', label: 'Name', default: effect?.name ?? 'New Effect' },
+    { type: 'select', key: 'key', label: 'Changes', options: keys.map(([value, label]) => ({ value, label })), default: first ? String(first.key).replace(/^data\./, '') : 'bonuses.ac' },
+    { type: 'text', key: 'resource', label: 'or a resource maximum (its identifier)', default: first && String(first.key).includes('bonuses.resource.') ? String(first.key).split('bonuses.resource.')[1] : '' },
+    { type: 'number', key: 'value', label: 'By', default: Number(first?.value) || 1 },
+  ];
+  const r = await tavern.ui.dialog({ title: effect ? 'Edit effect' : 'New effect', fields, buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Save', kind: 'primary' }] });
+  if (r?.button !== 'ok') return;
+  const key = r.values.resource ? `bonuses.resource.${String(r.values.resource).trim().toLowerCase()}` : String(r.values.key);
+  runAction('effect-save', { targetId: S.doc.id, effect: { ...(effect ? { id: effect.id } : {}), name: String(r.values.name || 'Effect'), changes: [{ key: `data.${key}`, mode: 'add', value: Number(r.values.value) || 0 }] } });
 }
 
-start(render);
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('#sheet [data-action]');
+  if (!t) return;
+  const fn = ACTIONS[t.dataset.action];
+  if (!fn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  fn(t);
+});
+document.addEventListener('input', (e) => { if (e.target.classList?.contains('tag-filter')) { S.tagFilter = e.target.value; applyTagFilter(); } });
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el.closest('#sheet') || !ed() || el.classList.contains('tag-filter')) return;
+  if (el.dataset.field === '__name') return guard(tavern.documents.update(S.doc.id, { name: el.value }));
+  if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
+  if (el.dataset.list) {
+    const rows = listOf(el.dataset.list);
+    const i = Number(el.closest('[data-row]').dataset.row);
+    rows[i] = { ...rows[i], [el.dataset.key]: inputValue(el) };
+    return writeData({ [el.dataset.list]: rows });
+  }
+  if (el.dataset.tagset) {
+    const key = el.dataset.tagset;
+    const set = new Set(d()[key] ?? []);
+    if (el.checked) set.add(el.value); else set.delete(el.value);
+    return setPath(S.doc.id, key, [...set]);
+  }
+  if (el.dataset.containedQty !== undefined) return setPath(el.closest('[data-contained-id]').dataset.containedId, 'quantity', Math.max(0, Math.trunc(Number(el.value) || 0)));
+  if (el.dataset.levelRow !== undefined) {
+    const levels = listOf('levels');
+    const row = Number(el.dataset.levelRow);
+    const col = el.dataset.levelCol;
+    const value = inputValue(el);
+    const old = levels[row]?.[col];
+    levels[row] = { ...levels[row], [col]: value };
+    if (S.smart && col !== 'xp') for (const r of fillDown(levels.map((l) => l[col]), row, old, value)) levels[r] = { ...levels[r], [col]: value };
+    return writeData({ levels });
+  }
+  if (el.dataset.cfield) {
+    const castings = castingsOf(S.doc);
+    const parts = el.dataset.cfield.split('.').slice(1);
+    let at = castings;
+    for (const p of parts.slice(0, -1)) at = at[p] ?? (at[p] = {});
+    at[parts.at(-1)] = inputValue(el);
+    return writeCastings(castings);
+  }
+  if (el.dataset.prog) {
+    const [id, key, rowText, colText] = el.dataset.prog.split('|');
+    const castings = castingsOf(S.doc);
+    const p = castings[id].progression;
+    const row = Number(rowText);
+    const value = inputValue(el);
+    const levels = (d().levels ?? []).length;
+    if (colText === undefined) {
+      while (p[key].length < levels) p[key].push(0);
+      const old = Number(p[key][row]) || 0;
+      p[key][row] = value;
+      if (S.smart) for (const r of fillDown(p[key].map(Number), row, old, value)) p[key][r] = value;
+    } else {
+      const col = Number(colText);
+      while (p[key].length < levels) p[key].push([]);
+      const column = p[key].map((r) => Number(r?.[col]) || 0);
+      const old = column[row];
+      const put = (r) => { const arr = [...(p[key][r] ?? [])]; while (arr.length <= col) arr.push(0); arr[col] = value; p[key][r] = arr; };
+      put(row);
+      if (S.smart) for (const r of fillDown(column, row, old, value)) put(r);
+    }
+    return writeCastings(castings);
+  }
+});
+
+// Drops on a container's Contents tab file the item inside it (spells only in a spellbook).
+tavern.sheet.onDrop(async (dropped) => {
+  if (!ed() || type() !== 'osr.container') return toast('Drop items on a container or a character.');
+  if (dropped.type === 'osr.spell' ? d().kind !== 'spellbook' : !PHYSICAL_TYPES.has(dropped.type)) return toast(dropped.type === 'osr.spell' ? 'Spells go only in spellbooks.' : 'Only physical items go in a container.');
+  if (dropped.id === S.doc.id) return toast('A container cannot go inside itself.');
+  if (dropped.embedded) { await guard(tavern.documents.adopt(dropped.id)); return; }
+  guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
+});
+
+tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
+tavern.sheet.subscribe((doc) => { S.doc = doc; render(); });

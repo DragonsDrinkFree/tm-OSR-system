@@ -1,0 +1,8 @@
+/* The OSR system's chat cards, in Burnished Bronze tones that follow the theme's tokens
+   (Whiterook's save / weapon / spell cards). The app draws cards' structure; this colours them. */
+:host, .card {
+  --wr-bronze: var(--osr-bronze, var(--border, #cd7f32));
+  --wr-gold: var(--osr-gold, var(--accent, #e0a458));
+}
+.card { border: 1px solid var(--wr-bronze); border-radius: 4px; }
+.card .title, .card h3, .card header { color: var(--wr-gold); }

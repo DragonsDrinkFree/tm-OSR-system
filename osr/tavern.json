@@ -3,8 +3,8 @@
   "id": "osr",
   "kind": "system",
   "name": "OSR",
-  "version": "0.1.0",
-  "description": "A flexible Old-School Renaissance rules system for Tavern Moot: BX-derived games such as OSE, Dolmenwood and BECMI/FaDe.",
+  "version": "0.2.0",
+  "description": "The Whiterook rules on Tavern Moot: an AD&D-flavoured OSR system with home-brewable magic, plus Foundry import.",
   "authors": [
     "DragonsDrinkFree"
   ],
@@ -12,6 +12,249 @@
     "core": ">=0.0.1"
   },
   "rules": "rules.mjs",
+  "movement": {
+    "scales": [
+      {
+        "id": "combat",
+        "label": "Combat",
+        "unit": "round",
+        "refresh": "combatTurn"
+      },
+      {
+        "id": "exploration",
+        "label": "Exploration",
+        "unit": "turn",
+        "refresh": "clock"
+      },
+      {
+        "id": "overland",
+        "label": "Overland",
+        "unit": "day",
+        "refresh": "manual"
+      }
+    ]
+  },
+  "time": {
+    "units": [
+      {
+        "id": "round",
+        "label": "Round",
+        "seconds": 10
+      },
+      {
+        "id": "turn",
+        "label": "Turn",
+        "seconds": 600
+      },
+      {
+        "id": "day",
+        "label": "Day",
+        "seconds": 86400
+      }
+    ]
+  },
+  "settings": {
+    "campaign": [],
+    "user": []
+  },
+  "themes": [
+    {
+      "id": "burnished-bronze",
+      "label": "Burnished Bronze",
+      "kind": "document",
+      "scheme": "dark",
+      "tokens": {
+        "--bg-main": "#1a1a1d",
+        "--bg-raised": "#242428",
+        "--bg-input": "#2c2c31",
+        "--text": "#e8e3d8",
+        "--text-strong": "#f4efe4",
+        "--text-muted": "#a6a094",
+        "--border": "#b8860b",
+        "--accent": "#cd7f32",
+        "--accent-hover": "#e0a458",
+        "--accent-contrast": "#1a1a1d",
+        "--ok": "#4caf6d",
+        "--danger": "#d9534f",
+        "--note-bg": "#1a1a1d",
+        "--note-text": "#e8e3d8",
+        "--note-h1": "#f0c478",
+        "--note-h2": "#e0a458",
+        "--note-h3": "#cd7f32",
+        "--note-link": "#e0a458",
+        "--note-rule": "#b8860b",
+        "--note-table-border": "#b8860b",
+        "--resource-red": "#d9534f",
+        "--resource-gold": "#e0a458",
+        "--osr-bg": "#1a1a1d",
+        "--osr-bg-raised": "#242428",
+        "--osr-text": "#e8e3d8",
+        "--osr-text-dim": "#a6a094",
+        "--osr-bronze": "#cd7f32",
+        "--osr-gold": "#e0a458",
+        "--osr-gold-bright": "#f0c478"
+      },
+      "defaultFor": [
+        "osr.character",
+        "osr.class",
+        "osr.ancestry",
+        "osr.ability",
+        "osr.resource",
+        "osr.item",
+        "osr.armor",
+        "osr.weapon",
+        "osr.ammunition",
+        "osr.container",
+        "osr.treasure",
+        "osr.spell"
+      ]
+    }
+  ],
+  "permissions": [
+    "documents.write:osr.character",
+    "documents.write:osr.class",
+    "documents.write:osr.ability",
+    "documents.write:osr.resource",
+    "documents.write:osr.treasure",
+    "documents.write:osr.weapon",
+    "documents.write:osr.ammunition",
+    "ui.sheet:core.party",
+    "ui.session:xp"
+  ],
+  "store": {
+    "homebrew": {
+      "read": "everyone",
+      "write": "gm"
+    },
+    "ledger": {
+      "read": "everyone",
+      "write": "rules"
+    }
+  },
+  "ui": [
+    {
+      "id": "character",
+      "kind": "sheet",
+      "label": "Whiterook character",
+      "types": [
+        "osr.character"
+      ],
+      "entry": "ui/character.html",
+      "drops": true,
+      "size": {
+        "width": 600,
+        "height": 900
+      },
+      "minSize": {
+        "width": 520,
+        "height": 520
+      }
+    },
+    {
+      "id": "item",
+      "kind": "sheet",
+      "label": "Whiterook item",
+      "types": [
+        "osr.class",
+        "osr.ancestry",
+        "osr.ability",
+        "osr.resource",
+        "osr.item",
+        "osr.armor",
+        "osr.weapon",
+        "osr.ammunition",
+        "osr.container",
+        "osr.treasure",
+        "osr.spell"
+      ],
+      "entry": "ui/item.html",
+      "drops": true,
+      "size": {
+        "width": 560,
+        "height": 560
+      },
+      "minSize": {
+        "width": 420,
+        "height": 360
+      }
+    },
+    {
+      "id": "party",
+      "kind": "sheet",
+      "label": "Party",
+      "types": [
+        "core.party"
+      ],
+      "entry": "ui/party.html",
+      "size": {
+        "width": 820,
+        "height": 640
+      },
+      "minSize": {
+        "width": 520,
+        "height": 420
+      }
+    },
+    {
+      "id": "xp",
+      "kind": "session",
+      "label": "Experience",
+      "entry": "ui/session.html"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "tools",
+      "label": "OSR tools",
+      "description": "Refresh the active party: turn, hour, day, week or year (resources, ability uses, spell slots and pools).",
+      "defaultEnabled": true,
+      "full": "ui/tools.html",
+      "menu": [
+        {
+          "label": "A turn passes",
+          "action": "refresh",
+          "args": {
+            "period": "turn"
+          }
+        },
+        {
+          "label": "An hour passes",
+          "action": "refresh",
+          "args": {
+            "period": "hour"
+          }
+        },
+        {
+          "label": "A day passes",
+          "action": "refresh",
+          "args": {
+            "period": "day"
+          }
+        },
+        {
+          "label": "A week passes",
+          "action": "refresh",
+          "args": {
+            "period": "week"
+          }
+        },
+        {
+          "label": "A year passes",
+          "action": "refresh",
+          "args": {
+            "period": "year"
+          }
+        }
+      ]
+    },
+    {
+      "id": "import",
+      "label": "Foundry import",
+      "description": "Import exported Foundry compendiums (Dolmenwood format) as OSR documents.",
+      "defaultEnabled": true,
+      "full": "ui/import.html"
+    }
+  ],
   "documentTypes": [
     {
       "name": "character",
@@ -19,92 +262,13 @@
       "label": "Character",
       "labelPlural": "Characters",
       "icon": "⚔",
-      "image": "portrait",
+      "image": "img",
+      "effectsTab": false,
       "fields": [
         {
-          "key": "portrait",
+          "key": "img",
           "type": "image",
           "label": "Portrait"
-        },
-        {
-          "key": "className",
-          "type": "text",
-          "label": "Class",
-          "max": 60
-        },
-        {
-          "key": "ancestryName",
-          "type": "text",
-          "label": "Ancestry",
-          "max": 60
-        },
-        {
-          "key": "alignment",
-          "type": "text",
-          "label": "Alignment",
-          "max": 40
-        },
-        {
-          "key": "background",
-          "type": "text",
-          "label": "Background",
-          "max": 100
-        },
-        {
-          "key": "level",
-          "type": "number",
-          "label": "Level",
-          "integer": true,
-          "min": 0,
-          "default": 1
-        },
-        {
-          "key": "xp",
-          "type": "number",
-          "label": "Experience",
-          "integer": true,
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "xpAdjust",
-          "type": "number",
-          "label": "XP modifier adjustment (%)",
-          "integer": true,
-          "default": 0
-        },
-        {
-          "key": "retainer",
-          "type": "boolean",
-          "label": "Retainer",
-          "hint": "Shares are set per party, on the party's Retainers tab"
-        },
-        {
-          "key": "hp",
-          "type": "resource",
-          "label": "Hit Points",
-          "default": 1
-        },
-        {
-          "key": "ac",
-          "type": "number",
-          "label": "Armour Class",
-          "integer": true,
-          "default": 10
-        },
-        {
-          "key": "attack",
-          "type": "number",
-          "label": "Attack bonus",
-          "integer": true,
-          "default": 0
-        },
-        {
-          "key": "magicRes",
-          "type": "number",
-          "label": "Magic resistance",
-          "integer": true,
-          "default": 0
         },
         {
           "key": "abilities",
@@ -113,88 +277,317 @@
           "fields": [
             {
               "key": "str",
-              "type": "number",
+              "type": "group",
               "label": "Strength",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             },
             {
               "key": "dex",
-              "type": "number",
+              "type": "group",
               "label": "Dexterity",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             },
             {
               "key": "con",
-              "type": "number",
+              "type": "group",
               "label": "Constitution",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             },
             {
               "key": "int",
-              "type": "number",
+              "type": "group",
               "label": "Intelligence",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             },
             {
               "key": "wis",
-              "type": "number",
+              "type": "group",
               "label": "Wisdom",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             },
             {
               "key": "cha",
-              "type": "number",
+              "type": "group",
               "label": "Charisma",
-              "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 10
+              "fields": [
+                {
+                  "key": "value",
+                  "type": "number",
+                  "label": "Score",
+                  "integer": true,
+                  "default": 10
+                },
+                {
+                  "key": "bonus",
+                  "type": "number",
+                  "label": "Bonus",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             }
           ]
         },
         {
-          "key": "saves",
-          "type": "list",
-          "label": "Saving throws",
-          "maxRows": 12,
+          "key": "bonuses",
+          "type": "group",
+          "label": "Bonuses",
           "fields": [
             {
-              "key": "label",
-              "type": "text",
-              "label": "Save",
-              "max": 40
+              "key": "ac",
+              "type": "number",
+              "label": "AC",
+              "integer": true,
+              "default": 0
             },
             {
-              "key": "target",
+              "key": "attack",
               "type": "number",
-              "label": "Target",
+              "label": "Attack",
               "integer": true,
-              "min": 1,
-              "max": 30,
-              "default": 14
+              "default": 0
+            },
+            {
+              "key": "attackMelee",
+              "type": "number",
+              "label": "Melee attack",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "attackMissile",
+              "type": "number",
+              "label": "Missile attack",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "magicResist",
+              "type": "number",
+              "label": "Magic resist",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "saves",
+              "type": "group",
+              "label": "Save bonuses",
+              "fields": [
+                {
+                  "key": "death",
+                  "type": "group",
+                  "label": "Death",
+                  "fields": [
+                    {
+                      "key": "always",
+                      "type": "number",
+                      "label": "Always",
+                      "integer": true,
+                      "default": 0
+                    },
+                    {
+                      "key": "optional",
+                      "type": "number",
+                      "label": "Optional",
+                      "integer": true,
+                      "default": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "ray",
+                  "type": "group",
+                  "label": "Ray",
+                  "fields": [
+                    {
+                      "key": "always",
+                      "type": "number",
+                      "label": "Always",
+                      "integer": true,
+                      "default": 0
+                    },
+                    {
+                      "key": "optional",
+                      "type": "number",
+                      "label": "Optional",
+                      "integer": true,
+                      "default": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "hold",
+                  "type": "group",
+                  "label": "Hold",
+                  "fields": [
+                    {
+                      "key": "always",
+                      "type": "number",
+                      "label": "Always",
+                      "integer": true,
+                      "default": 0
+                    },
+                    {
+                      "key": "optional",
+                      "type": "number",
+                      "label": "Optional",
+                      "integer": true,
+                      "default": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "breath",
+                  "type": "group",
+                  "label": "Breath",
+                  "fields": [
+                    {
+                      "key": "always",
+                      "type": "number",
+                      "label": "Always",
+                      "integer": true,
+                      "default": 0
+                    },
+                    {
+                      "key": "optional",
+                      "type": "number",
+                      "label": "Optional",
+                      "integer": true,
+                      "default": 0
+                    }
+                  ]
+                },
+                {
+                  "key": "spell",
+                  "type": "group",
+                  "label": "Spell",
+                  "fields": [
+                    {
+                      "key": "always",
+                      "type": "number",
+                      "label": "Always",
+                      "integer": true,
+                      "default": 0
+                    },
+                    {
+                      "key": "optional",
+                      "type": "number",
+                      "label": "Optional",
+                      "integer": true,
+                      "default": 0
+                    }
+                  ]
+                }
+              ]
             }
           ]
+        },
+        {
+          "key": "hp",
+          "type": "resource",
+          "label": "Hit Points",
+          "default": 0
+        },
+        {
+          "key": "xp",
+          "type": "group",
+          "label": "Experience",
+          "fields": [
+            {
+              "key": "pending",
+              "type": "number",
+              "label": "Awarded XP",
+              "integer": true,
+              "min": 0,
+              "default": 0
+            }
+          ]
+        },
+        {
+          "key": "background",
+          "type": "text",
+          "label": "Background",
+          "max": 200
         },
         {
           "key": "movement",
           "type": "group",
           "label": "Movement",
-          "hint": "Base speed is feet per exploration turn (BX 120). Combat and overland are worked from it.",
           "fields": [
             {
               "key": "base",
@@ -203,394 +596,86 @@
               "integer": true,
               "min": 0,
               "default": 120
-            },
-            {
-              "key": "travelPoints",
-              "type": "number",
-              "label": "Travel Points per day",
-              "min": 0,
-              "default": 0,
-              "hint": "Dolmenwood-style overland movement. 0 = not used"
             }
-          ]
+          ],
+          "hint": "Feet per exploration turn; combat and overland are worked from it"
         },
         {
           "key": "notes",
           "type": "markdown",
           "label": "Notes"
-        },
-        {
-          "key": "gmNotes",
-          "type": "markdown",
-          "label": "GM notes",
-          "visibility": "gm"
-        },
-        {
-          "key": "slotsUsed",
-          "type": "group",
-          "label": "Spell slots used",
-          "fields": [
-            {
-              "key": "r1",
-              "type": "number",
-              "label": "Rank 1",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r2",
-              "type": "number",
-              "label": "Rank 2",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r3",
-              "type": "number",
-              "label": "Rank 3",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r4",
-              "type": "number",
-              "label": "Rank 4",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r5",
-              "type": "number",
-              "label": "Rank 5",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r6",
-              "type": "number",
-              "label": "Rank 6",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            }
-          ]
         }
       ],
       "derived": [
         {
-          "key": "strMod",
-          "label": "Strength modifier",
+          "key": "abilities",
+          "label": "Abilities",
           "code": true
         },
         {
-          "key": "dexMod",
-          "label": "Dexterity modifier",
+          "key": "saves",
+          "label": "Saves",
           "code": true
         },
         {
-          "key": "conMod",
-          "label": "Constitution modifier",
+          "key": "saveBonuses",
+          "label": "Save bonuses",
           "code": true
         },
         {
-          "key": "intMod",
-          "label": "Intelligence modifier",
+          "key": "magicResist",
+          "label": "Magic resist",
           "code": true
         },
         {
-          "key": "wisMod",
-          "label": "Wisdom modifier",
+          "key": "ac",
+          "label": "Armor class",
           "code": true
         },
         {
-          "key": "chaMod",
-          "label": "Charisma modifier",
+          "key": "attack",
+          "label": "Attack bonus",
           "code": true
         },
         {
-          "key": "acFinal",
-          "label": "Armour Class (worn)",
+          "key": "level",
+          "label": "Level",
           "code": true
         },
         {
-          "key": "load",
-          "label": "Load (coins)",
+          "key": "casting",
+          "label": "Spellcasting",
           "code": true
         },
         {
-          "key": "treasureXp",
-          "label": "Treasure XP (gp)",
+          "key": "resourceBonuses",
+          "label": "Resource bonuses",
           "code": true
         },
         {
-          "key": "speedBase",
-          "label": "Speed after load",
+          "key": "carriedWeight",
+          "label": "Carried weight",
           "code": true
         },
         {
-          "key": "classLevel",
-          "label": "Level (from XP)",
+          "key": "treasure",
+          "label": "Treasure",
           "code": true
         },
         {
-          "key": "attackFinal",
-          "label": "Attack bonus (total)",
+          "key": "nested",
+          "label": "Nested items",
           "code": true
         },
         {
-          "key": "xpToNext",
-          "label": "XP to next level",
-          "code": true
-        },
-        {
-          "key": "xpModifier",
-          "label": "XP modifier (%)",
-          "code": true
-        },
-        {
-          "key": "slots1",
-          "label": "Slots, rank 1",
-          "code": true
-        },
-        {
-          "key": "slots2",
-          "label": "Slots, rank 2",
-          "code": true
-        },
-        {
-          "key": "slots3",
-          "label": "Slots, rank 3",
-          "code": true
-        },
-        {
-          "key": "slots4",
-          "label": "Slots, rank 4",
-          "code": true
-        },
-        {
-          "key": "slots5",
-          "label": "Slots, rank 5",
-          "code": true
-        },
-        {
-          "key": "slots6",
-          "label": "Slots, rank 6",
-          "code": true
-        },
-        {
-          "key": "savesFinal",
-          "label": "Saving throws (from class)",
+          "key": "classNames",
+          "label": "Classes",
           "code": true
         }
       ],
-      "rolls": [
-        {
-          "id": "attack",
-          "label": "Attack",
-          "formula": "1d20 + @attack"
-        },
-        {
-          "id": "save",
-          "label": "{label} save",
-          "formula": "1d20",
-          "each": "saves"
-        },
-        {
-          "id": "d20",
-          "label": "Roll d20",
-          "formula": "1d20"
-        }
+      "contains": [
+        "item"
       ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Core",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "portrait"
-                  },
-                  {
-                    "field": "className"
-                  },
-                  {
-                    "field": "ancestryName"
-                  },
-                  {
-                    "field": "alignment"
-                  },
-                  {
-                    "field": "level"
-                  },
-                  {
-                    "field": "xp"
-                  },
-                  {
-                    "field": "xpAdjust"
-                  },
-                  {
-                    "field": "retainer"
-                  },
-                  {
-                    "derived": "classLevel"
-                  },
-                  {
-                    "derived": "xpToNext"
-                  },
-                  {
-                    "derived": "xpModifier"
-                  }
-                ]
-              },
-              {
-                "label": "Combat",
-                "columns": 3,
-                "items": [
-                  {
-                    "field": "hp"
-                  },
-                  {
-                    "field": "ac"
-                  },
-                  {
-                    "field": "attack"
-                  },
-                  {
-                    "derived": "attackFinal"
-                  },
-                  {
-                    "derived": "acFinal"
-                  },
-                  {
-                    "roll": "attack"
-                  }
-                ]
-              },
-              {
-                "label": "Abilities",
-                "columns": 3,
-                "items": [
-                  {
-                    "field": "abilities"
-                  },
-                  {
-                    "derived": "strMod"
-                  },
-                  {
-                    "derived": "dexMod"
-                  },
-                  {
-                    "derived": "conMod"
-                  },
-                  {
-                    "derived": "intMod"
-                  },
-                  {
-                    "derived": "wisMod"
-                  },
-                  {
-                    "derived": "chaMod"
-                  }
-                ]
-              },
-              {
-                "label": "Saving throws",
-                "items": [
-                  {
-                    "field": "saves"
-                  },
-                  {
-                    "roll": "save"
-                  }
-                ]
-              },
-              {
-                "label": "Movement",
-                "items": [
-                  {
-                    "field": "movement"
-                  },
-                  {
-                    "derived": "load"
-                  },
-                  {
-                    "derived": "speedBase"
-                  }
-                ]
-              },
-              {
-                "label": "Magic",
-                "columns": 3,
-                "items": [
-                  {
-                    "field": "slotsUsed"
-                  },
-                  {
-                    "derived": "slots1"
-                  },
-                  {
-                    "derived": "slots2"
-                  },
-                  {
-                    "derived": "slots3"
-                  },
-                  {
-                    "derived": "slots4"
-                  },
-                  {
-                    "derived": "slots5"
-                  },
-                  {
-                    "derived": "slots6"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Inventory",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "items": true
-                  }
-                ]
-              },
-              {
-                "label": "Treasure",
-                "items": [
-                  {
-                    "derived": "treasureXp"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  },
-                  {
-                    "field": "gmNotes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
       "movement": [
         {
           "scale": "combat",
@@ -624,17 +709,9 @@
               "id": "miles",
               "label": "Miles per day",
               "speed": "@movement.base / 5"
-            },
-            {
-              "id": "travel-points",
-              "label": "Travel Points",
-              "speed": "@movement.travelPoints"
             }
           ]
         }
-      ],
-      "contains": [
-        "item"
       ]
     },
     {
@@ -1431,966 +1508,139 @@
       ]
     },
     {
-      "name": "item",
+      "name": "class",
       "category": "item",
-      "label": "Item",
-      "labelPlural": "Items",
-      "icon": "🎒",
-      "image": "image",
-      "quantity": "quantity",
-      "equipped": {
-        "field": "equipped"
-      },
+      "label": "Class",
+      "labelPlural": "Classes",
+      "icon": "📜",
+      "image": "img",
       "fields": [
         {
-          "key": "image",
+          "key": "img",
           "type": "image",
           "label": "Image",
           "size": "small"
         },
         {
-          "key": "quantity",
-          "type": "number",
-          "label": "Quantity",
-          "integer": true,
-          "min": 0,
-          "default": 1
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
         },
         {
-          "key": "cost",
-          "type": "number",
-          "label": "Cost",
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "costDenomination",
-          "type": "select",
-          "label": "Cost in",
-          "options": [
-            {
-              "value": "cp",
-              "label": "Copper (cp)"
-            },
-            {
-              "value": "sp",
-              "label": "Silver (sp)"
-            },
-            {
-              "value": "gp",
-              "label": "Gold (gp)"
-            },
-            {
-              "value": "pp",
-              "label": "Platinum (pp)"
-            }
-          ],
-          "default": "gp"
-        },
-        {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (coins)",
-          "min": 0,
-          "default": 0,
-          "hint": "Each unit, in coin weight"
-        },
-        {
-          "key": "equipped",
-          "type": "boolean",
-          "label": "Equipped"
-        },
-        {
-          "key": "availability",
-          "type": "select",
-          "label": "Availability",
-          "options": [
-            {
-              "value": "standard",
-              "label": "Standard"
-            },
-            {
-              "value": "foraged",
-              "label": "Foraged"
-            }
-          ],
-          "default": "standard"
-        },
-        {
-          "key": "foragedType",
-          "type": "select",
-          "label": "Foraged type",
-          "options": [
-            {
-              "value": "",
-              "label": "—"
-            },
-            {
-              "value": "plant",
-              "label": "Plant"
-            },
-            {
-              "value": "fungus",
-              "label": "Fungus"
-            },
-            {
-              "value": "other",
-              "label": "Other"
-            }
-          ],
-          "default": ""
-        },
-        {
-          "key": "forageRoll",
-          "type": "number",
-          "label": "Forage availability (1-6)",
-          "integer": true,
-          "min": 1,
-          "max": 6,
-          "default": 6
-        },
-        {
-          "key": "isAmmo",
-          "type": "boolean",
-          "label": "Ammunition"
-        },
-        {
-          "key": "ammoType",
+          "key": "hitDice",
           "type": "text",
-          "label": "Ammo type",
+          "label": "Hit dice",
           "max": 40,
-          "hint": "Weapons list the ammo type they fire"
+          "default": "d8"
         },
         {
-          "key": "effectText",
-          "type": "markdown",
-          "label": "Effects"
+          "key": "levels",
+          "type": "list",
+          "label": "Level chart",
+          "fields": [
+            {
+              "key": "xp",
+              "type": "number",
+              "label": "XP",
+              "integer": true,
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "attack",
+              "type": "number",
+              "label": "Attack",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "death",
+              "type": "number",
+              "label": "Death",
+              "integer": true,
+              "min": 0,
+              "max": 20,
+              "default": 18
+            },
+            {
+              "key": "ray",
+              "type": "number",
+              "label": "Ray",
+              "integer": true,
+              "min": 0,
+              "max": 20,
+              "default": 18
+            },
+            {
+              "key": "hold",
+              "type": "number",
+              "label": "Hold",
+              "integer": true,
+              "min": 0,
+              "max": 20,
+              "default": 18
+            },
+            {
+              "key": "breath",
+              "type": "number",
+              "label": "Breath",
+              "integer": true,
+              "min": 0,
+              "max": 20,
+              "default": 18
+            },
+            {
+              "key": "spell",
+              "type": "number",
+              "label": "Spell",
+              "integer": true,
+              "min": 0,
+              "max": 20,
+              "default": 18
+            }
+          ],
+          "maxRows": 40
         },
         {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "image"
-                  },
-                  {
-                    "field": "quantity"
-                  },
-                  {
-                    "field": "cost"
-                  },
-                  {
-                    "field": "costDenomination"
-                  },
-                  {
-                    "field": "weight"
-                  },
-                  {
-                    "field": "equipped"
-                  },
-                  {
-                    "field": "availability"
-                  },
-                  {
-                    "field": "foragedType"
-                  },
-                  {
-                    "field": "forageRoll"
-                  },
-                  {
-                    "field": "isAmmo"
-                  },
-                  {
-                    "field": "ammoType"
-                  }
-                ]
-              },
-              {
-                "items": [
-                  {
-                    "field": "effectText"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "name": "weapon",
-      "category": "item",
-      "label": "Weapon",
-      "labelPlural": "Weapons",
-      "icon": "🗡",
-      "image": "image",
-      "quantity": "quantity",
-      "equipped": {
-        "field": "equipped"
-      },
-      "fields": [
-        {
-          "key": "image",
-          "type": "image",
-          "label": "Image",
-          "size": "small"
-        },
-        {
-          "key": "quantity",
+          "key": "xp",
           "type": "number",
-          "label": "Quantity",
+          "label": "Class XP",
+          "integer": true,
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "level",
+          "type": "number",
+          "label": "Level",
           "integer": true,
           "min": 0,
           "default": 1
         },
         {
-          "key": "cost",
-          "type": "number",
-          "label": "Cost",
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "costDenomination",
-          "type": "select",
-          "label": "Cost in",
-          "options": [
-            {
-              "value": "cp",
-              "label": "Copper (cp)"
-            },
-            {
-              "value": "sp",
-              "label": "Silver (sp)"
-            },
-            {
-              "value": "gp",
-              "label": "Gold (gp)"
-            },
-            {
-              "value": "pp",
-              "label": "Platinum (pp)"
-            }
-          ],
-          "default": "gp"
-        },
-        {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (coins)",
-          "min": 0,
-          "default": 0,
-          "hint": "Each unit, in coin weight"
-        },
-        {
-          "key": "equipped",
+          "key": "active",
           "type": "boolean",
-          "label": "Equipped"
+          "label": "Active",
+          "default": true
         },
         {
-          "key": "damage",
-          "type": "text",
-          "label": "Damage",
-          "max": 40,
-          "default": "1d6"
+          "key": "castings",
+          "type": "json",
+          "label": "Spellcasting systems",
+          "max": 20000
         },
         {
-          "key": "toHit",
-          "type": "number",
-          "label": "To-hit bonus",
-          "integer": true,
-          "default": 0
-        },
-        {
-          "key": "weaponType",
-          "type": "text",
-          "label": "Weapon type",
-          "max": 40
-        },
-        {
-          "key": "qualities",
-          "type": "tags",
-          "label": "Qualities",
-          "default": [
-            "melee"
-          ]
-        },
-        {
-          "key": "rangeShort",
-          "type": "number",
-          "label": "Range: short",
-          "integer": true,
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "rangeMedium",
-          "type": "number",
-          "label": "Range: medium",
-          "integer": true,
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "rangeLong",
-          "type": "number",
-          "label": "Range: long",
-          "integer": true,
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "ammoType",
-          "type": "text",
-          "label": "Ammo type",
-          "max": 40,
-          "hint": "Matches an Item marked Ammunition"
-        },
-        {
-          "key": "charges",
-          "type": "resource",
-          "label": "Charges",
-          "default": 0
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
-        }
-      ],
-      "rolls": [
-        {
-          "id": "attack",
-          "label": "Attack",
-          "formula": "1d20 + @toHit"
-        },
-        {
-          "id": "damage",
-          "label": "Damage",
-          "code": true
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "image"
-                  },
-                  {
-                    "field": "quantity"
-                  },
-                  {
-                    "field": "cost"
-                  },
-                  {
-                    "field": "costDenomination"
-                  },
-                  {
-                    "field": "weight"
-                  },
-                  {
-                    "field": "equipped"
-                  },
-                  {
-                    "field": "damage"
-                  },
-                  {
-                    "field": "toHit"
-                  },
-                  {
-                    "field": "weaponType"
-                  },
-                  {
-                    "field": "qualities"
-                  },
-                  {
-                    "field": "rangeShort"
-                  },
-                  {
-                    "field": "rangeMedium"
-                  },
-                  {
-                    "field": "rangeLong"
-                  },
-                  {
-                    "field": "ammoType"
-                  },
-                  {
-                    "field": "charges"
-                  },
-                  {
-                    "roll": "attack"
-                  },
-                  {
-                    "roll": "damage"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "inList": {
-        "icon": {
-          "roll": "attack"
-        }
-      }
-    },
-    {
-      "name": "armor",
-      "category": "item",
-      "label": "Armour",
-      "labelPlural": "Armour",
-      "icon": "🛡",
-      "image": "image",
-      "quantity": "quantity",
-      "equipped": {
-        "field": "equipped"
-      },
-      "fields": [
-        {
-          "key": "image",
-          "type": "image",
-          "label": "Image",
-          "size": "small"
-        },
-        {
-          "key": "quantity",
-          "type": "number",
-          "label": "Quantity",
-          "integer": true,
-          "min": 0,
-          "default": 1
-        },
-        {
-          "key": "cost",
-          "type": "number",
-          "label": "Cost",
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "costDenomination",
-          "type": "select",
-          "label": "Cost in",
-          "options": [
-            {
-              "value": "cp",
-              "label": "Copper (cp)"
-            },
-            {
-              "value": "sp",
-              "label": "Silver (sp)"
-            },
-            {
-              "value": "gp",
-              "label": "Gold (gp)"
-            },
-            {
-              "value": "pp",
-              "label": "Platinum (pp)"
-            }
-          ],
-          "default": "gp"
-        },
-        {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (coins)",
-          "min": 0,
-          "default": 0,
-          "hint": "Each unit, in coin weight"
-        },
-        {
-          "key": "equipped",
+          "key": "effectsOn",
           "type": "boolean",
-          "label": "Equipped"
-        },
-        {
-          "key": "ac",
-          "type": "number",
-          "label": "AC",
-          "integer": true,
-          "default": 10,
-          "hint": "Body armour sets AC to this. A shield adds it."
-        },
-        {
-          "key": "armorType",
-          "type": "select",
-          "label": "Type",
-          "options": [
-            {
-              "value": "armor",
-              "label": "Armour"
-            },
-            {
-              "value": "shield",
-              "label": "Shield"
-            }
-          ],
-          "default": "armor"
-        },
-        {
-          "key": "bulk",
-          "type": "select",
-          "label": "Bulk",
-          "options": [
-            {
-              "value": "none",
-              "label": "None"
-            },
-            {
-              "value": "light",
-              "label": "Light"
-            },
-            {
-              "value": "medium",
-              "label": "Medium"
-            },
-            {
-              "value": "heavy",
-              "label": "Heavy"
-            }
-          ],
-          "default": "light"
-        },
-        {
-          "key": "fit",
-          "type": "select",
-          "label": "Fits",
-          "options": [
-            {
-              "value": "small",
-              "label": "Small"
-            },
-            {
-              "value": "medium",
-              "label": "Medium"
-            },
-            {
-              "value": "large",
-              "label": "Large"
-            }
-          ],
-          "default": "medium"
-        },
-        {
-          "key": "charges",
-          "type": "resource",
-          "label": "Charges",
-          "default": 0
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "image"
-                  },
-                  {
-                    "field": "quantity"
-                  },
-                  {
-                    "field": "cost"
-                  },
-                  {
-                    "field": "costDenomination"
-                  },
-                  {
-                    "field": "weight"
-                  },
-                  {
-                    "field": "equipped"
-                  },
-                  {
-                    "field": "ac"
-                  },
-                  {
-                    "field": "armorType"
-                  },
-                  {
-                    "field": "bulk"
-                  },
-                  {
-                    "field": "fit"
-                  },
-                  {
-                    "field": "charges"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "name": "container",
-      "category": "item",
-      "label": "Container",
-      "labelPlural": "Containers",
-      "icon": "👝",
-      "image": "image",
-      "quantity": "quantity",
-      "equipped": {
-        "field": "equipped"
-      },
-      "contains": [
-        "item"
-      ],
-      "fields": [
-        {
-          "key": "image",
-          "type": "image",
-          "label": "Image",
-          "size": "small"
-        },
-        {
-          "key": "quantity",
-          "type": "number",
-          "label": "Quantity",
-          "integer": true,
-          "min": 0,
-          "default": 1
-        },
-        {
-          "key": "cost",
-          "type": "number",
-          "label": "Cost",
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "costDenomination",
-          "type": "select",
-          "label": "Cost in",
-          "options": [
-            {
-              "value": "cp",
-              "label": "Copper (cp)"
-            },
-            {
-              "value": "sp",
-              "label": "Silver (sp)"
-            },
-            {
-              "value": "gp",
-              "label": "Gold (gp)"
-            },
-            {
-              "value": "pp",
-              "label": "Platinum (pp)"
-            }
-          ],
-          "default": "gp"
-        },
-        {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (coins)",
-          "min": 0,
-          "default": 0,
-          "hint": "Each unit, in coin weight"
-        },
-        {
-          "key": "equipped",
-          "type": "boolean",
-          "label": "Equipped"
-        },
-        {
-          "key": "capacityCoins",
-          "type": "number",
-          "label": "Capacity (coins)",
-          "integer": true,
-          "min": 0,
-          "default": 400
-        },
-        {
-          "key": "capacitySlots",
-          "type": "number",
-          "label": "Capacity (slots)",
-          "integer": true,
-          "min": 0,
-          "default": 10
-        },
-        {
-          "key": "infinite",
-          "type": "boolean",
-          "label": "Infinite capacity"
-        },
-        {
-          "key": "ignoreEncumbrance",
-          "type": "boolean",
-          "label": "Contents ignore encumbrance"
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "image"
-                  },
-                  {
-                    "field": "quantity"
-                  },
-                  {
-                    "field": "cost"
-                  },
-                  {
-                    "field": "costDenomination"
-                  },
-                  {
-                    "field": "weight"
-                  },
-                  {
-                    "field": "equipped"
-                  },
-                  {
-                    "field": "capacityCoins"
-                  },
-                  {
-                    "field": "capacitySlots"
-                  },
-                  {
-                    "field": "infinite"
-                  },
-                  {
-                    "field": "ignoreEncumbrance"
-                  }
-                ]
-              },
-              {
-                "label": "Contents",
-                "items": [
-                  {
-                    "items": true
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "name": "treasure",
-      "category": "item",
-      "label": "Treasure",
-      "labelPlural": "Treasure",
-      "icon": "💰",
-      "image": "image",
-      "quantity": "quantity",
-      "fields": [
-        {
-          "key": "image",
-          "type": "image",
-          "label": "Image",
-          "size": "small"
-        },
-        {
-          "key": "quantity",
-          "type": "number",
-          "label": "Quantity",
-          "integer": true,
-          "min": 0,
-          "default": 1
-        },
-        {
-          "key": "value",
-          "type": "number",
-          "label": "Value (each)",
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "denomination",
-          "type": "select",
-          "label": "Value in",
-          "options": [
-            {
-              "value": "cp",
-              "label": "Copper (cp)"
-            },
-            {
-              "value": "sp",
-              "label": "Silver (sp)"
-            },
-            {
-              "value": "gp",
-              "label": "Gold (gp)"
-            },
-            {
-              "value": "pp",
-              "label": "Platinum (pp)"
-            }
-          ],
-          "default": "gp"
-        },
-        {
-          "key": "givesXp",
-          "type": "boolean",
-          "label": "Gives XP",
+          "label": "Effects apply",
           "default": true,
-          "hint": "Counts as treasure XP when recovered"
-        },
-        {
-          "key": "banked",
-          "type": "boolean",
-          "label": "Banked"
-        },
-        {
-          "key": "coin",
-          "type": "boolean",
-          "label": "Coin",
-          "hint": "A stack of coins (cp, sp, gp, pp)"
-        },
-        {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (coins)",
-          "min": 0,
-          "default": 0,
-          "hint": "Each; a coin usually weighs 1"
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
+          "hint": "Its effects apply to whoever holds it"
         }
       ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "image"
-                  },
-                  {
-                    "field": "quantity"
-                  },
-                  {
-                    "field": "value"
-                  },
-                  {
-                    "field": "denomination"
-                  },
-                  {
-                    "field": "givesXp"
-                  },
-                  {
-                    "field": "banked"
-                  },
-                  {
-                    "field": "coin"
-                  },
-                  {
-                    "field": "weight"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false
     },
     {
       "name": "ancestry",
@@ -2398,494 +1648,31 @@
       "label": "Ancestry",
       "labelPlural": "Ancestries",
       "icon": "🌳",
+      "image": "img",
       "fields": [
         {
-          "key": "size",
-          "type": "select",
-          "label": "Size",
-          "options": [
-            {
-              "value": "small",
-              "label": "Small"
-            },
-            {
-              "value": "medium",
-              "label": "Medium"
-            },
-            {
-              "value": "large",
-              "label": "Large"
-            }
-          ],
-          "default": "medium"
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
         },
         {
-          "key": "creatureType",
-          "type": "text",
-          "label": "Creature type",
-          "max": 40,
-          "default": "mortal"
-        },
-        {
-          "key": "ageFormula",
-          "type": "text",
-          "label": "Age",
-          "max": 60,
-          "default": "15 + 2d10"
-        },
-        {
-          "key": "lifespanFormula",
-          "type": "text",
-          "label": "Lifespan",
-          "max": 60,
-          "default": "50 + 2d20"
-        },
-        {
-          "key": "heightFormula",
-          "type": "text",
-          "label": "Height",
-          "max": 60,
-          "default": "64 + 2d6"
-        },
-        {
-          "key": "weightFormula",
-          "type": "text",
-          "label": "Weight",
-          "max": 60,
-          "default": "120 + 6d10"
-        },
-        {
-          "key": "languages",
-          "type": "tags",
-          "label": "Languages"
-        },
-        {
-          "key": "notes",
+          "key": "description",
           "type": "markdown",
-          "label": "Notes"
+          "label": "Description"
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
         }
       ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "size"
-                  },
-                  {
-                    "field": "creatureType"
-                  },
-                  {
-                    "field": "ageFormula"
-                  },
-                  {
-                    "field": "lifespanFormula"
-                  },
-                  {
-                    "field": "heightFormula"
-                  },
-                  {
-                    "field": "weightFormula"
-                  },
-                  {
-                    "field": "languages"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+      "equipped": {
+        "field": "effectsOn"
       },
-      "contains": [
-        "osr.ability"
-      ]
-    },
-    {
-      "name": "class",
-      "category": "item",
-      "label": "Class",
-      "labelPlural": "Classes",
-      "icon": "📜",
-      "fields": [
-        {
-          "key": "classId",
-          "type": "text",
-          "label": "Identifier",
-          "max": 40
-        },
-        {
-          "key": "requiredAncestry",
-          "type": "text",
-          "label": "Required ancestry",
-          "max": 60
-        },
-        {
-          "key": "primeAbilities",
-          "type": "tags",
-          "label": "Prime abilities",
-          "options": [
-            {
-              "value": "str",
-              "label": "Strength"
-            },
-            {
-              "value": "dex",
-              "label": "Dexterity"
-            },
-            {
-              "value": "con",
-              "label": "Constitution"
-            },
-            {
-              "value": "int",
-              "label": "Intelligence"
-            },
-            {
-              "value": "wis",
-              "label": "Wisdom"
-            },
-            {
-              "value": "cha",
-              "label": "Charisma"
-            }
-          ]
-        },
-        {
-          "key": "hitDie",
-          "type": "text",
-          "label": "Hit die",
-          "max": 20,
-          "default": "1d6"
-        },
-        {
-          "key": "hitFlat",
-          "type": "number",
-          "label": "Flat HP per level after name level",
-          "integer": true,
-          "min": 0,
-          "default": 0
-        },
-        {
-          "key": "combatAptitude",
-          "type": "select",
-          "label": "Combat aptitude",
-          "options": [
-            {
-              "value": "martial",
-              "label": "Martial"
-            },
-            {
-              "value": "semi-martial",
-              "label": "Semi-martial"
-            },
-            {
-              "value": "non-martial",
-              "label": "Non-martial"
-            }
-          ],
-          "default": "non-martial"
-        },
-        {
-          "key": "weaponProficiency",
-          "type": "tags",
-          "label": "Weapon proficiency"
-        },
-        {
-          "key": "armorProficiency",
-          "type": "tags",
-          "label": "Armour proficiency"
-        },
-        {
-          "key": "xpThresholds",
-          "type": "numbers",
-          "label": "XP to reach each level (level 1 first)",
-          "integer": true,
-          "min": 0,
-          "default": [
-            0,
-            2000,
-            4000,
-            8000,
-            16000,
-            32000,
-            64000,
-            128000,
-            260000,
-            380000,
-            500000,
-            620000,
-            740000,
-            860000,
-            980000
-          ]
-        },
-        {
-          "key": "attackProgression",
-          "type": "numbers",
-          "label": "Attack bonus by level",
-          "integer": true,
-          "default": [
-            0,
-            0,
-            1,
-            1,
-            2,
-            2,
-            3,
-            3,
-            4,
-            4,
-            5,
-            5,
-            6,
-            6,
-            7
-          ]
-        },
-        {
-          "key": "saves",
-          "type": "list",
-          "label": "Saving throws by level",
-          "maxRows": 12,
-          "fields": [
-            {
-              "key": "label",
-              "type": "text",
-              "label": "Save",
-              "max": 40
-            },
-            {
-              "key": "progression",
-              "type": "numbers",
-              "label": "Target by level",
-              "integer": true,
-              "min": 1,
-              "max": 30
-            }
-          ]
-        },
-        {
-          "key": "skillProgressions",
-          "type": "list",
-          "label": "Skills by level",
-          "maxRows": 30,
-          "fields": [
-            {
-              "key": "label",
-              "type": "text",
-              "label": "Skill",
-              "max": 60
-            },
-            {
-              "key": "progression",
-              "type": "numbers",
-              "label": "Target by level",
-              "integer": true,
-              "min": 2,
-              "max": 6
-            }
-          ]
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Notes"
-        },
-        {
-          "key": "spellSource",
-          "type": "select",
-          "label": "Casts from",
-          "options": [
-            {
-              "value": "",
-              "label": "None"
-            },
-            {
-              "value": "arcane",
-              "label": "Arcane"
-            },
-            {
-              "value": "holy",
-              "label": "Holy"
-            },
-            {
-              "value": "runes",
-              "label": "Runes"
-            },
-            {
-              "value": "other",
-              "label": "Other"
-            }
-          ],
-          "default": ""
-        },
-        {
-          "key": "spellSlots",
-          "type": "list",
-          "label": "Spell slots by level",
-          "maxRows": 20,
-          "fields": [
-            {
-              "key": "r1",
-              "type": "number",
-              "label": "Rank 1",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r2",
-              "type": "number",
-              "label": "Rank 2",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r3",
-              "type": "number",
-              "label": "Rank 3",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r4",
-              "type": "number",
-              "label": "Rank 4",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r5",
-              "type": "number",
-              "label": "Rank 5",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            },
-            {
-              "key": "r6",
-              "type": "number",
-              "label": "Rank 6",
-              "integer": true,
-              "min": 0,
-              "default": 0
-            }
-          ]
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Class",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "classId"
-                  },
-                  {
-                    "field": "requiredAncestry"
-                  },
-                  {
-                    "field": "primeAbilities"
-                  },
-                  {
-                    "field": "hitDie"
-                  },
-                  {
-                    "field": "hitFlat"
-                  },
-                  {
-                    "field": "combatAptitude"
-                  },
-                  {
-                    "field": "weaponProficiency"
-                  },
-                  {
-                    "field": "armorProficiency"
-                  },
-                  {
-                    "field": "spellSource"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Progression",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "xpThresholds"
-                  },
-                  {
-                    "field": "attackProgression"
-                  },
-                  {
-                    "field": "saves"
-                  },
-                  {
-                    "field": "spellSlots"
-                  },
-                  {
-                    "field": "skillProgressions"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Abilities",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "items": true
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "contains": [
-        "osr.ability",
-        "osr.rune",
-        "osr.spell"
-      ]
+      "effectsTab": false
     },
     {
       "name": "ability",
@@ -2893,13 +1680,24 @@
       "label": "Ability",
       "labelPlural": "Abilities",
       "icon": "✨",
+      "image": "img",
       "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
         {
           "key": "category",
           "type": "text",
           "label": "Category",
-          "max": 40,
-          "hint": "Organises the sheet: Class feature, Glamour, Skill…"
+          "max": 60
         },
         {
           "key": "activation",
@@ -2924,31 +1722,289 @@
         {
           "key": "active",
           "type": "boolean",
-          "label": "On"
+          "label": "On",
+          "default": false
         },
         {
           "key": "favorite",
           "type": "boolean",
-          "label": "Favourite"
+          "label": "Favorite",
+          "default": false
+        },
+        {
+          "key": "resolution",
+          "type": "select",
+          "label": "Resolution",
+          "options": [
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "formula",
+              "label": "Formula"
+            },
+            {
+              "value": "target",
+              "label": "Target Number"
+            },
+            {
+              "value": "save",
+              "label": "Saving Throw"
+            }
+          ],
+          "default": "none"
         },
         {
           "key": "formula",
           "type": "text",
-          "label": "Roll",
+          "label": "Formula",
+          "max": 100
+        },
+        {
+          "key": "target",
+          "type": "number",
+          "label": "Target",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "comparison",
+          "type": "select",
+          "label": "Comparison",
+          "options": [
+            {
+              "value": "gte",
+              "label": "Roll ≥ target"
+            },
+            {
+              "value": "lte",
+              "label": "Roll ≤ target"
+            }
+          ],
+          "default": "gte"
+        },
+        {
+          "key": "save",
+          "type": "select",
+          "label": "Save",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "death",
+              "label": "Death"
+            },
+            {
+              "value": "ray",
+              "label": "Ray"
+            },
+            {
+              "value": "hold",
+              "label": "Hold"
+            },
+            {
+              "value": "breath",
+              "label": "Breath"
+            },
+            {
+              "value": "spell",
+              "label": "Spell"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "modifier",
+          "type": "select",
+          "label": "Modifier",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "str",
+              "label": "STR"
+            },
+            {
+              "value": "dex",
+              "label": "DEX"
+            },
+            {
+              "value": "con",
+              "label": "CON"
+            },
+            {
+              "value": "int",
+              "label": "INT"
+            },
+            {
+              "value": "wis",
+              "label": "WIS"
+            },
+            {
+              "value": "cha",
+              "label": "CHA"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "uses",
+          "type": "group",
+          "label": "Uses",
+          "fields": [
+            {
+              "key": "max",
+              "type": "number",
+              "label": "Max",
+              "integer": true,
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "value",
+              "type": "number",
+              "label": "Left",
+              "integer": true,
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "period",
+              "type": "select",
+              "label": "Refresh",
+              "options": [
+                {
+                  "value": "",
+                  "label": "—"
+                },
+                {
+                  "value": "turn",
+                  "label": "Turn"
+                },
+                {
+                  "value": "hour",
+                  "label": "Hour"
+                },
+                {
+                  "value": "day",
+                  "label": "Day"
+                },
+                {
+                  "value": "week",
+                  "label": "Week"
+                },
+                {
+                  "value": "year",
+                  "label": "Year"
+                },
+                {
+                  "value": "custom",
+                  "label": "Custom"
+                }
+              ],
+              "default": ""
+            },
+            {
+              "key": "customLabel",
+              "type": "text",
+              "label": "Custom refresh",
+              "max": 60
+            }
+          ]
+        },
+        {
+          "key": "costs",
+          "type": "list",
+          "label": "Resource costs",
+          "fields": [
+            {
+              "key": "slug",
+              "type": "text",
+              "label": "Resource",
+              "max": 60
+            },
+            {
+              "key": "amount",
+              "type": "number",
+              "label": "Amount",
+              "integer": true,
+              "min": 0,
+              "default": 1
+            }
+          ],
+          "maxRows": 10
+        },
+        {
+          "key": "costMode",
+          "type": "select",
+          "label": "Cost mode",
+          "options": [
+            {
+              "value": "all",
+              "label": "Spend all"
+            },
+            {
+              "value": "choice",
+              "label": "Choose one"
+            }
+          ],
+          "default": "all"
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false
+    },
+    {
+      "name": "resource",
+      "category": "item",
+      "label": "Resource",
+      "labelPlural": "Resources",
+      "icon": "◈",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identifier",
+          "type": "text",
+          "label": "Identifier",
           "max": 60
         },
         {
-          "key": "usesMax",
+          "key": "max",
           "type": "number",
-          "label": "Uses (0 = unlimited)",
+          "label": "Maximum",
           "integer": true,
           "min": 0,
           "default": 0
         },
         {
-          "key": "usesValue",
+          "key": "value",
           "type": "number",
-          "label": "Uses left",
+          "label": "Current",
           "integer": true,
           "min": 0,
           "default": 0
@@ -2956,23 +2012,19 @@
         {
           "key": "period",
           "type": "select",
-          "label": "Refreshes",
+          "label": "Refresh",
           "options": [
             {
               "value": "",
               "label": "—"
             },
             {
-              "value": "round",
-              "label": "Round"
-            },
-            {
               "value": "turn",
               "label": "Turn"
             },
             {
-              "value": "rest",
-              "label": "Rest"
+              "value": "hour",
+              "label": "Hour"
             },
             {
               "value": "day",
@@ -2983,8 +2035,8 @@
               "label": "Week"
             },
             {
-              "value": "month",
-              "label": "Month"
+              "value": "year",
+              "label": "Year"
             },
             {
               "value": "custom",
@@ -2994,77 +2046,1201 @@
           "default": ""
         },
         {
-          "key": "customPeriod",
+          "key": "customLabel",
           "type": "text",
-          "label": "Custom period",
+          "label": "Custom refresh",
           "max": 60
         },
         {
-          "key": "notes",
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false
+    },
+    {
+      "name": "item",
+      "category": "item",
+      "label": "Item",
+      "labelPlural": "Items",
+      "icon": "🎒",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
           "type": "markdown",
           "label": "Description"
-        }
-      ],
-      "rolls": [
+        },
         {
-          "id": "use",
-          "label": "Use",
-          "code": true
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
         }
       ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "category"
-                  },
-                  {
-                    "field": "activation"
-                  },
-                  {
-                    "field": "active"
-                  },
-                  {
-                    "field": "formula"
-                  },
-                  {
-                    "field": "usesMax"
-                  },
-                  {
-                    "field": "usesValue"
-                  },
-                  {
-                    "field": "period"
-                  },
-                  {
-                    "field": "customPeriod"
-                  },
-                  {
-                    "roll": "use"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": []
+    },
+    {
+      "name": "armor",
+      "category": "item",
+      "label": "Armor",
+      "labelPlural": "Armor",
+      "icon": "🛡",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "armorType",
+          "type": "select",
+          "label": "Type",
+          "options": [
+            {
+              "value": "armor",
+              "label": "Armor"
+            },
+            {
+              "value": "shield",
+              "label": "Shield"
+            }
+          ],
+          "default": "armor"
+        },
+        {
+          "key": "ac",
+          "type": "number",
+          "label": "AC",
+          "integer": true,
+          "min": 0,
+          "default": 10
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": []
+    },
+    {
+      "name": "weapon",
+      "category": "item",
+      "label": "Weapon",
+      "labelPlural": "Weapons",
+      "icon": "🗡",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "qualities",
+          "type": "group",
+          "label": "Qualities",
+          "fields": [
+            {
+              "key": "melee",
+              "type": "boolean",
+              "label": "Melee",
+              "default": false
+            },
+            {
+              "key": "twoHanded",
+              "type": "boolean",
+              "label": "Two-Handed",
+              "default": false
+            },
+            {
+              "key": "thrown",
+              "type": "boolean",
+              "label": "Thrown",
+              "default": false
+            },
+            {
+              "key": "missile",
+              "type": "boolean",
+              "label": "Missile",
+              "default": false
+            }
+          ]
+        },
+        {
+          "key": "favorite",
+          "type": "boolean",
+          "label": "Favorite",
+          "default": false
+        },
+        {
+          "key": "attackBonus",
+          "type": "number",
+          "label": "Attack bonus",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "damageBonus",
+          "type": "number",
+          "label": "Damage bonus",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "melee",
+          "type": "group",
+          "label": "Melee",
+          "fields": [
+            {
+              "key": "length",
+              "type": "number",
+              "label": "Length",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "speed",
+              "type": "number",
+              "label": "Speed",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "damage",
+              "type": "text",
+              "label": "Damage",
+              "max": 60
+            }
+          ]
+        },
+        {
+          "key": "missile",
+          "type": "group",
+          "label": "Missile",
+          "fields": [
+            {
+              "key": "weaponId",
+              "type": "text",
+              "label": "Weapon ID",
+              "max": 60
+            },
+            {
+              "key": "rangeShort",
+              "type": "number",
+              "label": "Short",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "rangeMedium",
+              "type": "number",
+              "label": "Medium",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "rangeLong",
+              "type": "number",
+              "label": "Long",
+              "min": 0,
+              "default": 0
+            }
+          ]
+        },
+        {
+          "key": "selectedAmmo",
+          "type": "text",
+          "label": "Active ammo",
+          "max": 64
+        },
+        {
+          "key": "selectedMode",
+          "type": "text",
+          "label": "Attack mode",
+          "max": 20
+        },
+        {
+          "key": "thrown",
+          "type": "group",
+          "label": "Thrown",
+          "fields": [
+            {
+              "key": "damage",
+              "type": "text",
+              "label": "Damage",
+              "max": 60
+            },
+            {
+              "key": "rangeShort",
+              "type": "number",
+              "label": "Short",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "rangeMedium",
+              "type": "number",
+              "label": "Medium",
+              "min": 0,
+              "default": 0
+            },
+            {
+              "key": "rangeLong",
+              "type": "number",
+              "label": "Long",
+              "min": 0,
+              "default": 0
+            }
+          ]
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": []
+    },
+    {
+      "name": "ammunition",
+      "category": "item",
+      "label": "Ammunition",
+      "labelPlural": "Ammunition",
+      "icon": "➶",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "recoverability",
+          "type": "select",
+          "label": "Recoverability",
+          "options": [
+            {
+              "value": "na",
+              "label": "N/A"
+            },
+            {
+              "value": "half",
+              "label": "50%"
+            },
+            {
+              "value": "full",
+              "label": "100%"
+            }
+          ],
+          "default": "half"
+        },
+        {
+          "key": "attackBonus",
+          "type": "number",
+          "label": "Attack bonus",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "damageBonus",
+          "type": "number",
+          "label": "Damage bonus",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "weaponDamages",
+          "type": "list",
+          "label": "Compatible weapons",
+          "fields": [
+            {
+              "key": "weaponId",
+              "type": "text",
+              "label": "Weapon ID",
+              "max": 60
+            },
+            {
+              "key": "damage",
+              "type": "text",
+              "label": "Damage",
+              "max": 60
+            }
+          ],
+          "maxRows": 30
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": []
+    },
+    {
+      "name": "container",
+      "category": "item",
+      "label": "Container",
+      "labelPlural": "Containers",
+      "icon": "👝",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "kind",
+          "type": "select",
+          "label": "Kind",
+          "options": [
+            {
+              "value": "generic",
+              "label": "Generic"
+            },
+            {
+              "value": "spellbook",
+              "label": "Spellbook"
+            }
+          ],
+          "default": "generic"
+        },
+        {
+          "key": "capacity",
+          "type": "number",
+          "label": "Capacity",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "weightReduction",
+          "type": "number",
+          "label": "Weight reduction (%)",
+          "integer": true,
+          "min": 0,
+          "max": 100,
+          "default": 0
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": [
+        "item"
+      ]
+    },
+    {
+      "name": "treasure",
+      "category": "item",
+      "label": "Treasure",
+      "labelPlural": "Treasure",
+      "icon": "💰",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costValue",
+          "type": "number",
+          "label": "Cost",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "costDenomination",
+          "type": "text",
+          "label": "Cost denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "magic",
+          "type": "boolean",
+          "label": "Magic",
+          "default": false
+        },
+        {
+          "key": "material",
+          "type": "select",
+          "label": "Material",
+          "options": [
+            {
+              "value": "",
+              "label": "—"
+            },
+            {
+              "value": "wood",
+              "label": "Wood"
+            },
+            {
+              "value": "metal",
+              "label": "Metal"
+            },
+            {
+              "value": "leather",
+              "label": "Leather"
+            },
+            {
+              "value": "cloth",
+              "label": "Cloth"
+            },
+            {
+              "value": "stone",
+              "label": "Stone"
+            },
+            {
+              "value": "glass",
+              "label": "Glass"
+            },
+            {
+              "value": "other",
+              "label": "Other"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "key": "value",
+          "type": "number",
+          "label": "Value (each)",
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "denomination",
+          "type": "text",
+          "label": "Denomination",
+          "max": 20,
+          "default": "gp"
+        },
+        {
+          "key": "coin",
+          "type": "boolean",
+          "label": "Coins",
+          "default": false
+        },
+        {
+          "key": "givesXp",
+          "type": "boolean",
+          "label": "Gives XP",
+          "default": true
+        },
+        {
+          "key": "xpAwarded",
+          "type": "boolean",
+          "label": "XP awarded",
+          "default": false
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": []
     },
     {
       "name": "spell",
@@ -3072,191 +3248,76 @@
       "label": "Spell",
       "labelPlural": "Spells",
       "icon": "🔮",
+      "image": "img",
       "fields": [
         {
-          "key": "source",
-          "type": "text",
-          "label": "Magic source",
-          "max": 40,
-          "default": "arcane",
-          "hint": "arcane, holy, or any source your classes cast from"
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
         },
         {
-          "key": "rank",
-          "type": "number",
-          "label": "Rank / level",
-          "integer": true,
-          "min": 0,
-          "max": 12,
-          "default": 1
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identified",
+          "type": "boolean",
+          "label": "Identified",
+          "default": true
+        },
+        {
+          "key": "unidentifiedName",
+          "type": "text",
+          "label": "Unidentified name",
+          "max": 100
+        },
+        {
+          "key": "unidentifiedDescription",
+          "type": "markdown",
+          "label": "Unidentified description"
+        },
+        {
+          "key": "identifier",
+          "type": "text",
+          "label": "Identifier",
+          "max": 60
+        },
+        {
+          "key": "sources",
+          "type": "tags",
+          "label": "Sources"
         },
         {
           "key": "tags",
           "type": "tags",
-          "label": "Tags",
-          "hint": "Schools, spheres, other keywords"
+          "label": "Schools / spheres"
         },
         {
-          "key": "range",
-          "type": "text",
-          "label": "Range",
-          "max": 100
-        },
-        {
-          "key": "duration",
-          "type": "text",
-          "label": "Duration",
-          "max": 100
-        },
-        {
-          "key": "prayerName",
-          "type": "text",
-          "label": "Prayer name",
-          "max": 100,
-          "hint": "Holy spells"
-        },
-        {
-          "key": "prepared",
-          "type": "boolean",
-          "label": "Prepared"
-        },
-        {
-          "key": "known",
-          "type": "boolean",
-          "label": "Known",
-          "default": true
-        },
-        {
-          "key": "cast",
-          "type": "boolean",
-          "label": "Cast (spent)"
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Description"
-        }
-      ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "source"
-                  },
-                  {
-                    "field": "rank"
-                  },
-                  {
-                    "field": "tags"
-                  },
-                  {
-                    "field": "range"
-                  },
-                  {
-                    "field": "duration"
-                  },
-                  {
-                    "field": "prayerName"
-                  },
-                  {
-                    "field": "prepared"
-                  },
-                  {
-                    "field": "known"
-                  },
-                  {
-                    "field": "cast"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "equipped": {
-        "field": "prepared"
-      }
-    },
-    {
-      "name": "rune",
-      "category": "item",
-      "label": "Rune",
-      "labelPlural": "Runes",
-      "icon": "ᚱ",
-      "fields": [
-        {
-          "key": "magnitude",
-          "type": "select",
-          "label": "Magnitude",
-          "options": [
-            {
-              "value": "lesser",
-              "label": "Lesser"
-            },
-            {
-              "value": "greater",
-              "label": "Greater"
-            },
-            {
-              "value": "mighty",
-              "label": "Mighty"
-            }
-          ],
-          "default": "lesser"
-        },
-        {
-          "key": "range",
-          "type": "text",
-          "label": "Range",
-          "max": 100
-        },
-        {
-          "key": "duration",
-          "type": "text",
-          "label": "Duration",
-          "max": 100
-        },
-        {
-          "key": "usesMax",
+          "key": "level",
           "type": "number",
-          "label": "Uses per refresh",
+          "label": "Level",
+          "integer": true,
+          "min": 1,
+          "default": 1
+        },
+        {
+          "key": "castingTimeValue",
+          "type": "number",
+          "label": "Casting time",
           "integer": true,
           "min": 0,
           "default": 1
         },
         {
-          "key": "usesValue",
-          "type": "number",
-          "label": "Uses left",
-          "integer": true,
-          "min": 0,
-          "default": 1
-        },
-        {
-          "key": "period",
+          "key": "castingTimeUnit",
           "type": "select",
-          "label": "Refreshes",
+          "label": "Casting time unit",
           "options": [
             {
-              "value": "",
-              "label": "—"
+              "value": "segment",
+              "label": "Segment"
             },
             {
               "value": "round",
@@ -3267,408 +3328,28 @@
               "label": "Turn"
             },
             {
-              "value": "rest",
-              "label": "Rest"
-            },
-            {
-              "value": "day",
-              "label": "Day"
-            },
-            {
-              "value": "week",
-              "label": "Week"
-            },
-            {
-              "value": "month",
-              "label": "Month"
-            },
-            {
-              "value": "custom",
-              "label": "Custom"
+              "value": "extended",
+              "label": "Extended"
             }
           ],
-          "default": "day"
+          "default": "round"
         },
         {
-          "key": "customPeriod",
-          "type": "text",
-          "label": "Custom period",
-          "max": 60
-        },
-        {
-          "key": "usageText",
-          "type": "text",
-          "label": "Usage (as written)",
-          "multiline": true,
-          "hint": "The source's own usage text; the fields above are what the sheet tracks"
-        },
-        {
-          "key": "notes",
-          "type": "markdown",
-          "label": "Description"
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true,
+          "hint": "Its effects apply to whoever holds it"
         }
       ],
-      "layout": {
-        "tabs": [
-          {
-            "label": "Details",
-            "sections": [
-              {
-                "columns": 2,
-                "items": [
-                  {
-                    "field": "magnitude"
-                  },
-                  {
-                    "field": "range"
-                  },
-                  {
-                    "field": "duration"
-                  },
-                  {
-                    "field": "usesMax"
-                  },
-                  {
-                    "field": "usesValue"
-                  },
-                  {
-                    "field": "period"
-                  },
-                  {
-                    "field": "customPeriod"
-                  }
-                ]
-              },
-              {
-                "items": [
-                  {
-                    "field": "usageText"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "label": "Notes",
-            "sections": [
-              {
-                "items": [
-                  {
-                    "field": "notes"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false
     }
   ],
-  "movement": {
-    "scales": [
-      {
-        "id": "combat",
-        "label": "Combat",
-        "unit": "round",
-        "refresh": "combatTurn"
-      },
-      {
-        "id": "exploration",
-        "label": "Exploration",
-        "unit": "turn",
-        "refresh": "clock"
-      },
-      {
-        "id": "overland",
-        "label": "Overland",
-        "unit": "day",
-        "refresh": "manual"
-      }
-    ]
+  "chat": {
+    "styles": "ui/chat.css"
   },
-  "time": {
-    "units": [
-      {
-        "id": "round",
-        "label": "Round",
-        "seconds": 10
-      },
-      {
-        "id": "turn",
-        "label": "Turn",
-        "seconds": 600
-      },
-      {
-        "id": "day",
-        "label": "Day",
-        "seconds": 86400
-      }
-    ]
-  },
-  "settings": {
-    "campaign": [
-      {
-        "key": "preset",
-        "type": "select",
-        "label": "Ruleset preset",
-        "options": [
-          {
-            "value": "ose",
-            "label": "OSE"
-          },
-          {
-            "value": "dolmenwood",
-            "label": "Dolmenwood"
-          },
-          {
-            "value": "becmi",
-            "label": "BECMI / FaDe"
-          }
-        ],
-        "default": "ose"
-      },
-      {
-        "key": "encumbrance",
-        "type": "select",
-        "label": "Encumbrance",
-        "options": [
-          {
-            "value": "coins",
-            "label": "Coin weight"
-          },
-          {
-            "value": "slots",
-            "label": "Slots"
-          },
-          {
-            "value": "none",
-            "label": "None"
-          }
-        ],
-        "default": "coins"
-      },
-      {
-        "key": "overland",
-        "type": "select",
-        "label": "Overland movement",
-        "options": [
-          {
-            "value": "miles",
-            "label": "Miles per day"
-          },
-          {
-            "value": "travelPoints",
-            "label": "Travel Points per day"
-          }
-        ],
-        "default": "miles"
-      }
-    ],
-    "user": []
-  },
-  "themes": [
-    {
-      "id": "burnished-bronze",
-      "label": "Burnished Bronze",
-      "kind": "document",
-      "scheme": "dark",
-      "tokens": {
-        "--bg-main": "#1a1a1d",
-        "--bg-raised": "#242428",
-        "--bg-input": "#2c2c31",
-        "--text": "#e8e3d8",
-        "--text-strong": "#f4efe4",
-        "--text-muted": "#a6a094",
-        "--border": "#b8860b",
-        "--accent": "#cd7f32",
-        "--accent-hover": "#e0a458",
-        "--accent-contrast": "#1a1a1d",
-        "--ok": "#4caf6d",
-        "--danger": "#d9534f",
-        "--note-bg": "#1a1a1d",
-        "--note-text": "#e8e3d8",
-        "--note-h1": "#f0c478",
-        "--note-h2": "#e0a458",
-        "--note-h3": "#cd7f32",
-        "--note-link": "#e0a458",
-        "--note-rule": "#b8860b",
-        "--note-table-border": "#b8860b",
-        "--resource-red": "#d9534f",
-        "--resource-gold": "#e0a458",
-        "--osr-bg": "#1a1a1d",
-        "--osr-bg-raised": "#242428",
-        "--osr-text": "#e8e3d8",
-        "--osr-text-dim": "#a6a094",
-        "--osr-bronze": "#cd7f32",
-        "--osr-gold": "#e0a458",
-        "--osr-gold-bright": "#f0c478"
-      },
-      "defaultFor": [
-        "osr.character"
-      ]
-    }
-  ],
-  "permissions": [
-    "documents.write:osr.character",
-    "documents.write:osr.ability",
-    "documents.write:osr.rune",
-    "documents.write:osr.spell",
-    "documents.write:osr.treasure",
-    "ui.sheet:core.party",
-    "ui.session:xp"
-  ],
-  "store": {
-    "ledger": {
-      "read": "everyone",
-      "write": "rules"
-    }
-  },
-  "ui": [
-    {
-      "id": "character",
-      "kind": "sheet",
-      "label": "OSR sheet",
-      "types": [
-        "osr.character"
-      ],
-      "entry": "ui/character.html",
-      "size": {
-        "width": 620,
-        "height": 900
-      },
-      "minSize": {
-        "width": 520,
-        "height": 520
-      }
-    },
-    {
-      "id": "party",
-      "kind": "sheet",
-      "label": "Party",
-      "types": [
-        "core.party"
-      ],
-      "entry": "ui/party.html",
-      "size": {
-        "width": 820,
-        "height": 640
-      },
-      "minSize": {
-        "width": 520,
-        "height": 420
-      }
-    },
-    {
-      "id": "xp",
-      "kind": "session",
-      "label": "Experience",
-      "entry": "ui/session.html"
-    },
-    {
-      "id": "item",
-      "kind": "sheet",
-      "label": "OSR item sheet",
-      "types": [
-        "osr.item",
-        "osr.weapon",
-        "osr.armor",
-        "osr.container",
-        "osr.treasure",
-        "osr.ancestry",
-        "osr.class",
-        "osr.ability",
-        "osr.spell",
-        "osr.rune"
-      ],
-      "entry": "ui/item.html",
-      "size": {
-        "width": 560,
-        "height": 640
-      },
-      "minSize": {
-        "width": 420,
-        "height": 360
-      }
-    },
-    {
-      "id": "creature",
-      "kind": "sheet",
-      "label": "OSR creature sheet",
-      "types": [
-        "osr.creature"
-      ],
-      "entry": "ui/creature.html",
-      "size": {
-        "width": 620,
-        "height": 820
-      },
-      "minSize": {
-        "width": 520,
-        "height": 480
-      }
-    },
-    {
-      "id": "vehicle",
-      "kind": "sheet",
-      "label": "OSR vehicle sheet",
-      "types": [
-        "osr.vehicle"
-      ],
-      "entry": "ui/vehicle.html",
-      "size": {
-        "width": 620,
-        "height": 640
-      },
-      "minSize": {
-        "width": 520,
-        "height": 420
-      }
-    }
-  ],
-  "widgets": [
-    {
-      "id": "tools",
-      "label": "OSR tools",
-      "description": "Rest, and the passing of days, weeks and months.",
-      "defaultEnabled": true,
-      "full": "ui/tools.html",
-      "menu": [
-        {
-          "label": "The party rests",
-          "action": "refresh",
-          "args": {
-            "period": "rest"
-          }
-        },
-        {
-          "label": "A day passes",
-          "action": "refresh",
-          "args": {
-            "period": "day"
-          }
-        },
-        {
-          "label": "A week passes",
-          "action": "refresh",
-          "args": {
-            "period": "week"
-          }
-        },
-        {
-          "label": "A month passes",
-          "action": "refresh",
-          "args": {
-            "period": "month"
-          }
-        }
-      ]
-    },
-    {
-      "id": "import",
-      "label": "Foundry import",
-      "description": "Import exported Foundry compendiums (Dolmenwood format) as OSR documents.",
-      "defaultEnabled": true,
-      "full": "ui/import.html"
-    }
-  ]
+  "settingsPage": "ui/homebrew.html"
 }

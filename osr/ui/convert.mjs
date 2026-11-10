@@ -1,15 +1,19 @@
-// Converts exported Foundry compendium documents (Dolmenwood's pack format) into OSR documents.
-// Pure functions: no DOM, no tavern calls, so they run in the import widget and in Node tests.
+// Converts exported Foundry compendium documents (Dolmenwood's pack format) into the OSR system's
+// Whiterook-shaped documents. Pure functions: no DOM, no tavern calls, so they run in the import
+// widget, the archive tool (tools/foundry-to-archive.mjs) and Node tests.
 //
-// convertPack(json, { lang }) -> { docs: [{ type, name, data, children?: [...] }], skipped: [..], notes: [..] }
-// A doc's `children` are documents it holds (a class's abilities); the widget creates them with
-// the parent's id.
+// convertPack(json, { lang }) -> { docs: [{ type, name, data, folder, sourceId }], folders, label, skipped, notes }
+//
+// Mapping notes (Dolmenwood -> Whiterook):
+// - Saves: Doom -> Death, Ray -> Ray, Hold -> Hold, Blast -> Breath, Spell -> Spell.
+// - Weight: Dolmenwood counts coin-weight; OSR items weigh in pounds (10 coins = 1 lb).
+// - Weapons: one damage value. Missile weapons take their damage from ammunition in Whiterook, so a
+//   bow's own damage is kept in its description.
+// - Holy spells use the Divine source; runes and glamours become abilities (a rune refreshes on its own
+//   period, set per rune). Class and kindred traits become abilities beside their class/ancestry.
 
-const ABILITY_KEYS = {
-  strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha',
-};
-const SAVE_LABELS = { doom: 'Doom', ray: 'Ray', hold: 'Hold', blast: 'Blast', spell: 'Spell' };
 const DENOMS = new Set(['cp', 'sp', 'gp', 'pp']);
+const SAVE_MAP = { doom: 'death', ray: 'ray', hold: 'hold', blast: 'breath', spell: 'spell' };
 
 // ---- Text clean-up ----
 
@@ -41,8 +45,7 @@ export function htmlToMarkdown(html) {
     .trim();
 }
 
-const humanize = (id) =>
-  String(id || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const humanize = (id) => String(id || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** A localisation key resolved against a lang object ({ "DOLMEN": { "Traits": {...} } } or flat). */
 export function resolveKey(key, lang) {
@@ -56,51 +59,46 @@ export function resolveKey(key, lang) {
   return '';
 }
 
-// ---- Shared helpers ----
-
+// ---- helpers ----
 const clampText = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const lbs = (coins) => Math.round(Math.max(0, num(coins)) / 10 * 100) / 100;
+/** Hit dice as Whiterook writes them: "1d6" -> "d6". */
+const hd = (die) => String(die || 'd6').replace(/^1d/i, 'd');
+const lines = (pairs) => pairs.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `**${k}:** ${v}`).join('\n\n');
 
-function gearBase(sys) {
-  const den = DENOMS.has(sys.costDenomination) ? sys.costDenomination : 'gp';
+function physical(sys, extra = {}) {
   return {
-    quantity: Math.max(0, Math.trunc(num(sys.quantity, 1))),
-    cost: Math.max(0, num(sys.cost)),
-    costDenomination: den,
-    weight: Math.max(0, num(sys.weightCoins)),
-    equipped: !!sys.equipped,
-    notes: htmlToMarkdown(sys.notes),
+    identified: true, quantity: Math.max(0, Math.trunc(num(sys.quantity, 1))), weight: lbs(sys.weightCoins),
+    costValue: Math.max(0, num(sys.cost)), costDenomination: DENOMS.has(sys.costDenomination) ? sys.costDenomination : 'gp',
+    state: sys.equipped ? 'readied' : 'carried', description: htmlToMarkdown(sys.notes), ...extra,
   };
 }
 
-function applyFix(report, label, value) {
+function applyFix(report, value) {
   const r = fixDoubled(value);
   if (r.fixed) report.repaired = (report.repaired || 0) + 1;
   return r.text;
 }
 
-// ---- Traits (class and kindred) to abilities ----
-
-function traitAbilities(traits, lang, report) {
+// ---- traits (class and kindred) to abilities ----
+function traitAbilities(owner, traits, lang, report) {
   const out = [];
   for (const [group, list] of Object.entries(traits || {})) {
     if (!Array.isArray(list)) continue;
     for (const t of list) {
       const name = resolveKey(t.nameKey, lang) || humanize(t.id);
-      const desc = resolveKey(t.descKey, lang);
       if (!resolveKey(t.nameKey, lang)) report.unresolved += 1;
-      const active = t.traitType === 'active';
+      const desc = resolveKey(t.descKey, lang);
+      const maxUses = Math.max(0, Math.trunc(num(t.maxUses)));
+      const usage = t.usageFrequency ? resolveKey(t.usageFrequency, lang) || humanize(String(t.usageFrequency).split('.').pop()) : '';
       out.push({
-        type: 'osr.ability',
-        name: clampText(name, 100),
+        type: 'osr.ability', name: clampText(name, 100),
         data: {
-          category: clampText(humanize(group), 40),
-          activation: active ? 'active' : 'passive',
-          formula: clampText(t.rollFormula || '', 60),
-          usesMax: Math.max(0, Math.trunc(num(t.maxUses))),
-          usesValue: Math.max(0, Math.trunc(num(t.maxUses))),
-          period: '',
-          notes: htmlToMarkdown(desc) || (t.usageFrequency ? `Usage: ${resolveKey(t.usageFrequency, lang) || t.usageFrequency}` : ''),
+          category: clampText(`${owner} (${humanize(group)})`, 60), activation: t.traitType === 'active' ? 'active' : 'passive',
+          resolution: t.rollFormula ? 'formula' : 'none', formula: clampText(t.rollFormula || '', 100),
+          uses: { max: maxUses, value: maxUses, period: maxUses ? (/day/i.test(usage) ? 'day' : 'custom') : '', customLabel: maxUses && !/day/i.test(usage) ? clampText(usage, 60) : '' },
+          description: htmlToMarkdown(desc) || (usage ? `Usage: ${usage}` : ''),
         },
       });
     }
@@ -108,181 +106,118 @@ function traitAbilities(traits, lang, report) {
   return out;
 }
 
-// ---- Per-type converters: (foundry item, ctx) -> doc | null ----
-
+// ---- per-type converters: (foundry item, ctx) -> doc | doc[] | null ----
 const CONVERTERS = {
-  Item(it) {
-    const s = it.system || {};
-    return { type: 'osr.item', name: it.name, data: { ...gearBase(s), availability: 'standard' } };
-  },
+  Item(it) { return { type: 'osr.item', name: it.name, data: physical(it.system || {}) }; },
   Foraged(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.item', name: it.name,
-      data: {
-        ...gearBase(s), availability: 'foraged',
-        foragedType: ['plant', 'fungus'].includes(s.type) ? s.type : 'other',
-        forageRoll: Math.min(6, Math.max(1, Math.trunc(num(s.availability, 6)))),
-        effectText: htmlToMarkdown(s.effects),
-      },
-    };
+    const text = [htmlToMarkdown(s.notes), s.effects ? `**Effect:** ${htmlToMarkdown(s.effects)}` : '', `**Foraged** (${s.type || 'plant'}), availability ${num(s.availability, 6)}-in-6.`].filter(Boolean).join('\n\n');
+    return { type: 'osr.item', name: it.name, data: { ...physical(s), description: text } };
   },
   Container(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.container', name: it.name,
-      data: { ...gearBase(s), capacityCoins: Math.max(0, Math.trunc(num(s.capacityCoins, 400))), capacitySlots: Math.max(0, Math.trunc(num(s.capacitySlots, 10))), infinite: !!s.infiniteCapacity, ignoreEncumbrance: !!s.ignoreEncumbrance },
-    };
+    return { type: 'osr.container', name: it.name, data: { ...physical(s), kind: 'generic', capacity: s.infiniteCapacity ? 0 : lbs(s.capacityCoins), weightReduction: s.ignoreEncumbrance ? 100 : 0 } };
   },
   Weapon(it) {
     const s = it.system || {};
+    const quals = Array.isArray(s.qualities) ? s.qualities : ['melee'];
+    const missile = quals.includes('missile');
+    const melee = quals.includes('melee') || !missile;
+    const ranges = { rangeShort: Math.max(0, num(s.rangeShort)), rangeMedium: Math.max(0, num(s.rangeMedium)), rangeLong: Math.max(0, num(s.rangeLong)) };
+    const base = physical(s);
     return {
       type: 'osr.weapon', name: it.name,
       data: {
-        ...gearBase(s), damage: clampText(s.damage || '1d6', 40), toHit: Math.trunc(num(s.toHitBonus)),
-        weaponType: clampText(s.weaponType || '', 40), qualities: Array.isArray(s.qualities) ? s.qualities.map(String) : ['melee'],
-        rangeShort: Math.max(0, Math.trunc(num(s.rangeShort))), rangeMedium: Math.max(0, Math.trunc(num(s.rangeMedium))), rangeLong: Math.max(0, Math.trunc(num(s.rangeLong))),
-        charges: { value: Math.max(0, num(s.charges?.value)), max: Math.max(0, num(s.charges?.max)) },
+        ...base, qualities: { melee, twoHanded: false, thrown: false, missile }, attackBonus: Math.trunc(num(s.toHitBonus)), damageBonus: 0,
+        melee: { length: 0, speed: 0, damage: melee ? clampText(s.damage || '1d6', 60) : '' },
+        missile: { weaponId: missile ? clampText(s.weaponType || it.name, 60) : '', ...ranges },
+        thrown: { damage: '', rangeShort: 0, rangeMedium: 0, rangeLong: 0 },
+        description: [base.description, missile && s.damage ? `**Damage:** ${s.damage} (from its ammunition in this system)` : ''].filter(Boolean).join('\n\n'),
       },
     };
   },
   Armor(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.armor', name: it.name,
-      data: {
-        ...gearBase(s), ac: Math.trunc(num(s.ac, 10)), armorType: s.armorType === 'shield' ? 'shield' : 'armor',
-        bulk: ['none', 'light', 'medium', 'heavy'].includes(s.bulk) ? s.bulk : 'light', fit: ['small', 'medium', 'large'].includes(s.fit) ? s.fit : 'medium',
-        charges: { value: Math.max(0, num(s.charges?.value)), max: Math.max(0, num(s.charges?.max)) },
-      },
-    };
+    return { type: 'osr.armor', name: it.name, data: { ...physical(s), armorType: s.armorType === 'shield' ? 'shield' : 'armor', ac: Math.max(0, Math.trunc(num(s.ac, 10))) } };
   },
   Treasure(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.treasure', name: it.name,
-      data: {
-        quantity: Math.max(0, Math.trunc(num(s.quantity, 1))), value: Math.max(0, num(s.cost)),
-        denomination: DENOMS.has(s.costDenomination) ? s.costDenomination : 'gp', givesXp: true, banked: !!s.banked,
-        coin: false, weight: Math.max(0, num(s.weightCoins)), notes: htmlToMarkdown(s.notes || s.effects),
-      },
-    };
+    return { type: 'osr.treasure', name: it.name, data: { ...physical(s), costValue: 0, value: Math.max(0, num(s.cost)), denomination: DENOMS.has(s.costDenomination) ? s.costDenomination : 'gp', givesXp: true, xpAwarded: !!s.banked, coin: false } };
   },
   Spell(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.spell', name: it.name,
-      data: { source: 'arcane', rank: Math.trunc(num(s.rank, 1)), range: clampText(s.range, 100), duration: clampText(s.duration, 100), notes: htmlToMarkdown(s.description) },
-    };
+    return { type: 'osr.spell', name: it.name, data: { identified: true, level: Math.max(1, Math.trunc(num(s.rank, 1))), sources: ['arcane'], tags: [], castingTimeValue: 1, castingTimeUnit: 'round', description: [lines([['Range', s.range], ['Duration', s.duration]]), htmlToMarkdown(s.description)].filter(Boolean).join('\n\n') } };
   },
   HolySpell(it) {
     const s = it.system || {};
-    return {
-      type: 'osr.spell', name: it.name,
-      data: { source: 'holy', rank: Math.trunc(num(s.rank, 1)), range: clampText(s.range, 100), duration: clampText(s.duration, 100), prayerName: clampText(s.prayerName, 100), notes: htmlToMarkdown(s.description) },
-    };
+    return { type: 'osr.spell', name: it.name, data: { identified: true, level: Math.max(1, Math.trunc(num(s.rank, 1))), sources: ['divine'], tags: [], castingTimeValue: 1, castingTimeUnit: 'round', description: [lines([['Range', s.range], ['Duration', s.duration], ['Prayer', s.prayerName]]), htmlToMarkdown(s.description)].filter(Boolean).join('\n\n') } };
   },
   Glamour(it) {
     const s = it.system || {};
     const always = /always/i.test(s.usageFrequency || '');
-    return {
-      type: 'osr.ability', name: it.name,
-      data: {
-        category: 'Glamour', activation: always ? 'passive' : 'active', period: '', usesMax: 0, usesValue: 0,
-        notes: htmlToMarkdown(`${s.range ? `<p><strong>Range:</strong> ${s.range}</p>` : ''}${s.duration ? `<p><strong>Duration:</strong> ${s.duration}</p>` : ''}${s.usageFrequency ? `<p><strong>Usage:</strong> ${s.usageFrequency}</p>` : ''}${s.description || ''}`),
-      },
-    };
+    return { type: 'osr.ability', name: it.name, data: { category: 'Glamour', activation: always ? 'passive' : 'active', resolution: 'none', description: [lines([['Range', s.range], ['Duration', s.duration], ['Usage', s.usageFrequency]]), htmlToMarkdown(s.description)].filter(Boolean).join('\n\n') } };
   },
   Rune(it) {
     const s = it.system || {};
-    const text = htmlToMarkdown(s.description);
-    const range = /Range:\*\*\s*([^\n]+)/i.exec(text)?.[1] || '';
-    const duration = /Duration:\*\*\s*([^\n]+)/i.exec(text)?.[1] || '';
-    const usage = /Usage Frequency:\*\*\s*([\s\S]*)$/i.exec(text)?.[1]?.trim() || '';
-    // The refresh period is per rune and set by hand: the prose isn't parsed (see Reference/DevelPlan).
-    return {
-      type: 'osr.rune', name: it.name,
-      data: {
-        magnitude: ['lesser', 'greater', 'mighty'].includes(s.magnitude) ? s.magnitude : 'lesser',
-        range: clampText(range, 100), duration: clampText(duration, 100), usesMax: 1, usesValue: 1, period: 'day',
-        usageText: clampText(usage, 4000), notes: text,
-      },
-    };
+    // A rune refreshes on its own period; the prose usage isn't parsed, so it starts at once a day.
+    return { type: 'osr.ability', name: it.name, data: { category: `Rune (${humanize(s.magnitude || 'lesser')})`, activation: 'active', resolution: 'none', uses: { max: 1, value: 1, period: 'day', customLabel: '' }, description: htmlToMarkdown(s.description) } };
   },
   Kindred(it, ctx) {
     const s = it.system || {};
-    const children = traitAbilities(s.traits, ctx.lang, ctx.report);
-    return {
-      type: 'osr.ancestry', name: it.name,
-      data: {
-        size: ['small', 'medium', 'large'].includes(s.size) ? s.size : 'medium', creatureType: clampText(s.creatureType || 'mortal', 40),
-        ageFormula: clampText(s.ageFormula, 60), lifespanFormula: clampText(s.lifespanFormula, 60),
-        heightFormula: clampText(s.heightFormula, 60), weightFormula: clampText(s.weightFormula, 60),
-        languages: Array.isArray(s.languages) ? s.languages.map(String) : [],
-      },
-      children,
-    };
+    const text = lines([['Size', humanize(s.size)], ['Type', humanize(s.creatureType)], ['Languages', (s.languages || []).map(humanize).join(', ')], ['Age', s.ageFormula], ['Lifespan', s.lifespanFormula], ['Height', s.heightFormula], ['Weight', s.weightFormula]]);
+    return [{ type: 'osr.ancestry', name: it.name, data: { description: text } }, ...traitAbilities(it.name, s.traits, ctx.lang, ctx.report)];
   },
   Class(it, ctx) {
     const s = it.system || {};
-    const levels = (arr) => (Array.isArray(arr) ? (arr.length > 15 ? arr.slice(1) : arr).map((n) => Math.trunc(num(n))) : []);
-    const saves = Object.entries(s.saveProgressions || {}).map(([k, v]) => ({ label: SAVE_LABELS[k] || humanize(k), progression: levels(v).map((n) => Math.max(1, Math.min(30, n))) }));
-    const skills = Object.entries(s.skillProgressions || {})
-      .filter(([, v]) => Array.isArray(v) && v.length)
-      .map(([k, v]) => ({ label: humanize(k), progression: levels(v).map((n) => Math.max(2, Math.min(6, n))) }));
-    const slots = (Array.isArray(s.spellProgression) ? s.spellProgression : []).map((row) => {
-      const r = {};
-      for (let i = 0; i < 6; i++) r[`r${i + 1}`] = Math.max(0, Math.trunc(num(row?.[i])));
-      return r;
-    });
-    const thresholds = Array.isArray(s.xpThresholds) ? (s.xpThresholds.length > 15 && s.xpThresholds[0] === 0 && s.xpThresholds[1] === 0 ? s.xpThresholds.slice(1) : s.xpThresholds) : [];
-    return {
-      type: 'osr.class', name: it.name,
-      data: {
-        classId: clampText(s.classId, 40), requiredAncestry: clampText(s.requiredKindred, 60),
-        primeAbilities: (s.primeAbilities || []).map((a) => ABILITY_KEYS[a] || a),
-        hitDie: clampText(s.hitDice?.die || '1d6', 20), hitFlat: Math.max(0, Math.trunc(num(s.hitDice?.flat))),
-        combatAptitude: ['martial', 'semi-martial', 'non-martial'].includes(s.combatAptitude) ? s.combatAptitude : 'non-martial',
-        weaponProficiency: (s.weaponsProficiency || []).map(String), armorProficiency: (s.armorProficiency || []).map(String),
-        xpThresholds: thresholds.map((n) => Math.max(0, Math.trunc(num(n)))), attackProgression: levels(s.attackProgression),
-        saves, skillProgressions: skills, spellSlots: slots, spellSource: s.spellType === 'arcane' || s.spellType === 'holy' ? s.spellType : '',
-        notes: '',
-      },
-      children: traitAbilities(s.traits, ctx.lang, ctx.report),
-    };
+    const trim = (arr) => (Array.isArray(arr) ? (arr.length > 15 ? arr.slice(1) : arr).map((n) => Math.trunc(num(n))) : []);
+    const xp = Array.isArray(s.xpThresholds) ? (s.xpThresholds.length > 15 && s.xpThresholds[0] === 0 && s.xpThresholds[1] === 0 ? s.xpThresholds.slice(1) : s.xpThresholds) : [];
+    const atk = trim(s.attackProgression);
+    const saves = Object.fromEntries(Object.entries(s.saveProgressions || {}).map(([k, v]) => [SAVE_MAP[k] ?? k, trim(v)]));
+    const count = Math.max(1, xp.length, atk.length, ...Object.values(saves).map((v) => v.length));
+    const levels = Array.from({ length: count }, (_, i) => ({
+      xp: Math.max(0, Math.trunc(num(xp[i]))), attack: atk[i] ?? atk.at(-1) ?? 0,
+      ...Object.fromEntries(['death', 'ray', 'hold', 'breath', 'spell'].map((k) => [k, Math.min(20, Math.max(0, saves[k]?.[i] ?? saves[k]?.at(-1) ?? 18))])),
+    }));
+    const castings = {};
+    if (s.spellType === 'arcane' || s.spellType === 'holy') {
+      const slots = (Array.isArray(s.spellProgression) ? s.spellProgression : []).map((row) => (Array.isArray(row) ? row.map((n) => Math.max(0, Math.trunc(num(n)))) : []));
+      castings.main = { method: s.spellType === 'arcane' ? 'vancian-book' : 'divine-prepared', source: s.spellType === 'arcane' ? 'arcane' : 'divine', progression: { slots, pool: [], maxLevel: [], known: [] } };
+    }
+    const prof = [s.weaponsProficiency?.length ? `**Weapons:** ${s.weaponsProficiency.map(humanize).join(', ')}` : '', s.armorProficiency?.length ? `**Armour:** ${s.armorProficiency.map(humanize).join(', ')}` : '',
+      s.primeAbilities?.length ? `**Prime abilities:** ${s.primeAbilities.map(humanize).join(', ')}` : '', s.requiredKindred ? `**Kindred:** ${humanize(s.requiredKindred)}` : ''].filter(Boolean).join('\n\n');
+    const skills = Object.entries(s.skillProgressions || {}).filter(([, v]) => Array.isArray(v) && v.length)
+      .map(([k, v]) => ({ type: 'osr.ability', name: humanize(k), data: { category: `${it.name} (Skills)`, activation: 'active', resolution: 'target', formula: '1d6', comparison: 'gte', target: trim(v)[0] ?? 6, description: `Target by level: ${trim(v).join(', ')}` } }));
+    return [{ type: 'osr.class', name: it.name, data: { hitDice: hd(s.hitDice?.die), xp: 0, level: 1, active: true, levels, castings, description: prof } },
+      ...traitAbilities(it.name, s.traits, ctx.lang, ctx.report), ...skills];
   },
   Creature(it, ctx) {
     const s = it.system || {};
     const hp = s.hp || {};
-    const text = (label, v) => applyFix(ctx.report, `${it.name} ${label}`, typeof v === 'string' ? v : '');
+    const text = (v) => applyFix(ctx.report, typeof v === 'string' ? v : '');
+    const SL = { doom: 'Doom', ray: 'Ray', hold: 'Hold', blast: 'Blast', spell: 'Spell' };
     return {
       type: 'osr.creature', name: it.name,
       data: {
-        level: num(s.level, 1), hpDice: clampText(s.hpDice || '1d8', 20), hp: { value: Math.max(0, num(hp.value)), max: Math.max(1, num(hp.max, 1)) },
-        ac: Math.trunc(num(s.ac, 10)),
-        saves: Object.entries(s.saves || {}).map(([k, v]) => ({ label: SAVE_LABELS[k] || humanize(k), target: Math.max(1, Math.min(30, Math.trunc(num(v, 14)))) })),
+        level: num(s.level, 1), hpDice: clampText(s.hpDice || '1d8', 20), hp: { value: Math.max(0, num(hp.value)), max: Math.max(1, num(hp.max, 1)) }, ac: Math.trunc(num(s.ac, 10)),
+        saves: Object.entries(s.saves || {}).map(([k, v]) => ({ label: SL[k] || humanize(k), target: Math.max(1, Math.min(30, Math.trunc(num(v, 14)))) })),
         morale: Math.max(2, Math.min(12, Math.trunc(num(s.morale, 7)))), xpAward: Math.max(0, Math.trunc(num(s.xpAward))),
         size: ['small', 'medium', 'large'].includes(s.size) ? s.size : 'medium', monsterType: clampText(s.monsterType, 40), intelligence: clampText(s.intelligence, 40), alignment: clampText(s.alignment, 40),
         attacks: (s.attacks || []).map((a) => ({
           attackName: clampText(a.attackName, 80), numAttacks: Math.max(1, Math.trunc(num(a.numAttacks, 1))), attackBonus: Math.trunc(num(a.attackBonus)),
-          attackDamage: clampText(a.attackDamage || '', 40), attackEffect: clampText(a.attackEffect, 80),
-          attackType: ['attack', 'breath', 'spell', 'other'].includes(a.attackType) ? a.attackType : 'other',
+          attackDamage: clampText(a.attackDamage || '', 40), attackEffect: clampText(a.attackEffect, 80), attackType: ['attack', 'breath', 'spell', 'other'].includes(a.attackType) ? a.attackType : 'other',
           rangeShort: Math.max(0, Math.trunc(num(a.rangeShort))), rangeMedium: Math.max(0, Math.trunc(num(a.rangeMedium))), rangeLong: Math.max(0, Math.trunc(num(a.rangeLong))), attackGroup: clampText(a.attackGroup, 40),
         })),
-        specialAbilities: (s.specialAbilities || []).map((a) => ({ name: clampText(a.name, 80), description: htmlToMarkdown(text(`${a.name} ability`, a.description)) })),
+        specialAbilities: (s.specialAbilities || []).map((a) => ({ name: clampText(a.name, 80), description: htmlToMarkdown(text(a.description)) })),
         encounters: clampText(String(s.encounters ?? ''), 40), lairChance: Math.max(0, Math.min(100, Math.trunc(num(s.lairChance)))),
-        behaviour: htmlToMarkdown(text('behaviour', s.behaviour)), speech: clampText(text('speech', s.speech), 200),
-        possessions: clampText(text('possessions', s.possessions), 200), treasureType: clampText(String(s.treasureType ?? ''), 60),
-        movement: { base: Math.max(0, num(s.speed) * 3), travelPoints: 0 },
-        // Dolmenwood Speed is feet per round; the OSR base speed is feet per exploration turn (3x).
-        notes: '',
+        behaviour: htmlToMarkdown(text(s.behaviour)), speech: clampText(text(s.speech), 200), possessions: clampText(text(s.possessions), 200), treasureType: clampText(String(s.treasureType ?? ''), 60),
+        movement: { base: Math.max(0, num(s.speed) * 3), travelPoints: 0 }, notes: '',
       },
     };
   },
 };
 
-/** Fold the Foundry item type names Dolmenwood's compendia use (some are lowercase subtypes). */
-const TYPE_ALIASES = { plant: 'Foraged', fungus: 'Foraged', HolySpell: 'HolySpell' };
+/** Fold the Foundry item type names Dolmenwood's compendia use. */
+const TYPE_ALIASES = { plant: 'Foraged', fungus: 'Foraged' };
 
 /**
  * Convert one exported pack (or a single exported document).
@@ -302,8 +237,9 @@ export function convertPack(json, opts = {}) {
     const conv = CONVERTERS[key];
     if (!conv) { skipped.push(`${it.name ?? '(unnamed)'}: ${it.type} is not supported.`); continue; }
     try {
-      const doc = conv(it, ctx);
-      if (doc) { doc.folder = it.folder || null; doc.sourceId = it._id || null; docs.push(doc); }
+      // A converter may give several documents (a class and its traits): they share its folder.
+      const out = [].concat(conv(it, ctx) ?? []);
+      out.forEach((doc, i) => { doc.folder = it.folder || null; doc.sourceId = it._id ? (i ? `${it._id}-${i}` : it._id) : null; docs.push(doc); });
     } catch (err) {
       skipped.push(`${it.name ?? '(unnamed)'}: ${err.message}`);
     }

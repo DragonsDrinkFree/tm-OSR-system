@@ -1,0 +1,19 @@
+/* Pieces that are new in the Tavern Moot port (not in Whiterook's stylesheet). Loaded after whiterook.css. */
+.wr .add-inline { font-size: .75rem; color: var(--wr-gold); border: 1px dashed color-mix(in srgb, var(--wr-border) 60%, transparent); border-radius: 3px; padding: 0 .4rem; margin-left: .3rem; white-space: nowrap; }
+.wr .add-inline:hover { border-style: solid; color: var(--wr-gold-bright); }
+.wr .treasure-line { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--wr-text-dim); margin: .2rem 0; }
+.wr .block-head { display: flex; align-items: center; justify-content: space-between; }
+.wr-item .item-header-row .hdr-field select, .wr-item .item-header-row .hdr-field input { min-width: 0; }
+.wr .markdown-edit { display: flex; flex-direction: column; gap: .3rem; }
+.wr .markdown-edit .md-toggle { align-self: flex-end; font-size: .75rem; color: var(--wr-gold); }
+.wr .tag-checks { display: flex; flex-direction: column; gap: .15rem; max-height: 12rem; overflow: auto; border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 3px; padding: .2rem .4rem; }
+.wr .tag-checks label { display: flex; gap: .3rem; align-items: center; font-size: .85rem; }
+.wr .multi-checks { display: flex; flex-wrap: wrap; gap: .2rem .7rem; }
+.wr .multi-checks label { display: inline-flex; gap: .25rem; align-items: center; }
+.wr .item-card-detail[open] > summary .item-name { color: var(--wr-gold-bright); }
+.wr-item .cost-line { display: flex; gap: .3rem; }
+.wr-item .cost-line input { flex: 1; min-width: 0; }
+.wr-item .cost-line select { flex: 0 0 4.5rem; }
+.wr-item .resolution-block .field-row { flex-wrap: wrap; }
+.wr-item .resolution-block input[type="text"] { flex: 1; min-width: 6rem; }
+.wr-item .item-main { min-width: 0; }

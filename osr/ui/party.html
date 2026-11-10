@@ -17,16 +17,16 @@
 
       <section id="members" role="tabpanel">
         <table>
-          <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">XP</th></tr></thead>
+          <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">Awarded XP</th></tr></thead>
           <tbody id="members-body"></tbody>
         </table>
         <p class="note">Add or remove members in the party's core view (one click away from this sheet).</p>
       </section>
 
       <section id="retainers" role="tabpanel" hidden>
-        <p class="muted">Mark who is a retainer and set what share of experience and coin each one takes. Player characters always take a full share.</p>
+        <p class="muted">Mark who is a retainer and set what share of experience and coin each one takes. Player characters always take a full share. XP mod % applies to anyone (a prime-requisite bonus, say).</p>
         <table>
-          <thead><tr><th>Name</th><th>Retainer</th><th>XP share</th><th>Loot share</th></tr></thead>
+          <thead><tr><th>Name</th><th>Retainer</th><th>XP share</th><th>Loot share</th><th>XP mod %</th></tr></thead>
           <tbody id="retainers-body"></tbody>
         </table>
       </section>
@@ -41,7 +41,7 @@
           <tbody id="xp-body"></tbody>
           <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
         </table>
-        <p class="note">Treasure XP counts only treasure marked as giving XP that hasn't been banked. Awarding banks it. Loot share only divides the physical coin.</p>
+        <p class="note">Treasure XP counts treasure marked Gives XP that isn't yet XP Awarded. Awarding adds each share to the character's Awarded XP (distribute it to classes on their sheet) and marks the treasure XP Awarded. Loot share only divides the physical coin.</p>
         <h2>Past awards</h2>
         <ul id="ledger"></ul>
       </section>

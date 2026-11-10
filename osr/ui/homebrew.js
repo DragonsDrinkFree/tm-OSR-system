@@ -1,0 +1,169 @@
+// Whiterook's Home Brew window (module/apps/homebrew-settings.mjs, homebrew-*.hbs) and Currency menu,
+// as the system's settings page: Tavern Moot draws it in the system's section of the Game System page,
+// for the GM, sized to its content (ADR 0110). The registries live in the package store's `homebrew`
+// area (GM writes, everyone reads), where the sheets and the rules script read them live. Every change
+// saves at once; rows without a key are dropped and keys are slugified, as in Whiterook.
+import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, REFRESH_PERIODS, slugify } from '../shared/config.js';
+import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
+import { esc, icon, options, toast, guard } from './lib.js';
+
+let hb = homebrewOf(null);
+let tab = 'magic';
+let isGM = false;
+// Which Spellcasting sections are open. Sources starts open; the long lists start closed so the page
+// stays short (its frame grows to fit it, up to a limit).
+const openSections = new Set(['sources']);
+const sectionOpen = (k) => (openSections.has(k) ? ' open' : '');
+const root = () => document.getElementById('sheet');
+
+const TABS = [['general', 'General'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['currency', 'Currency']];
+const row = (registry, index, inner) => `<div class="hb-row" data-registry="${registry}" data-index="${index}">${inner}<a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`;
+const keyLabel = (r) => `<input class="hb-key" type="text" data-key="key" value="${esc(r.key)}" placeholder="Key" /><input class="hb-label" type="text" data-key="label" value="${esc(r.label)}" placeholder="Name" />`;
+const add = (registry, label) => `<button type="button" class="hb-add" data-action="addRow" data-registry="${registry}">${icon('plus')} ${label}</button>`;
+const none = '<p class="empty-hint">None.</p>';
+
+function magic() {
+  return `<div class="homebrew-settings-body"><p class="hint">The world's magic: Sources (arcane, divine…), the schools or spheres that belong to each, the Casting Methods classes pick from, and the Score Tables they read. Classes and spells refer to these by key.</p>
+  <details class="hb-section" data-sync="sources"${sectionOpen('sources')}><summary>Sources</summary><p class="hint">Kinds of magic a spell can belong to and a casting system draws on.</p>
+    ${hb.sources.map((s, i) => row('sources', i, keyLabel(s))).join('') || none}${add('sources', 'Add source')}</details>
+  <details class="hb-section" data-sync="tags"${sectionOpen('tags')}><summary>Schools / Spheres</summary><p class="hint">Tags a spell carries; each belongs to one Source. Class access rules grade them Full, Limited or Barred.</p>
+    ${hb.tags.map((t, i) => row('tags', i, `${keyLabel(t)}<select class="hb-source" data-key="source">${options(hb.sources, t.source)}</select>`)).join('') || none}${add('tags', 'Add school / sphere')}</details>
+  <details class="hb-section" data-sync="methods"${sectionOpen('methods')}><summary>Casting Methods</summary><p class="hint">How a caster gets spells (all, known, spellbook), whether they prepare, what casting spends (slots, a pool, nothing) and when it refreshes.</p>
+    ${hb.methods.map((m, i) => `<fieldset class="hb-method" data-registry="methods" data-index="${i}">${row('methods', i, keyLabel(m))}<div class="hb-dials" data-registry="methods" data-index="${i}">
+      <label>Acquisition <select data-key="acquisition">${options(CASTING_ACQUISITIONS, m.acquisition)}</select></label>
+      <label>Preparation <select data-key="preparation">${options(CASTING_PREPARATIONS, m.preparation)}</select></label>
+      <label>Spends <select data-key="resource">${options(CASTING_RESOURCES, m.resource)}</select></label>
+      <label title="Pool cost per spell, e.g. @level or @level * 2 (blank: the spell's level)">Cost <input type="text" data-key="cost" value="${esc(m.cost)}" placeholder="@level" /></label>
+      <label>Refresh <select data-key="period">${options(REFRESH_PERIODS, m.period)}</select></label>
+      <label title="Shown when Refresh is Custom">Custom <input type="text" data-key="customLabel" value="${esc(m.customLabel)}" placeholder="When it refreshes" /></label></div></fieldset>`).join('') || none}${add('methods', 'Add casting method')}</details>
+  <details class="hb-section" data-sync="scoreTables"${sectionOpen('scoreTables')}><summary>Score Tables</summary><p class="hint">Lookups by ability score: a chance to learn a spell (0-100), and bonus slots per spell level ("2,1" = two 1st, one 2nd). Each row applies from its minimum score up.</p>
+    ${hb.scoreTables.map((t, ti) => `<fieldset class="hb-table">${row('scoreTables', ti, keyLabel(t))}<div class="hb-score-header"><span>Min score</span><span>Learn %</span><span>Bonus slots</span><span></span></div>
+      ${(t.rows ?? []).map((r, ri) => `<div class="hb-score-row" data-table="${ti}" data-row="${ri}"><input type="number" data-score="min" value="${esc(r.min)}" /><input type="number" data-score="chance" value="${esc(r.chance)}" min="0" max="100" /><input type="text" data-score="slots" value="${esc(r.slots)}" placeholder="2,1" />
+        <a class="row-remove" data-action="removeScoreRow" title="Delete">${icon('trash')}</a></div>`).join('')}
+      <button type="button" class="hb-add" data-action="addScoreRow" data-table="${ti}">${icon('plus')} Add row</button></fieldset>`).join('') || none}${add('scoreTables', 'Add score table')}</details></div>`;
+}
+function combat() {
+  return `<div class="homebrew-settings-body"><p class="hint">The base die for attacks, saving throws and ability checks.</p><div class="sidebar-field"><label>Base attack die</label>
+    <input type="text" data-single="baseAttackDie" value="${esc(hb.baseAttackDie)}" placeholder="1d20" /><p class="hint">e.g. 1d20, 3d6, 2d10. Every attack, save and save-resolved ability rolls this.</p></div></div>`;
+}
+function currency() {
+  return `<div class="homebrew-settings-body"><p class="hint">Denominations for item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp.</p>
+    <div class="hb-score-header"><span>Key</span><span>Name</span><span>Value (gp)</span><span></span></div>
+    ${hb.currencies.map((c, i) => `<div class="hb-row" data-registry="currencies" data-index="${i}">${keyLabel(c)}<input class="hb-value" type="number" data-key="value" value="${esc(c.value)}" step="any" min="0" /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
+    ${add('currencies', 'Add denomination')}</div>`;
+}
+const general = () => '<div class="homebrew-settings-body"><p class="hint">House-rule switches will appear here.</p></div>';
+
+function render() {
+  const bodies = { general, magic, combat, currency };
+  // Whiterook's vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
+  // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
+  root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
+    ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
+    <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}
+      ${tab === 'general' ? '' : '<a class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">Reset tab</a>'}</nav>
+    ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? bodies[id]() : ''}</section>`).join('')}</div>`;
+  for (const d of root().querySelectorAll('details.hb-section[data-sync]')) {
+    d.addEventListener('toggle', () => { if (d.open) openSections.add(d.dataset.sync); else openSections.delete(d.dataset.sync); });
+  }
+  if (!isGM) {
+    for (const el of root().querySelectorAll('section.tab input, section.tab select')) el.disabled = true;
+    for (const el of root().querySelectorAll('section.tab [data-action], .hb-reset')) el.hidden = true;
+  }
+}
+
+// ---- saving (Whiterook's #onSubmit rules) ----
+const toKey = (t) => slugify(t);
+function clean() {
+  const keyed = (rows, extra) => rows.map((r) => ({ ...r, key: toKey(r.key), label: String(r.label ?? '').trim() })).filter((r) => r.key).map((r) => ({ ...r, label: r.label || r.key, ...extra?.(r) }));
+  return {
+    sources: keyed(hb.sources),
+    tags: keyed(hb.tags, (r) => ({ source: r.source ?? '' })),
+    methods: keyed(hb.methods, (r) => ({
+      acquisition: r.acquisition in CASTING_ACQUISITIONS ? r.acquisition : 'all', preparation: r.preparation in CASTING_PREPARATIONS ? r.preparation : 'none',
+      resource: r.resource in CASTING_RESOURCES ? r.resource : 'slots', cost: validCost(r.cost), period: r.period in REFRESH_PERIODS ? r.period : 'day', customLabel: String(r.customLabel ?? '').trim(),
+    })),
+    scoreTables: keyed(hb.scoreTables, (t) => ({ rows: (t.rows ?? []).map((r) => ({ min: Math.trunc(Number(r.min)) || 0, chance: Math.min(100, Math.max(0, Math.trunc(Number(r.chance)) || 0)), slots: String(r.slots ?? '').trim() })) })),
+    currencies: keyed(hb.currencies, (c) => ({ value: Math.max(0, Number(c.value) || 0) })),
+    baseAttackDie: validDie(hb.baseAttackDie),
+  };
+}
+function validCost(v) {
+  const cost = String(v ?? '').trim();
+  if (!cost) return '';
+  if (Number.isFinite(evaluateArithmetic(cost.replace(/@level/g, '1')))) return cost;
+  toast(`"${cost}" isn't a cost formula; cleared.`);
+  return '';
+}
+function validDie(v) {
+  const die = String(v ?? '').trim();
+  if (/^\s*\d*d\d+(\s*[+-]\s*\d+)?\s*$/i.test(die)) return die;
+  toast(`"${die}" isn't a dice formula; using 1d20.`);
+  return '1d20';
+}
+async function save(rerender = false) {
+  const next = clean();
+  hb = { ...hb, ...next };
+  await guard(tavern.store.set('homebrew', next));
+  if (rerender) tavern.viewer.get().then((v) => { isGM = v?.role === 'gm'; render(); }).catch(() => render());
+render();
+}
+
+const BLANK = {
+  sources: () => ({ key: '', label: '' }),
+  tags: () => ({ key: '', label: '', source: hb.sources[0]?.key ?? '' }),
+  methods: () => ({ key: '', label: '', acquisition: 'all', preparation: 'none', resource: 'slots', cost: '', period: 'day', customLabel: '' }),
+  scoreTables: () => ({ key: '', label: '', rows: [{ min: 1, chance: 0, slots: '' }] }),
+  currencies: () => ({ key: '', label: '', value: 1 }),
+};
+
+const ACTIONS = {
+  tab: (el) => { tab = el.dataset.tab; render(); },
+  // A new row is kept in memory until it has a key (a blank-key row would be dropped by the save).
+  addRow: (el) => { hb[el.dataset.registry] = [...hb[el.dataset.registry], BLANK[el.dataset.registry]()]; render(); },
+  removeRow: (el) => { const r = el.closest('[data-registry]'); hb[r.dataset.registry].splice(Number(r.dataset.index), 1); save(true); },
+  addScoreRow: (el) => {
+    const t = hb.scoreTables[Number(el.dataset.table)];
+    const last = t.rows.at(-1);
+    t.rows.push({ min: (last?.min ?? 0) + 1, chance: last?.chance ?? 0, slots: last?.slots ?? '' });
+    save(true);
+  },
+  removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
+  reset: async () => {
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: [] }[tab];
+    if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
+    for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
+    save(true);
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-action]');
+  if (!t || !ACTIONS[t.dataset.action]) return;
+  if (!isGM && t.dataset.action !== 'tab') return;
+  e.preventDefault();
+  ACTIONS[t.dataset.action](t);
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!isGM) return;
+  if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
+  if (el.dataset.score) {
+    const r = el.closest('[data-table]');
+    hb.scoreTables[Number(r.dataset.table)].rows[Number(r.dataset.row)][el.dataset.score] = el.type === 'number' ? Number(el.value) : el.value;
+    return save();
+  }
+  const r = el.closest('[data-registry]');
+  if (!r || !el.dataset.key) return;
+  hb[r.dataset.registry][Number(r.dataset.index)][el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value;
+  // Keys slugify on save, so show the saved form once a key changes.
+  save(el.dataset.key === 'key');
+});
+
+tavern.store.subscribe('homebrew', (v) => {
+  // Keep unsaved new rows (blank keys) while the GM is typing; otherwise follow the store.
+  const pending = Object.values(hb).some((list) => Array.isArray(list) && list.some((r) => r && r.key === ''));
+  if (!pending) { hb = homebrewOf(v); render(); }
+});
+tavern.viewer.get().then((v) => { isGM = v?.role === 'gm'; render(); }).catch(() => render());
+render();

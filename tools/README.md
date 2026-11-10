@@ -20,10 +20,18 @@ node tools/foundry-to-archive.mjs --out osr-content --id osr-content --name "My 
   publish it.
 - Package limits: 5 MB and 5,000 entries per archive file. The Dolmenwood packs are well under.
 
-## gen-schemas.py
+## port-whiterook-css.py
 
-`python tools/gen-schemas.py` rewrites `osr/ui/schemas.mjs` from `osr/tavern.json`. Run it after
-changing document types. `node osr/test/schemas.test.mjs` checks they match.
+`python tools/port-whiterook-css.py` regenerates `osr/ui/whiterook.css` from Whiterook's own stylesheet
+(`Reference/Foundry/whiterook-system/styles/whiterook.css`): Foundry scopes become page classes and every
+colour becomes a theme-driven `--wr-*` variable. Don't edit `whiterook.css` by hand; page additions go in
+`osr/ui/sheet-base.css` (Foundry's defaults) and `osr/ui/sheet-extra.css` (new pieces).
+
+## Tests
+
+- `node osr/test/shared.test.mjs`: the rules engine (weights with nesting, access, availability, slots, pool cost).
+- `node osr/test/convert.test.mjs`: converts every sample export and checks each document against `tavern.json`.
+- `tavern check osr` (via the Tavern Moot CLI) runs `test/fixtures/*.json` through `prepare`.
 
 ## Why not archive from the import widget?
 

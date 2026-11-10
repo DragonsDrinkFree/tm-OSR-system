@@ -1,0 +1,49 @@
+/* What Foundry's own stylesheet gave Whiterook's sheets (form controls, tabs, frame, popovers), plus the
+   page's own pieces (icons, modal, toast). Loaded before whiterook.css, which is generated. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body.wr { background: var(--wr-bg); color: var(--wr-text); font-family: var(--font-ui, "Signika", system-ui, sans-serif); font-size: 14px; line-height: 1.3; color-scheme: dark; }
+.wr-root { height: 100%; padding: .75rem; display: flex; flex-direction: column; gap: .5rem; min-height: 0; overflow: hidden; }
+.wr a { color: inherit; text-decoration: none; cursor: pointer; }
+.wr a:hover { color: var(--wr-gold-bright); }
+.wr input, .wr select, .wr textarea, .wr button { font: inherit; color: var(--wr-text); }
+.wr input[type="text"], .wr input[type="number"], .wr input[type="search"], .wr select, .wr textarea {
+  background: var(--wr-bg-raised); border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 3px; padding: 1px 4px; min-height: 1.6rem; max-width: 100%;
+}
+.wr input:focus, .wr select:focus, .wr textarea:focus { outline: none; border-color: var(--wr-gold-bright); box-shadow: 0 0 4px color-mix(in srgb, var(--wr-gold-bright) 60%, transparent); }
+.wr input[type="checkbox"] { accent-color: var(--wr-gold); }
+.wr input:disabled, .wr select:disabled, .wr textarea:disabled { opacity: .75; }
+.wr button { background: var(--wr-bg-raised); border: 1px solid var(--wr-bronze); border-radius: 3px; padding: 2px 8px; cursor: pointer; }
+.wr button:hover { border-color: var(--wr-gold-bright); color: var(--wr-gold-bright); }
+.wr fieldset { border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 4px; margin: 0 0 .5rem; padding: .4rem .6rem; }
+.wr legend { color: var(--wr-gold); padding: 0 .3rem; }
+.wr table { border-collapse: collapse; }
+.wr h1, .wr h3, .wr h4 { margin: 0; font-weight: normal; }
+.wr details > summary { list-style: none; cursor: pointer; }
+.wr details > summary::-webkit-details-marker { display: none; }
+.wr [popover] { position: fixed; inset: auto; margin: 0; overflow: visible; background: var(--wr-bg-raised); color: var(--wr-text);
+  border: 1px solid var(--wr-bronze); border-radius: 4px; padding: .4rem .5rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .6); z-index: 50; }
+.wr .hint, .wr .empty-hint { color: var(--wr-text-dim); font-size: .8rem; font-style: italic; margin: .2rem 0; }
+.wr .field-label { color: var(--wr-gold); }
+.wr textarea { width: 100%; min-height: 6rem; resize: vertical; }
+.wr .markdown-view { border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 3px; padding: .3rem .5rem; min-height: 3rem; }
+.wr .markdown-view p:first-child { margin-top: 0; }
+.wr .profile-img { width: 100px; height: 100px; }
+
+/* Tabs: Foundry hid inactive tabs and laid the nav out as a row. */
+.wr nav.sheet-tabs { display: flex; justify-content: space-between; flex: 0 0 auto; }
+.wr section.tab { display: none; }
+.wr section.tab.active { display: block; }
+
+/* Icons (glyphs standing in for FontAwesome). */
+.wr .ic { font-style: normal; display: inline-block; min-width: 1em; text-align: center; line-height: 1; }
+.wr .caret { font-size: .8em; }
+
+/* In-page modal (Spell Lookup / Learned Spells windows). */
+.wr-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.wr-modal-box { width: min(380px, 92vw); max-height: 80vh; display: flex; flex-direction: column; background: var(--wr-bg); border: 1px solid var(--wr-bronze); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .7); }
+.wr-modal-head { display: flex; justify-content: space-between; align-items: center; padding: .4rem .6rem; border-bottom: 1px solid var(--wr-bronze); color: var(--wr-gold); }
+.wr-modal-body { padding: .5rem .6rem; overflow: auto; min-height: 0; }
+
+#wr-toast { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--wr-bg-raised); border: 1px solid var(--wr-bronze); border-radius: 4px; padding: 4px 12px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 200; }
+#wr-toast.show { opacity: 1; }

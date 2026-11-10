@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home Brew</title>
+    <link rel="stylesheet" href="sheet-base.css" />
+    <link rel="stylesheet" href="whiterook.css" />
+    <link rel="stylesheet" href="sheet-extra.css" />
+    <style>
+      /* A settings page: the app sizes its frame to the body's height (ADR 0110), so nothing here is
+         full-height or scrolls inside; it flows, and sits on the settings section's own background. */
+      html, body.wr-settings { height: auto; }
+      body.wr-settings { background: transparent; }
+      .wr-settings .wr-root { height: auto; overflow: visible; padding: .25rem 0 .5rem; }
+      .wr-settings section.tab.active { overflow: visible; }
+      /* Whiterook's window layout (whiterook.css: a vertical tab rail beside the active tab) is kept, but
+         as a flowing row rather than a fixed-height window with scrolling panes. */
+      body.wr-settings .wr-root { display: flex; flex-direction: column; background: transparent; padding: .25rem .1rem .5rem; overflow: visible; }
+      body.wr-settings .hb-layout { display: flex; align-items: stretch; gap: 0; border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 4px; }
+      body.wr-settings nav.tabs { display: flex; flex: 0 0 9.5rem; overflow: visible; border-radius: 4px 0 0 4px; }
+      body.wr-settings .tab { flex: 1; min-width: 0; overflow: visible; padding: .6rem .75rem; }
+      body.wr-settings nav.tabs .hb-reset { margin-top: auto; padding: .5rem .9rem; font-size: .75rem; color: var(--wr-text-dim); }
+      body.wr-settings nav.tabs .hb-reset:hover { color: var(--wr-gold-bright); }
+      body.wr-settings .sidebar-field > label { display: block; color: var(--wr-gold); margin-bottom: .25rem; }
+      .hb-head { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
+      .hb-title { margin: 0; font-size: 1.1rem; color: var(--wr-gold-bright); }
+      .wr-homebrew .hb-row, .wr-homebrew .hb-score-row { display: flex; gap: .4rem; align-items: center; margin: .2rem 0; }
+      .wr-homebrew .hb-score-header { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5rem; gap: .4rem; font-size: .75rem; color: var(--wr-gold); }
+      .wr-homebrew .hb-score-row > input { flex: 1; min-width: 0; }
+      .wr-homebrew .hb-row > input, .wr-homebrew .hb-row > select { flex: 1; min-width: 0; }
+      .wr-homebrew .hb-dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .3rem .6rem; }
+      .wr-homebrew .hb-dials label { display: flex; flex-direction: column; font-size: .75rem; color: var(--wr-gold); }
+      .wr-homebrew .hb-section > summary { color: var(--wr-gold-bright); font-size: 1rem; margin: .4rem 0; }
+      .wr-homebrew .hb-section > summary::before { content: '▸'; display: inline-block; width: 1.1em; color: var(--wr-gold); }
+      .wr-homebrew .hb-section[open] > summary::before { content: '▾'; }
+    </style>
+  </head>
+  <body class="wr wr-homebrew wr-settings">
+    <div id="sheet" class="wr-root"></div>
+    <script type="module" src="homebrew.js"></script>
+  </body>
+</html>

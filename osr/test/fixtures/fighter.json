@@ -1,0 +1,16 @@
+{
+  "type": "osr.character",
+  "data": { "abilities": { "str": { "value": 16, "bonus": 0 }, "dex": { "value": 13, "bonus": 0 }, "con": { "value": 4, "bonus": 0 }, "int": { "value": 10, "bonus": 0 }, "wis": { "value": 15, "bonus": 0 }, "cha": { "value": 9, "bonus": 0 } },
+    "bonuses": { "ac": 0, "attack": 0, "magicResist": 0 }, "hp": { "value": 8, "max": 8 }, "xp": { "pending": 0 } },
+  "held": [
+    { "id": "cls", "type": "osr.class", "name": "Fighter", "data": { "active": true, "level": 2, "xp": 2500, "hitDice": "d10",
+      "levels": [ { "xp": 0, "attack": 1, "death": 12, "ray": 13, "hold": 14, "breath": 15, "spell": 16 }, { "xp": 2000, "attack": 2, "death": 11, "ray": 12, "hold": 13, "breath": 14, "spell": 15 } ] } },
+    { "id": "mail", "type": "osr.armor", "name": "Chain mail", "data": { "armorType": "armor", "ac": 15, "state": "readied", "weight": 40, "quantity": 1 } },
+    { "id": "shield", "type": "osr.armor", "name": "Shield", "data": { "armorType": "shield", "ac": 1, "state": "readied", "weight": 10, "quantity": 1 } },
+    { "id": "pack", "type": "osr.container", "name": "Backpack", "data": { "state": "carried", "weight": 2, "quantity": 1, "weightReduction": 50 } },
+    { "id": "rope", "type": "osr.item", "name": "Rope", "parentId": "pack", "data": { "state": "carried", "weight": 10, "quantity": 1 } },
+    { "id": "gold", "type": "osr.treasure", "name": "GP", "parentId": "pack", "data": { "coin": true, "value": 1, "denomination": "gp", "quantity": 300, "weight": 0.02, "givesXp": true, "xpAwarded": false } },
+    { "id": "silver", "type": "osr.treasure", "name": "SP", "data": { "coin": true, "value": 1, "denomination": "sp", "quantity": 50, "weight": 0.02, "givesXp": true, "xpAwarded": true, "state": "carried" } },
+    { "id": "left", "type": "osr.item", "name": "Tent", "data": { "state": "dropped", "weight": 20, "quantity": 1 } }
+  ]
+}

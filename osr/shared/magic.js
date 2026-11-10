@@ -1,0 +1,288 @@
+// Whiterook's spellcasting engine (module/helpers/magic.mjs and data/casting.mjs), ported as pure
+// functions over plain documents ({ id, type, name, parentId, data }). The GM-editable registries
+// (magic Sources, school/sphere Tags, Casting Methods, Score Tables, base attack die, currencies) live
+// in the package store's `homebrew` area; `homebrewOf()` fills in the shipped defaults.
+//
+// Code branches on a Casting Method's dial values (acquisition / preparation / resource), never on its
+// key or label, so GM-defined methods behave like the shipped presets.
+import { SPELL_LEVELS, slugify } from './config.js';
+
+export const HOMEBREW_DEFAULTS = {
+  sources: [
+    { key: 'arcane', label: 'Arcane' },
+    { key: 'divine', label: 'Divine' },
+  ],
+  tags: [
+    ...['abjuration', 'alteration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy']
+      .map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), source: 'arcane' })),
+    ...[['animal', 'Animal'], ['charm', 'Charm'], ['combat', 'Combat'], ['divination-sphere', 'Divination (Sphere)'], ['elemental', 'Elemental'],
+      ['guardian', 'Guardian'], ['healing', 'Healing'], ['necromantic', 'Necromantic'], ['plant', 'Plant'], ['protection', 'Protection'],
+      ['summoning', 'Summoning'], ['sun', 'Sun'], ['weather', 'Weather']].map(([key, label]) => ({ key, label, source: 'divine' })),
+  ],
+  methods: [
+    { key: 'vancian-book', label: 'Vancian (Spellbook)', acquisition: 'book', preparation: 'prepare', resource: 'slots', cost: '', period: 'day', customLabel: '' },
+    { key: 'divine-prepared', label: 'Divine (Prepared)', acquisition: 'all', preparation: 'prepare', resource: 'slots', cost: '', period: 'day', customLabel: '' },
+    { key: 'spontaneous-known', label: 'Spontaneous (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'slots', cost: '', period: 'day', customLabel: '' },
+    { key: 'mana-pool', label: 'Mana Pool', acquisition: 'known', preparation: 'none', resource: 'pool', cost: '@level', period: 'day', customLabel: '' },
+    { key: 'unlimited-known', label: 'Unlimited (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'unlimited', cost: '', period: 'day', customLabel: '' },
+  ],
+  scoreTables: [
+    { key: 'int-learn-chance', label: 'Intelligence: Chance to Learn', rows: [
+      { min: 1, chance: 0, slots: '' }, { min: 9, chance: 35, slots: '' }, { min: 10, chance: 45, slots: '' }, { min: 12, chance: 55, slots: '' },
+      { min: 14, chance: 65, slots: '' }, { min: 16, chance: 70, slots: '' }, { min: 17, chance: 75, slots: '' }, { min: 18, chance: 85, slots: '' }] },
+    { key: 'wis-bonus-slots', label: 'Wisdom: Bonus Spells', rows: [
+      { min: 1, chance: 0, slots: '' }, { min: 13, chance: 0, slots: '1' }, { min: 14, chance: 0, slots: '2' }, { min: 15, chance: 0, slots: '2,1' },
+      { min: 16, chance: 0, slots: '2,2' }, { min: 17, chance: 0, slots: '2,2,1' }, { min: 18, chance: 0, slots: '2,2,1,1' }] },
+  ],
+  baseAttackDie: '1d20',
+  // Denominations (Whiterook's Currency menu) with a value in gp, so treasure can be totalled for XP.
+  currencies: [
+    { key: 'pp', label: 'Platinum', value: 5 },
+    { key: 'gp', label: 'Gold', value: 1 },
+    { key: 'sp', label: 'Silver', value: 0.1 },
+    { key: 'cp', label: 'Copper', value: 0.01 },
+  ],
+};
+
+/** The registries as stored, with the shipped defaults for any not set yet. */
+export function homebrewOf(stored) {
+  const s = stored && typeof stored === 'object' ? stored : {};
+  const pick = (k) => (Array.isArray(s[k]) ? s[k] : HOMEBREW_DEFAULTS[k]);
+  return {
+    sources: pick('sources'), tags: pick('tags'), methods: pick('methods'), scoreTables: pick('scoreTables'), currencies: pick('currencies'),
+    baseAttackDie: (typeof s.baseAttackDie === 'string' && s.baseAttackDie.trim()) || HOMEBREW_DEFAULTS.baseAttackDie,
+  };
+}
+
+/** Value of one unit of a denomination, in gp (unknown denominations count as 1). */
+export function currencyValue(hb, key) {
+  const row = hb.currencies.find((c) => c.key === key);
+  return row && Number.isFinite(Number(row.value)) ? Number(row.value) : 1;
+}
+
+/** "2,2,1" -> [2, 2, 1] (index 0 = spell level 1). */
+export function parseSlots(text) {
+  const t = String(text ?? '').trim();
+  if (!t) return [];
+  return t.split(',').map((p) => Math.max(0, Math.trunc(Number(p.trim())) || 0));
+}
+
+/** The Score Table row for a score: the highest `min` not above it (below the lowest uses the first). */
+export function lookupScoreRow(table, score) {
+  const rows = [...(table?.rows ?? [])].sort((a, b) => a.min - b.min);
+  if (!rows.length) return null;
+  let match = rows[0];
+  for (const row of rows) if (row.min <= score) match = row;
+  return match;
+}
+
+// ---- a class's casting systems ----
+
+/** A casting system with every field present (stored entries may be partial). */
+export function castingEntry(entry = {}) {
+  const e = entry || {};
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  return {
+    name: e.name ?? '', method: e.method ?? '', source: e.source ?? '', levelOffset: Number(e.levelOffset) || 0,
+    access: { default: e.access?.default ?? 'full', defaultMaxLevel: Number(e.access?.defaultMaxLevel) || 1, tags: arr(e.access?.tags) },
+    bonus: { ability: e.bonus?.ability ?? '', table: e.bonus?.table ?? '' },
+    learn: { ability: e.learn?.ability ?? 'int', table: e.learn?.table ?? '' },
+    progression: { slots: arr(e.progression?.slots), pool: arr(e.progression?.pool), maxLevel: arr(e.progression?.maxLevel), known: arr(e.progression?.known) },
+    slotsUsed: arr(e.slotsUsed), pool: { used: Number(e.pool?.used) || 0 }, prepared: arr(e.prepared),
+    knownSpells: arr(e.knownSpells), learned: arr(e.learned), failedLearn: arr(e.failedLearn),
+  };
+}
+
+/** A class's castings map, every entry filled in. */
+export function castingsOf(cls) {
+  const raw = cls?.data?.castings && typeof cls.data.castings === 'object' ? cls.data.castings : {};
+  return Object.fromEntries(Object.entries(raw).map(([id, e]) => [id, castingEntry(e)]));
+}
+
+/** Casting level and the progression row at it, for one system of a class at `classLevel`. */
+export function castingRow(entry, classLevel) {
+  const castingLevel = Math.max(0, classLevel + entry.levelOffset);
+  const at = castingLevel - 1;
+  const p = entry.progression;
+  return {
+    castingLevel,
+    row: at >= 0
+      ? { slots: p.slots[at] ?? [], pool: p.pool[at] ?? 0, maxLevel: p.maxLevel[at] ?? 0, known: p.known[at] ?? [] }
+      : { slots: [], pool: 0, maxLevel: 0, known: [] },
+  };
+}
+
+/** Preparation only means anything with slots to prepare into. */
+export const isPreparing = (method) => method?.preparation === 'prepare' && method?.resource === 'slots';
+
+/**
+ * One casting system's numbers for a character: its method, slot maxima (progression plus ability
+ * bonus slots, only at levels that already have slots), pool maximum, known counts and the highest
+ * castable level. Null when the system's method no longer exists.
+ */
+export function computeCasting(abilities, cls, id, hb) {
+  const entry = castingsOf(cls)[id];
+  const method = hb.methods.find((m) => m.key === entry?.method);
+  if (!entry || !method) return null;
+  const level = Number(cls.data?.level) || 0;
+  const { castingLevel, row } = castingRow(entry, level);
+  const slotsMax = SPELL_LEVELS.map((_, i) => (method.resource === 'slots' ? Number(row.slots[i]) || 0 : 0));
+  if (method.resource === 'slots' && entry.bonus.ability && entry.bonus.table) {
+    const score = abilities?.[entry.bonus.ability]?.effective ?? 0;
+    const extra = parseSlots(lookupScoreRow(hb.scoreTables.find((t) => t.key === entry.bonus.table), score)?.slots);
+    SPELL_LEVELS.forEach((_, i) => { if (slotsMax[i] > 0) slotsMax[i] += extra[i] ?? 0; });
+  }
+  const poolMax = method.resource === 'pool' ? Number(row.pool) || 0 : 0;
+  const knownMax = SPELL_LEVELS.map((_, i) => (method.acquisition === 'known' ? Number(row.known[i]) || 0 : 0));
+  const maxSpellLevel = method.resource === 'slots' ? slotsMax.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) : Number(row.maxLevel) || 0;
+  return {
+    id, classId: cls.id, className: cls.name, classLevel: level, name: entry.name || method.label, method, source: entry.source,
+    castingLevel, slotsMax, poolMax, knownMax, maxSpellLevel,
+  };
+}
+
+// ---- spells ----
+
+export const spellSlug = (spell) => spell.data?.identifier || slugify(spell.name);
+
+/**
+ * The highest spell level Access allows for a spell with these tags (0 none, Infinity any). An
+ * explicitly barred tag blocks it outright; otherwise the most permissive tag wins.
+ */
+export function accessMaxLevel(access, spellTags) {
+  const overrides = new Map((access.tags ?? []).map((t) => [t.tag, t]));
+  const entries = (spellTags.length ? spellTags : [null]).map((tag) => {
+    const own = tag ? overrides.get(tag) : null;
+    return own ? { grade: own.grade, maxLevel: Number(own.maxLevel) || 1, explicit: true } : { grade: access.default, maxLevel: access.defaultMaxLevel, explicit: false };
+  });
+  if (entries.some((e) => e.explicit && e.grade === 'barred')) return 0;
+  return Math.max(...entries.map((e) => (e.grade === 'full' ? Infinity : e.grade === 'limited' ? e.maxLevel : 0)));
+}
+
+/** Whether a system's Access permits a spell at all (its Source, and its level within the tags' grades). */
+export function canAccess(entry, spell) {
+  if (!entry.method || !entry.source) return false;
+  const d = spell.data ?? {};
+  if (!(d.sources ?? []).includes(entry.source)) return false;
+  return (Number(d.level) || 1) <= accessMaxLevel(entry.access, d.tags ?? []);
+}
+
+/** Spellbooks still with the character: held (anywhere) and not Dropped. */
+export function heldBookIds(items) {
+  return new Set(items.filter((i) => i.type === 'osr.container' && i.data?.kind === 'spellbook' && i.data?.state !== 'dropped').map((i) => i.id));
+}
+
+/** Slugs of every spell with a copy in a held spellbook. */
+export function heldSpellSlugs(items) {
+  const books = heldBookIds(items);
+  return new Set(items.filter((i) => i.type === 'osr.spell' && books.has(i.parentId)).map(spellSlug));
+}
+
+/**
+ * Whether (and why not) a system can use a spell now: `available`, `noaccess`, `toohigh`, `notknown`,
+ * `unlearned` (book, not learned) or `nobook` (learned, but no held book has a copy).
+ */
+export function spellAvailability(summary, entry, spell, held) {
+  if (!canAccess(entry, spell)) return { available: false, state: 'noaccess' };
+  if ((Number(spell.data?.level) || 1) > summary.maxSpellLevel) return { available: false, state: 'toohigh' };
+  const slug = spellSlug(spell);
+  switch (summary.method.acquisition) {
+    case 'known': return entry.knownSpells.includes(slug) ? { available: true, state: 'available' } : { available: false, state: 'notknown' };
+    case 'book':
+      if (!entry.learned.includes(slug)) return { available: false, state: 'unlearned' };
+      return held.has(slug) ? { available: true, state: 'available' } : { available: false, state: 'nobook' };
+    default: return { available: true, state: 'available' };
+  }
+}
+
+export const STATE_LABELS = { available: 'Available', noaccess: 'No access', toohigh: 'Too high', notknown: 'Not known', unlearned: 'Not learned', nobook: 'Book not held' };
+
+/** Chance (0-100) to learn from a book: the chosen ability looked up in the chosen Score Table. */
+export function learnChance(abilities, entry, hb) {
+  const { ability, table } = entry.learn;
+  if (!ability || !table) return 100;
+  const row = lookupScoreRow(hb.scoreTables.find((t) => t.key === table), abilities?.[ability]?.effective ?? 0);
+  return row ? Math.min(100, Math.max(0, Number(row.chance) || 0)) : 100;
+}
+
+/** Points a pool method spends for a spell of `level`: the method's cost formula (`@level`), else the level. */
+export function poolCost(method, level) {
+  if (!method.cost) return level;
+  const total = evaluateArithmetic(String(method.cost).replace(/@level/g, String(level)));
+  return Number.isFinite(total) ? Math.max(0, Math.trunc(total)) : level;
+}
+
+/** Several copies of one prepared spell collapse into a row with total and remaining casts. */
+export function compactPrepared(entries) {
+  const rows = new Map();
+  for (const e of entries) {
+    const row = rows.get(e.slug) ?? { slug: e.slug, spellId: e.spellId, total: 0, remaining: 0 };
+    row.total += 1;
+    if (!e.used) row.remaining += 1;
+    if (!row.spellId && e.spellId) row.spellId = e.spellId;
+    rows.set(e.slug, row);
+  }
+  return [...rows.values()];
+}
+
+/** Empty prepared slots at a level. */
+export function emptySlotCount(summary, entry, level) {
+  const max = summary.slotsMax[level - 1] ?? 0;
+  return Math.max(0, max - entry.prepared.filter((p) => p.slotLevel === level).length);
+}
+
+/** The tag labels a system shows for a spell: only tags of the Source it draws on. */
+export function visibleTagLabels(entry, spell, tagInfo) {
+  return (spell.data?.tags ?? []).filter((k) => !tagInfo.has(k) || tagInfo.get(k).source === entry.source).map((k) => tagInfo.get(k)?.label ?? k);
+}
+
+/** Pad a new level row onto every progression array (copying the last row), as Whiterook's addProgressionRow. */
+export function addProgressionRow(progression, count) {
+  for (const key of ['slots', 'known']) {
+    progression[key] ??= [];
+    while (progression[key].length < count) progression[key].push([]);
+    progression[key].push([...(progression[key][count - 1] ?? [])]);
+  }
+  for (const key of ['pool', 'maxLevel']) {
+    progression[key] ??= [];
+    while (progression[key].length < count) progression[key].push(0);
+    progression[key].push(progression[key][count - 1] ?? 0);
+  }
+}
+
+/** Trim progression arrays to `count` rows. */
+export function trimProgression(progression, count) {
+  for (const key of ['slots', 'known', 'pool', 'maxLevel']) if (progression[key]) progression[key].length = Math.min(progression[key].length, count);
+}
+
+/**
+ * A tiny arithmetic evaluator for pool costs ("@level * 2", "floor(@level / 2) + 1"): numbers,
+ * + - * / ( ), floor / ceil / round / min / max. NaN for anything else.
+ */
+export function evaluateArithmetic(text) {
+  const src = String(text);
+  let i = 0;
+  const peek = () => { while (src[i] === ' ') i++; return src[i]; };
+  const fail = () => { throw new Error('bad formula'); };
+  const FNS = { floor: Math.floor, ceil: Math.ceil, round: Math.round, min: Math.min, max: Math.max, abs: Math.abs };
+  function primary() {
+    const c = peek();
+    if (c === '(') { i++; const v = expr(); if (peek() !== ')') fail(); i++; return v; }
+    if (c === '-') { i++; return -primary(); }
+    const m = /^(\d+(\.\d+)?)/.exec(src.slice(i));
+    if (m) { i += m[0].length; return Number(m[0]); }
+    const f = /^([a-z]+)\s*\(/.exec(src.slice(i));
+    if (f && FNS[f[1]]) {
+      i += f[0].length;
+      const args = [expr()];
+      while (peek() === ',') { i++; args.push(expr()); }
+      if (peek() !== ')') fail();
+      i++;
+      return FNS[f[1]](...args);
+    }
+    return fail();
+  }
+  function term() { let v = primary(); for (;;) { const c = peek(); if (c === '*') { i++; v *= primary(); } else if (c === '/') { i++; v /= primary(); } else return v; } }
+  function expr() { let v = term(); for (;;) { const c = peek(); if (c === '+') { i++; v += term(); } else if (c === '-') { i++; v -= term(); } else return v; } }
+  try { const v = expr(); return peek() === undefined ? v : NaN; } catch { return NaN; }
+}

@@ -21,7 +21,7 @@
     await tavern.documents.update(party.id, { flags: { osr: { retainers: next } } });
   }
 
-  const isRetainer = (m) => !!(splits()[m.id]?.retainer ?? m.data.retainer);
+  const isRetainer = (m) => !!splits()[m.id]?.retainer;
   const xpShare = (m) => (isRetainer(m) ? VALUE[splits()[m.id]?.xpShare ?? 'full'] ?? 1 : 1);
   const lootShare = (m) => (isRetainer(m) ? VALUE[splits()[m.id]?.lootShare ?? 'full'] ?? 1 : 1);
 
@@ -46,8 +46,8 @@
       open.addEventListener('click', () => tavern.sheet.open(m.id).catch(() => undefined));
       name.append(open);
       const hp = m.data.hp || { value: 0, max: 0 };
-      tr.append(name, cell(m.data.className || '—'), cell(m.derived?.classLevel ?? m.data.level ?? 1, 'num'),
-        cell(`${hp.value} / ${hp.max}`, 'num'), cell(m.derived?.acFinal ?? m.data.ac ?? 10, 'num'), cell(m.data.xp ?? 0, 'num'));
+      tr.append(name, cell(m.derived?.classNames || '—'), cell(m.derived?.level ?? 0, 'num'),
+        cell(`${hp.value} / ${hp.max}`, 'num'), cell(m.derived?.ac?.value ?? 10, 'num'), cell(m.data.xp?.pending ?? 0, 'num'));
       return tr;
     }));
   }
@@ -65,24 +65,30 @@
         xc.append(shareSelect(sp[m.id]?.xpShare ?? 'full', (v) => saveSplit(m.id, { xpShare: v })));
         lc.append(shareSelect(sp[m.id]?.lootShare ?? 'full', (v) => saveSplit(m.id, { lootShare: v })));
       } else { xc.textContent = 'Full'; lc.textContent = 'Full'; }
-      tr.append(cell(m.name), fc, xc, lc);
+      const mc = document.createElement('td');
+      const mod = document.createElement('input');
+      mod.type = 'number'; mod.step = '5'; mod.value = String(sp[m.id]?.xpModifier ?? 0); mod.disabled = !party.editable; mod.style.width = '5em';
+      mod.title = 'XP modifier % (prime requisite, house rules)';
+      mod.addEventListener('change', () => saveSplit(m.id, { xpModifier: Number(mod.value) || 0 }).catch((e) => say(String(e.message || e))));
+      mc.append(mod);
+      tr.append(cell(m.name), fc, xc, lc, mc);
       return tr;
     }));
   }
 
   function renderXp() {
     const monster = Math.max(0, Number($('monster-xp').value) || 0);
-    const treasure = members.reduce((n, m) => n + (m.derived?.treasureXp ?? 0), 0);
+    const treasure = members.reduce((n, m) => n + (m.derived?.treasure?.unawardedXp ?? 0), 0);
     const total = treasure + monster;
     const perHead = Math.floor(total / Math.max(1, members.length));
     let awarded = 0;
     $('xp-body').replaceChildren(...members.map((m) => {
-      const mod = m.derived?.xpModifier ?? 0;
+      const mod = Number(splits()[m.id]?.xpModifier) || 0;
       const share = xpShare(m);
       const award = Math.floor((Math.floor(perHead * share) * (100 + mod)) / 100);
       awarded += award;
       const tr = document.createElement('tr');
-      tr.append(cell(m.name), cell(m.derived?.treasureXp ?? 0, 'num'), cell(`${Math.round(share * 100)}%`, 'num'),
+      tr.append(cell(m.name), cell(m.derived?.treasure?.unawardedXp ?? 0, 'num'), cell(`${Math.round(share * 100)}%`, 'num'),
         cell(`${mod > 0 ? '+' : ''}${mod}%`, 'num'), cell(award, 'num'), cell(`${Math.round(lootShare(m) * 100)}%`, 'num'));
       return tr;
     }));
