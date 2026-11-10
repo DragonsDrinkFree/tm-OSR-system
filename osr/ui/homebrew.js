@@ -60,9 +60,8 @@ function render() {
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
     ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
-    <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}
-      ${tab === 'general' ? '' : '<a class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">Reset tab</a>'}</nav>
-    ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? bodies[id]() : ''}</section>`).join('')}</div>`;
+    <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>
+    ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? (id === 'general' ? '' : '<button type="button" class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">↺ Reset tab</button>') + bodies[id]() : ''}</section>`).join('')}</div>`;
   for (const d of root().querySelectorAll('details.hb-section[data-sync]')) {
     d.addEventListener('toggle', () => { if (d.open) openSections.add(d.dataset.sync); else openSections.delete(d.dataset.sync); });
   }
