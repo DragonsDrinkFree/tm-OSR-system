@@ -11,6 +11,7 @@ import {
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
+import { encumbranceOf } from './shared/encumbrance.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -111,8 +112,10 @@ tavern.documents.prepare('osr.character', (doc) => {
   out.attack = { value: attackValue, sources: attackSources };
 
   out.carriedWeight = Math.round(carriedWeight(doc.id, held) * 100) / 100;
-  // Speeds on each movement scale, by the campaign's movement rules (the tokens' modes read these).
-  out.speeds = speedsOf(d.movement, hb.movementRules);
+  // Encumbrance slows base movement; then speeds on each movement scale, by the campaign's movement
+  // rules (the tokens' modes read these).
+  out.encumbrance = encumbranceOf(doc.id, held, d.movement?.base, hb);
+  out.speeds = speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules);
 
   // Treasure: its total worth (gp) and what is still owed as XP.
   let worth = 0;

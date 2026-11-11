@@ -92,6 +92,34 @@ Moves cost their distance in the map's grid units, so an overland map measures m
 Travel Points (Dolmenwood). Terrain costs (Dolmenwood's 2/3/4 Travel Points a hex, B/X's
 slower terrain) aren't counted yet.
 
+## Encumbrance
+
+Home Brew ▸ General ▸ **Encumbrance** slows a character's base movement by what they carry (off by
+default). The base on the character's Details tab is their unencumbered speed; the rate below is a
+share of it (a 90' character at the 90' rate moves 67'), and the movement rules work each scale
+from the result. Readied items are equipped; everything else not dropped is stowed, and what's
+inside a container is stowed. Coins weigh 1 coin each, whatever their item says.
+
+| Rule | What counts | 120' (Speed 40) | 90' (30) | 60' (20) | 30' (10) | Can't move |
+|---|---|---|---|---|---|---|
+| **Basic** (OSE, Dolmenwood) | heaviest readied armour; carrying treasure? | none | light, or none + treasure | medium/heavy, or light + treasure | medium/heavy + treasure | over 1,600 coins of treasure |
+| **B/X Basic** | 300 coins (no/light armour) or 700 (medium/heavy), plus treasure | ≤ 400 | ≤ 800 | ≤ 1,200 | ≤ 1,600 (≤ 2,400: 15') | over 2,400 |
+| **BECMI: Detailed** | weight of everything | ≤ 400 | ≤ 800 | ≤ 1,200 | ≤ 1,600 (≤ 2,400: 15') | over 2,400 |
+| **Detailed** (OSE, Dolmenwood) | weight of everything | ≤ 400 | ≤ 600 | ≤ 800 | ≤ 1,600 | over 1,600 |
+| **Gear slots** (Dolmenwood) | equipped / stowed slots; the slower | 0-3 / 0-10 | 4-5 / 11-12 | 6-7 / 13-14 | 8-10 / 15-16 | over 10 / 16 |
+
+- **Weights** are in pounds (10 coins to the pound, as the importer writes) or coins: Home Brew
+  says which. The weight rules can count all adventuring gear (items, containers, ammunition) as a
+  flat allowance instead (OSE 80 coins, Dolmenwood 100).
+- **Basic:** "carrying treasure" starts at a set amount (default 800 coins; 1 counts any).
+- **Armour bulk** is on the armour (light, medium, heavy), or worked from its AC: 12 or less light,
+  13-14 medium, 15+ heavy. B/X's "metal armour" is medium or heavy.
+- **Gear slots:** items have slots per bundle and a bundle size (torches 3 to a bundle), shown on
+  the item under slot encumbrance. Armour takes 1/2/3 by bulk, a shield 1, coins 1 per 100,
+  containers none (their contents count). A container's slot capacity (a backpack 10) is shown
+  against what's in it. The inventory shows slots instead of weight.
+- A character who can't move gets no movement modes on their token until they drop something.
+
 ## Ability checks
 
 Click an ability's name on the character sheet (STR, DEX…), choose a modifier (+ easier,

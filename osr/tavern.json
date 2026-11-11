@@ -580,13 +580,13 @@
             {
               "key": "base",
               "type": "number",
-              "label": "Base speed",
+              "label": "Base speed (unencumbered)",
               "integer": true,
               "min": 0,
               "default": 120
             }
           ],
-          "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
+          "hint": "Base movement: feet per exploration turn, unencumbered (B/X; Dolmenwood Speed x3). Home Brew's encumbrance slows it by what is carried, and its movement rules work each scale's speed from the result"
         },
         {
           "key": "notes",
@@ -643,6 +643,11 @@
         {
           "key": "carriedWeight",
           "label": "Carried weight",
+          "code": true
+        },
+        {
+          "key": "encumbrance",
+          "label": "Encumbrance",
           "code": true
         },
         {
@@ -2133,6 +2138,23 @@
           "default": 0
         },
         {
+          "key": "slots",
+          "type": "number",
+          "label": "Gear slots",
+          "min": 0,
+          "default": 1,
+          "hint": "Gear slots per bundle (Dolmenwood slot encumbrance): 1 for most things, 2 for bulky or two-handed, 0 for tiny"
+        },
+        {
+          "key": "bundle",
+          "type": "number",
+          "label": "Bundle size",
+          "integer": true,
+          "min": 1,
+          "default": 1,
+          "hint": "How many make one bundle (torches 3, arrows 20): slots are counted per started bundle"
+        },
+        {
           "key": "costValue",
           "type": "number",
           "label": "Cost",
@@ -2375,6 +2397,35 @@
           "default": "armor"
         },
         {
+          "key": "bulk",
+          "type": "select",
+          "label": "Bulk",
+          "options": [
+            {
+              "value": "auto",
+              "label": "By AC"
+            },
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "light",
+              "label": "Light"
+            },
+            {
+              "value": "medium",
+              "label": "Medium"
+            },
+            {
+              "value": "heavy",
+              "label": "Heavy"
+            }
+          ],
+          "default": "auto",
+          "hint": "Armour bulk for encumbrance and gear slots (light 1, medium 2, heavy 3). By AC: 12 or less light, 13-14 medium, 15+ heavy"
+        },
+        {
           "key": "ac",
           "type": "number",
           "label": "AC",
@@ -2447,6 +2498,23 @@
           "label": "Weight",
           "min": 0,
           "default": 0
+        },
+        {
+          "key": "slots",
+          "type": "number",
+          "label": "Gear slots",
+          "min": 0,
+          "default": 1,
+          "hint": "Gear slots per bundle (Dolmenwood slot encumbrance): 1 for most things, 2 for bulky or two-handed, 0 for tiny"
+        },
+        {
+          "key": "bundle",
+          "type": "number",
+          "label": "Bundle size",
+          "integer": true,
+          "min": 1,
+          "default": 1,
+          "hint": "How many make one bundle (torches 3, arrows 20): slots are counted per started bundle"
         },
         {
           "key": "costValue",
@@ -2751,6 +2819,23 @@
           "label": "Weight",
           "min": 0,
           "default": 0
+        },
+        {
+          "key": "slots",
+          "type": "number",
+          "label": "Gear slots",
+          "min": 0,
+          "default": 1,
+          "hint": "Gear slots per bundle (Dolmenwood slot encumbrance): 1 for most things, 2 for bulky or two-handed, 0 for tiny"
+        },
+        {
+          "key": "bundle",
+          "type": "number",
+          "label": "Bundle size",
+          "integer": true,
+          "min": 1,
+          "default": 1,
+          "hint": "How many make one bundle (torches 3, arrows 20): slots are counted per started bundle"
         },
         {
           "key": "costValue",
@@ -3065,6 +3150,15 @@
           "default": 0
         },
         {
+          "key": "slotCapacity",
+          "type": "number",
+          "label": "Slot capacity",
+          "integer": true,
+          "min": 0,
+          "default": 0,
+          "hint": "Gear slots it holds under slot encumbrance (backpack or sack 10; 0 = no limit)"
+        },
+        {
           "key": "effectsOn",
           "type": "boolean",
           "label": "Effects apply",
@@ -3131,6 +3225,23 @@
           "label": "Weight",
           "min": 0,
           "default": 0
+        },
+        {
+          "key": "slots",
+          "type": "number",
+          "label": "Gear slots",
+          "min": 0,
+          "default": 1,
+          "hint": "Gear slots per bundle (Dolmenwood slot encumbrance): 1 for most things, 2 for bulky or two-handed, 0 for tiny"
+        },
+        {
+          "key": "bundle",
+          "type": "number",
+          "label": "Bundle size",
+          "integer": true,
+          "min": 1,
+          "default": 1,
+          "hint": "How many make one bundle (torches 3, arrows 20): slots are counted per started bundle"
         },
         {
           "key": "costValue",

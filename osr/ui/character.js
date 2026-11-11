@@ -11,6 +11,7 @@ import {
 } from '../shared/magic.js';
 import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
 import { speedsLine } from '../shared/movement.js';
+import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
 import { checkRulesHint } from '../shared/checks.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
@@ -108,6 +109,8 @@ function context() {
   return ctx;
 }
 
+const slotMode = () => S.hb?.encumbranceRules === 'slots';
+
 function buildInventory(ctx, items) {
   const kids = childrenIndex(items);
   const ammoItems = items.filter((i) => i.type === 'osr.ammunition');
@@ -118,7 +121,7 @@ function buildInventory(ctx, items) {
       id: i.id, type: i.type, img: s.img, name: shownName(i), identified: s.identified !== false, magic: rev && s.magic,
       quantity: s.quantity ?? 0, weight: s.weight ?? 0, state: s.state ?? 'carried', stateIcon: ITEM_STATE_ICONS[s.state ?? 'carried'], stateLabel: ITEM_STATES[s.state ?? 'carried'],
       materialLabel: rev && s.material ? ITEM_MATERIALS[s.material] : null, cost: rev ? s.costValue : null, denomination: rev ? s.costDenomination : null,
-      container: i.parentId === S.doc.id ? '' : i.parentId,
+      container: i.parentId === S.doc.id ? '' : i.parentId, slots: itemSlots(i),
     };
     if (i.type === 'osr.armor') { row.armorTypeLabel = ARMOR_TYPES[s.armorType] ?? 'Armor'; row.ac = s.ac; }
     if (i.type === 'osr.treasure') {
@@ -163,6 +166,11 @@ function buildInventory(ctx, items) {
       row.effectiveWeight = roundWeight(effectiveWeight(i, kids));
       row.childCount = (kids.get(i.id) ?? []).length;
       row.overCapacity = row.capacity > 0 && contents > row.capacity;
+      // Gear slots of everything inside, at any depth (containers themselves take none).
+      const inside = (id) => (kids.get(id) ?? []).filter((k) => PHYSICAL_TYPES.has(k.type)).reduce((n, k) => n + itemSlots(k) + inside(k.id), 0);
+      row.contentsSlots = inside(i.id);
+      row.slotCapacity = s.slotCapacity ?? 0;
+      if (slotMode()) row.overCapacity = row.slotCapacity > 0 && row.contentsSlots > row.slotCapacity;
       row.open = !S.collapsedContainers.has(i.id);
     }
     return row;
@@ -187,6 +195,7 @@ function buildInventory(ctx, items) {
   ctx.readiedItems = top.filter((r) => r.state === 'readied').flatMap((r) => flatten(r, 0));
   ctx.stowedItems = top.filter((r) => r.state !== 'readied').flatMap((r) => flatten(r, 0));
   ctx.carriedWeight = D().carriedWeight ?? 0;
+  ctx.encumbrance = D().encumbrance ?? null;
   ctx.treasure = D().treasure ?? { worth: 0, unawardedXp: 0, coins: {} };
 }
 
@@ -491,16 +500,17 @@ function inventoryRow(row) {
       ${row.canRoll && ed() ? `<a class="ability-use-trigger weapon-attack-trigger" data-action="rollWeapon" title="Attack"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span></a>` : icn}
       <details class="item-card-detail" data-sync="item-card-${row.id}"><summary class="item-card-trigger"><span class="item-name">${esc(row.name)}</span>${row.magic ? icon('sparkles', 'magic-flag') : ''}${row.identified ? '' : icon('question', 'unidentified-flag')}${icon('caret-down', 'caret')}</summary>
         <div class="item-card" popover="manual" data-anchor=".col-name">${itemCard(row, false)}</div></details>
-      ${row.isContainer ? `<span class="container-load" title="Contents weight">${row.contentsWeight}${row.capacity ? `/${row.capacity}` : ''}${row.weightReduction ? `<span class="container-reduction">−${row.weightReduction}%</span>` : ''}</span>` : ''}
-    </div></td><td class="col-qty">${row.quantity}</td><td class="col-weight">${row.isContainer ? row.effectiveWeight : row.weight}</td><td class="col-state">${row.depth ? '' : state}</td></tr>`;
+      ${row.isContainer ? (slotMode() ? `<span class="container-load" title="Gear slots inside">${row.contentsSlots}${row.slotCapacity ? `/${row.slotCapacity}` : ''} slots</span>`
+        : `<span class="container-load" title="Contents weight">${row.contentsWeight}${row.capacity ? `/${row.capacity}` : ''}${row.weightReduction ? `<span class="container-reduction">−${row.weightReduction}%</span>` : ''}</span>`) : ''}
+    </div></td><td class="col-qty">${row.quantity}</td><td class="col-weight">${slotMode() ? (row.isContainer ? '' : row.slots) : row.isContainer ? row.effectiveWeight : row.weight}</td><td class="col-state">${row.depth ? '' : state}</td></tr>`;
 }
 function inventoryTab(ctx) {
-  const table = (rows) => `<table class="inventory-table"><thead><tr><th class="col-name"></th><th class="col-qty" title="Quantity">#</th><th class="col-weight" title="Weight">${icon('weight-hanging')}</th><th class="col-state">State</th></tr></thead>
+  const table = (rows) => `<table class="inventory-table"><thead><tr><th class="col-name"></th><th class="col-qty" title="Quantity">#</th>${slotMode() ? '<th class="col-weight" title="Gear slots">Slots</th>' : `<th class="col-weight" title="Weight">${icon('weight-hanging')}</th>`}<th class="col-state">State</th></tr></thead>
     <tbody>${rows.map(inventoryRow).join('') || '<tr class="inventory-empty"><td colspan="4"><p class="empty-hint">Nothing here.</p></td></tr>'}</tbody></table>`;
   const t = ctx.treasure;
   const coins = Object.entries(t.coins ?? {}).map(([k, n]) => `${n} ${esc(k)}`).join(' · ');
   const add = ed() ? `<a class="add-inline" data-action="newItem" title="Add an item, weapon, armor, ammunition, container, treasure or coins">${icon('plus')} Add</a>` : '';
-  return tab('inventory', `<div class="inventory-block"><div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">Carried Weight: ${ctx.carriedWeight}</span></div>
+  return tab('inventory', `<div class="inventory-block"><div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
     <div class="treasure-line"><span>Treasure: ${t.worth} gp${coins ? ` (${coins})` : ''}</span><span title="Treasure still owed as XP">XP owed: ${t.unawardedXp}</span></div>
     <div class="inventory-columns"><div class="inventory-col" data-drop-target="top"><h4 class="inventory-col-title">Readied</h4>${table(ctx.readiedItems)}</div>
       <div class="inventory-col" data-drop-target="top"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div></div></div>`);
@@ -513,7 +523,7 @@ function detailsTab(ctx) {
     <div class="awarded-xp"><label class="field-label" title="B/X: -20, -10, 0, +5 or +10 by the prime requisite">Prime Requisite</label><input class="awarded-xp-input" type="number" step="5" data-field="xp.primeRequisite" value="${d.xp?.primeRequisite ?? 0}" data-dtype="Number"${dis(ed())} /><span class="hint">% XP, applied when Awarded XP is distributed</span></div>
     <div class="refresh-block"><div class="block-head"><h3 class="block-title">Refresh</h3></div><p class="hint">Restore everything on a refresh period: resources, limited-use abilities, and spell slots, pools and prepared spells.</p>
       ${ctx.activePeriods.length ? `<span class="period-refresh">${ctx.activePeriods.map((p) => `<a class="pr-btn" data-action="refreshPeriod" data-period="${esc(p.key)}">${esc(p.label)}</a>`).join('')}</span>` : '<p class="empty-hint">Nothing on a refresh period.</p>'}</div>
-    <div class="refresh-block"><div class="block-head"><h3 class="block-title">Movement</h3></div><div class="awarded-xp"><label class="field-label">Base speed</label><input class="awarded-xp-input" type="number" data-field="movement.base" value="${d.movement?.base ?? 120}" data-dtype="Number"${dis(ed())} /><span class="hint">feet per exploration turn</span></div>${D().speeds ? `<p class="hint movement-speeds">${D().speeds.rules === 'dolmenwood' ? `Speed ${D().speeds.speed}: ` : ''}${esc(speedsLine(D().speeds))}</p>` : ''}</div>
+    <div class="refresh-block"><div class="block-head"><h3 class="block-title">Movement</h3></div><div class="awarded-xp"><label class="field-label" title="Unencumbered: encumbrance slows it">Base speed</label><input class="awarded-xp-input" type="number" data-field="movement.base" value="${d.movement?.base ?? 120}" data-dtype="Number"${dis(ed())} /><span class="hint">feet per exploration turn</span></div>${encumbranceLine(D().encumbrance) ? `<p class="hint movement-encumbrance${D().encumbrance.over ? ' over-capacity' : ''}">Encumbered: ${esc(encumbranceLine(D().encumbrance))}</p>` : ''}${D().speeds ? `<p class="hint movement-speeds">${D().speeds.rules === 'dolmenwood' ? `Speed ${D().speeds.speed}: ` : ''}${esc(speedsLine(D().speeds))}</p>` : ''}</div>
     <div class="refresh-block markdown-edit"><div class="block-head"><h3 class="block-title">Notes</h3></div>
       ${S.editingNotes ? `<textarea data-field="notes"${dis(ed())}>${esc(d.notes ?? '')}</textarea>` : `<div class="markdown-view" data-md-view="${esc(d.notes ?? '')}"></div>`}
       ${ed() ? `<a class="md-toggle" data-action="toggleNotes">${S.editingNotes ? 'Done' : `${icon('edit')} Edit`}</a>` : ''}</div>`);

@@ -7,6 +7,7 @@ import {
   CASTING_TIME_UNITS, SPELL_LEVELS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
+import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
 import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
@@ -52,7 +53,8 @@ function header() {
   if (type() === 'osr.ability') rows = `<div class="item-header-row">${field('category', 'Category', txt('category', s.category, ' placeholder="Thief Skill, Spell-like, …"'))}${field('activation', 'Activation', select('activation', ABILITY_ACTIVATIONS, s.activation ?? 'passive'))}</div>`;
   if (type() === 'osr.resource') rows = `<div class="item-header-row">${field('identifier', 'Identifier', `${txt('identifier', s.identifier, ' placeholder="Blank: from the name"')}<span class="derived">${esc(slugify(s.identifier || S.doc.name))}</span>`)}
     ${field('refresh', 'Refresh', `${select('period', REFRESH_PERIODS, s.period ?? '', { blank: '' })}${s.period === 'custom' ? txt('customLabel', s.customLabel, ' class="custom-refresh" placeholder="When it refreshes"') : ''}`)}</div>`;
-  if (type() === 'osr.armor' && !hide) rows = `<div class="item-header-row">${field('armor-type', 'Type', select('armorType', ARMOR_TYPES, s.armorType ?? 'armor'))}${field('armor-ac', 'AC', num('ac', s.ac, ' min="0"'))}</div>`;
+  if (type() === 'osr.armor' && !hide) rows = `<div class="item-header-row">${field('armor-type', 'Type', select('armorType', ARMOR_TYPES, s.armorType ?? 'armor'))}${field('armor-ac', 'AC', num('ac', s.ac, ' min="0"'))}
+    ${s.armorType === 'shield' ? '' : field('armor-bulk', 'Bulk', `${select('bulk', ARMOUR_BULK, s.bulk ?? 'auto')}${(s.bulk ?? 'auto') === 'auto' ? `<span class="derived">${esc(ARMOUR_BULK[bulkOf({ data: s })])}</span>` : ''}`)}</div>`;
   if (type() === 'osr.weapon' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
   if (type() === 'osr.ammunition' && !hide) rows = `<div class="item-header-row">${field('recoverability', 'Recoverability', select('recoverability', AMMO_RECOVERABILITY, s.recoverability ?? 'half'))}</div>
     <div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
@@ -75,12 +77,17 @@ function tabList() {
 const tab = (id, inner) => `<section class="tab item-body ${id === S.tab ? 'active' : ''}" data-group="primary" data-tab="${id}">${inner}</section>`;
 
 // ---------------------------------------------------------------- details bodies
+/** Gear slots and bundle size: under slot encumbrance, on items whose slots aren't fixed (armour by bulk, coins per 100, containers none). */
+const slotsShown = () => S.hb?.encumbranceRules === 'slots' && ['osr.item', 'osr.weapon', 'osr.ammunition', 'osr.treasure'].includes(type()) && !(type() === 'osr.treasure' && d().coin);
+
 function physicalFields() {
   const s = d();
   const shown = showIdentified();
   return `<div class="sidebar-field flags-row">${checkbox('identified', s.identified !== false, 'Identified', ed() && isGM())}${shown ? checkbox('magic', s.magic, 'Magic') : ''}</div>
     <div class="sidebar-field-row"><div class="sidebar-field"><label>Quantity</label>${num('quantity', s.quantity ?? 1, ' class="item-quantity" min="0"')}</div>
       <div class="sidebar-field"><label>Weight</label>${num('weight', s.weight ?? 0, ' class="item-weight" min="0" step="any"')}</div></div>
+    ${slotsShown() ? `<div class="sidebar-field-row"><div class="sidebar-field"><label title="Gear slots per bundle: 1 for most things, 2 bulky or two-handed, 0 tiny">Gear slots</label>${num('slots', s.slots ?? 1, ' min="0" step="any"')}</div>
+      <div class="sidebar-field"><label title="How many make a bundle (torches 3, arrows 20); slots count per started bundle">Bundle</label>${num('bundle', s.bundle ?? 1, ' min="1"')}</div></div>` : ''}
     ${shown ? `<div class="sidebar-field cost-field"><label>Cost</label><div class="cost-line">${num('costValue', s.costValue ?? 0, ' class="item-cost" min="0" step="any"')}${select('costDenomination', S.hb.currencies.map((c) => ({ key: c.key, label: c.key })), s.costDenomination ?? 'gp')}</div></div>
       <div class="sidebar-field"><label>Material</label>${select('material', ITEM_MATERIALS, s.material ?? '', { blank: '' })}</div>` : ''}`;
 }
@@ -104,7 +111,8 @@ function containerSidebar() {
   if (!showIdentified()) return '';
   return `<div class="sidebar-field"><label>Kind</label>${select('kind', CONTAINER_KINDS, s.kind ?? 'generic')}</div>
     <div class="sidebar-field"><label title="Most weight it holds (0 = no limit)">Capacity</label>${num('capacity', s.capacity, ' min="0" step="any"')}</div>
-    <div class="sidebar-field"><label title="Percent knocked off the weight of what it holds">Weight Reduction (%)</label>${num('weightReduction', s.weightReduction, ' min="0" max="100"')}</div>`;
+    <div class="sidebar-field"><label title="Percent knocked off the weight of what it holds">Weight Reduction (%)</label>${num('weightReduction', s.weightReduction, ' min="0" max="100"')}</div>
+    ${S.hb?.encumbranceRules === 'slots' ? `<div class="sidebar-field"><label title="Gear slots it holds (backpack or sack 10; 0 = no limit)">Slot capacity</label>${num('slotCapacity', s.slotCapacity ?? 0, ' min="0"')}</div>` : ''}`;
 }
 
 function abilityBody() {

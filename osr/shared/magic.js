@@ -39,6 +39,14 @@ export const HOMEBREW_DEFAULTS = {
   movementRules: 'bx',
   /** Ability checks (shared/checks.js): 'bx' (d20 roll-under) or 'dolmenwood' (d6 + modifier, 4+). */
   checkRules: 'bx',
+  /** Encumbrance (shared/encumbrance.js): none, armour, bx-basic, bx-weight, weight or slots. */
+  encumbranceRules: 'none',
+  /** What item weights are in: 'lb' (10 coins to the pound, as the importer writes) or 'cn'. */
+  weightUnit: 'lb',
+  /** Coins counted for all adventuring gear instead of weighing it (OSE 80, Dolmenwood 100); 0 weighs it. */
+  gearAllowance: 0,
+  /** Basic encumbrance: treasure (coins) from which a character counts as carrying treasure. */
+  treasureLoad: 800,
   // Denominations (Whiterook's Currency menu) with a value in gp, so treasure can be totalled for XP.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
@@ -47,6 +55,9 @@ export const HOMEBREW_DEFAULTS = {
     { key: 'cp', label: 'Copper', value: 0.01 },
   ],
 };
+
+const ENCUMBRANCE_KEYS = new Set(['none', 'armour', 'bx-basic', 'bx-weight', 'weight', 'slots']);
+const nonNegative = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Math.max(0, Math.round(Number(v))));
 
 /** The registries as stored, with the shipped defaults for any not set yet. */
 export function homebrewOf(stored) {
@@ -57,6 +68,10 @@ export function homebrewOf(stored) {
     baseAttackDie: (typeof s.baseAttackDie === 'string' && s.baseAttackDie.trim()) || HOMEBREW_DEFAULTS.baseAttackDie,
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
+    encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,
+    weightUnit: s.weightUnit === 'cn' ? 'cn' : HOMEBREW_DEFAULTS.weightUnit,
+    gearAllowance: nonNegative(s.gearAllowance, HOMEBREW_DEFAULTS.gearAllowance),
+    treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
   };
 }
 

@@ -12,6 +12,7 @@ import {
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine } from '../shared/movement.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
+import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 
 let failures = 0;
 const eq = (label, got, want) => {
@@ -128,6 +129,58 @@ eq('dw -3: natural 6 passes, natural 1 fails', [dwm.formula, checkPassed(dwm, 3)
 eq('dw +4: natural 1 fails', checkPassed(checkSpec('dolmenwood', { score: 18, mod: 3 }, 1), 5), false);
 eq('check rules default', [homebrewOf(null).checkRules, homebrewOf({ checkRules: 'dolmenwood' }).checkRules], ['bx', 'dolmenwood']);
 eq('homebrew rules', [homebrewOf(null).movementRules, homebrewOf({ movementRules: 'dolmenwood' }).movementRules, homebrewOf({ movementRules: 'gurps' }).movementRules], ['bx', 'dolmenwood', 'bx']);
+
+// ---- encumbrance ----
+let nid = 0;
+const it = (type, parentId, data, name = type) => ({ id: `e${++nid}`, type, name, parentId, data: { quantity: 1, weight: 0, state: 'carried', ...data } });
+const PC = 'pc';
+// Dolmenwood's example: plate (3) + shield and longsword (2) equipped; a backpack with tinder box, 3 flasks of oil, lantern, rope, waterskin (7 stowed): Speed 30.
+const plate = it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 16, bulk: 'heavy' });
+const shieldI = it('osr.armor', PC, { state: 'readied', armorType: 'shield', ac: 1 });
+const sword = it('osr.weapon', PC, { state: 'readied', slots: 1 });
+const pack = it('osr.container', PC, { state: 'readied', slotCapacity: 10 });
+const packed = [it('osr.item', pack.id, {}), it('osr.item', pack.id, { quantity: 3 }), it('osr.item', pack.id, {}), it('osr.item', pack.id, {}), it('osr.item', pack.id, {})];
+let kit = [plate, shieldI, sword, pack, ...packed];
+const slotsHb = { encumbranceRules: 'slots' };
+let e = encumbranceOf(PC, kit, 120, slotsHb);
+eq('slots: Dolmenwood example', [e.equipped.value, e.stowed.value, e.rate, e.base], [5, 7, 90, 90]);
+const sack = it('osr.container', PC, { state: 'carried' });
+kit = [...kit, sack, it('osr.treasure', sack.id, { coin: true, quantity: 600, denomination: 'gp' })];
+e = encumbranceOf(PC, kit, 120, slotsHb);
+eq('slots: plus a sack of 600gp: Speed 20', [e.stowed.value, e.rate, e.base], [13, 60, 60]);
+eq('slots: over 16 stowed can\'t move', encumbranceOf(PC, [...kit, it('osr.item', PC, { quantity: 4 })], 120, slotsHb).over, true);
+eq('item slots', [itemSlots(it('osr.item', PC, { quantity: 7, bundle: 3 })), itemSlots(it('osr.item', PC, { slots: 2, quantity: 1 })), itemSlots(it('osr.treasure', PC, { coin: true, quantity: 101 })), itemSlots(pack), itemSlots(it('osr.armor', PC, { armorType: 'armor', ac: 14 }))], [3, 2, 2, 0, 2]);
+eq('bulk by AC', [12, 13, 14, 15].map((ac) => bulkOf({ data: { armorType: 'armor', ac, bulk: 'auto' } })), ['light', 'medium', 'medium', 'heavy']);
+eq('dropped and ignored containers', encumbranceOf(PC, [it('osr.item', PC, { state: 'dropped', quantity: 30 }), (() => { const bag = it('osr.container', PC, { weightReduction: 100 }); return bag; })()], 120, slotsHb).stowed.value, 0);
+
+// Basic (armour and treasure).
+const chain = it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 14, bulk: 'auto' });
+const gold = (n, parentId = PC) => it('osr.treasure', parentId, { coin: true, quantity: n, weight: 0.02 });
+const armourHb = { encumbranceRules: 'armour', treasureLoad: 800 };
+eq('armour: unarmoured, light, medium', [encumbranceOf(PC, [], 120, armourHb).rate, encumbranceOf(PC, [it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 12 })], 120, armourHb).rate, encumbranceOf(PC, [chain], 120, armourHb).rate], [120, 90, 60]);
+eq('armour: chain with 900 coins', encumbranceOf(PC, [chain, gold(900)], 120, armourHb).rate, 30);
+eq('armour: stowed armour doesn\'t count', encumbranceOf(PC, [{ ...chain, data: { ...chain.data, state: 'carried' } }], 120, armourHb).rate, 120);
+eq('armour: over 1600 treasure', encumbranceOf(PC, [gold(1601)], 120, armourHb).over, true);
+eq('armour: gems by weight (lb)', encumbranceOf(PC, [it('osr.treasure', PC, { quantity: 10, weight: 10 })], 120, armourHb).treasure, 1000);
+
+// B/X Basic: 300 / 700 plus treasure.
+const bxb = { encumbranceRules: 'bx-basic' };
+eq('bx-basic: metal armour + 100 coins = 800: 90', [encumbranceOf(PC, [chain, gold(100)], 120, bxb).load, encumbranceOf(PC, [chain, gold(100)], 120, bxb).rate], [800, 90]);
+eq('bx-basic: unarmoured + 100 = 400: 120', encumbranceOf(PC, [gold(100)], 120, bxb).rate, 120);
+eq('bx-basic: 2400 more is 0', [encumbranceOf(PC, [gold(2100)], 120, bxb).rate, encumbranceOf(PC, [gold(2101)], 120, bxb).rate], [15, 0]);
+
+// Detailed by weight (OSE table) and BECMI: Detailed (B/X table); pounds by default.
+const heavy = [it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 16, weight: 50 }), it('osr.weapon', PC, { weight: 6 }), it('osr.item', PC, { weight: 5 }), gold(100)];
+eq('weight: 500+60+50+100 = 710: 60', [encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' }).load, encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' }).rate], [710, 60]);
+eq('bx-weight: same load: 90', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'bx-weight' }).rate, 90);
+eq('weight: gear allowance 80', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', gearAllowance: 80 }).load, 740);
+eq('weight: coin unit', encumbranceOf(PC, [it('osr.item', PC, { weight: 450 })], 120, { encumbranceRules: 'weight', weightUnit: 'cn' }).rate, 90);
+const bag2 = it('osr.container', PC, { weightReduction: 50 });
+eq('weight: container reduction', encumbranceOf(PC, [bag2, it('osr.item', bag2.id, { weight: 100 })], 120, { encumbranceRules: 'weight' }).load, 500);
+eq('weight: share of own base (90 at the 90 rate)', encumbranceOf(PC, [it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight' }).base, 67);
+eq('none: base as entered', [encumbranceOf(PC, heavy, 120, {}).base, encumbranceLine(encumbranceOf(PC, heavy, 120, {}))], [120, '']);
+eq('line', encumbranceLine(encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' })), "60' a turn (710 of 1600 coins)");
+eq('homebrew encumbrance', [homebrewOf(null).encumbranceRules, homebrewOf({ encumbranceRules: 'slots' }).encumbranceRules, homebrewOf({ encumbranceRules: 'x' }).encumbranceRules, homebrewOf({ gearAllowance: -5 }).gearAllowance, homebrewOf(null).treasureLoad], ['none', 'slots', 'none', 0, 800]);
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

@@ -7,6 +7,7 @@ import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, REFRESH_
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
+import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { esc, icon, options, toast, guard } from './lib.js';
 
 let hb = homebrewOf(null);
@@ -61,7 +62,27 @@ const general = () => `<div class="homebrew-settings-body"><div class="sidebar-f
     <select data-single="movementRules">${options(MOVEMENT_RULES, hb.movementRules)}</select>
     <p class="hint">How a character's base movement (feet per exploration turn) becomes its speed on each movement scale. With 120':</p>
     <p class="hint">${Object.keys(MOVEMENT_RULES).map((k) => `<b>${esc(MOVEMENT_RULES[k])}:</b> ${esc(speedsLine(speedsOf({ base: 120 }, k)))}`).join('<br />')}</p>
-    <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that way.</p></div></div>`;
+    <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that way.</p></div>
+  <div class="sidebar-field"><label>Encumbrance</label>
+    <select data-single="encumbranceRules">${options(ENCUMBRANCE_RULES, hb.encumbranceRules)}</select>
+    <p class="hint">${esc(ENCUMBRANCE_HINTS[hb.encumbranceRules] ?? '')} Readied items are equipped; everything else not dropped is stowed. Coins weigh 1 coin each.</p></div>
+  ${['bx-basic', 'bx-weight', 'weight', 'armour'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Item weights are in</label>
+    <select data-single="weightUnit">${options(WEIGHT_UNITS, hb.weightUnit)}</select><p class="hint">The importer writes pounds.</p></div>` : ''}
+  ${['bx-weight', 'weight'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Adventuring gear counts as (coins)</label>
+    <input type="number" data-single="gearAllowance" value="${esc(hb.gearAllowance)}" min="0" step="10" />
+    <p class="hint">0 weighs every item. Otherwise gear, containers and ammunition aren't weighed and count as this much together (OSE 80, Dolmenwood 100); armour, weapons and treasure are still weighed.</p></div>` : ''}
+  ${hb.encumbranceRules === 'armour' ? `<div class="sidebar-field"><label>Carrying treasure from (coins)</label>
+    <input type="number" data-single="treasureLoad" value="${esc(hb.treasureLoad)}" min="0" step="50" />
+    <p class="hint">The referee's "significant amount of treasure": from this much a character moves at the slower rate. 1 counts any treasure.</p></div>` : ''}</div>`;
+
+const ENCUMBRANCE_HINTS = {
+  none: 'Characters move at their base speed whatever they carry.',
+  armour: "Speed by the heaviest readied armour, slower when carrying treasure: none 120'/90', light 90'/60', medium or heavy 60'/30'. Over 1,600 coins of treasure can't move.",
+  'bx-basic': "300 coins (no armour or light) or 700 (metal: medium or heavy), plus treasure: up to 400 120', 800 90', 1,200 60', 1,600 30', 2,400 15'; more can't move.",
+  'bx-weight': "Everything carried: up to 400 coins 120', 800 90', 1,200 60', 1,600 30', 2,400 15'; more can't move.",
+  weight: "Everything carried: up to 400 coins 120' (Speed 40), 600 90', 800 60', 1,600 30'; more can't move.",
+  slots: "Equipped 0-3 slots 120' (Speed 40), 4-5 90', 6-7 60', 8-10 30'; stowed 0-10, 11-12, 13-14, 15-16; the slower counts. Over 10 equipped or 16 stowed can't move. Armour takes 1-3 slots by bulk, a shield 1, coins 1 per 100, containers none.",
+};
 
 function render() {
   const bodies = { general, magic, combat, currency };
@@ -96,6 +117,10 @@ function clean() {
     baseAttackDie: validDie(hb.baseAttackDie),
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
+    encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
+    weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'lb',
+    gearAllowance: Math.max(0, Math.round(Number(hb.gearAllowance) || 0)),
+    treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
   };
 }
 function validCost(v) {
@@ -140,7 +165,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: ['checkRules', 'movementRules'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);

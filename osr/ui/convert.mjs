@@ -118,6 +118,10 @@ function physical(sys, extra = {}) {
   };
 }
 
+/** Gear slots (Dolmenwood slot encumbrance): its slots when the pack sets them (else 1, a general item), per stack. */
+const slotted = (sys) => ({ slots: num(sys.weightSlots) > 0 ? num(sys.weightSlots) : 1, bundle: Math.max(1, Math.trunc(num(sys.stackSize, 1))) });
+const BULKS = new Set(['none', 'light', 'medium', 'heavy']);
+
 function applyFix(report, value) {
   const r = fixDoubled(value);
   if (r.fixed) report.repaired = (report.repaired || 0) + 1;
@@ -151,15 +155,15 @@ function traitAbilities(owner, traits, lang, report) {
 
 // ---- per-type converters: (foundry item, ctx) -> doc | doc[] | null ----
 const CONVERTERS = {
-  Item(it) { return { type: 'osr.item', name: it.name, data: physical(it.system || {}) }; },
+  Item(it) { return { type: 'osr.item', name: it.name, data: physical(it.system || {}, slotted(it.system || {})) }; },
   Foraged(it) {
     const s = it.system || {};
     const text = [htmlToMarkdown(s.notes), s.effects ? `**Effect:** ${htmlToMarkdown(s.effects)}` : '', `**Foraged** (${s.type || 'plant'}), availability ${num(s.availability, 6)}-in-6.`].filter(Boolean).join('\n\n');
-    return { type: 'osr.item', name: it.name, data: { ...physical(s), description: text } };
+    return { type: 'osr.item', name: it.name, data: { ...physical(s, slotted(s)), description: text } };
   },
   Container(it) {
     const s = it.system || {};
-    return { type: 'osr.container', name: it.name, data: { ...physical(s), kind: 'generic', capacity: s.infiniteCapacity ? 0 : lbs(s.capacityCoins), weightReduction: s.ignoreEncumbrance ? 100 : 0 } };
+    return { type: 'osr.container', name: it.name, data: { ...physical(s), kind: 'generic', capacity: s.infiniteCapacity ? 0 : lbs(s.capacityCoins), weightReduction: s.ignoreEncumbrance ? 100 : 0, slotCapacity: s.infiniteCapacity ? 0 : Math.max(0, Math.trunc(num(s.capacitySlots, 10))) } };
   },
   Weapon(it) {
     const s = it.system || {};
@@ -167,7 +171,7 @@ const CONVERTERS = {
     const missile = quals.includes('missile');
     const melee = quals.includes('melee') || !missile;
     const ranges = { rangeShort: Math.max(0, num(s.rangeShort)), rangeMedium: Math.max(0, num(s.rangeMedium)), rangeLong: Math.max(0, num(s.rangeLong)) };
-    const base = physical(s);
+    const base = physical(s, slotted(s));
     return {
       type: 'osr.weapon', name: it.name,
       data: {
@@ -181,11 +185,11 @@ const CONVERTERS = {
   },
   Armor(it) {
     const s = it.system || {};
-    return { type: 'osr.armor', name: it.name, data: { ...physical(s), armorType: s.armorType === 'shield' ? 'shield' : 'armor', ac: Math.max(0, Math.trunc(num(s.ac, 10))) } };
+    return { type: 'osr.armor', name: it.name, data: { ...physical(s), armorType: s.armorType === 'shield' ? 'shield' : 'armor', ac: Math.max(0, Math.trunc(num(s.ac, 10))), bulk: BULKS.has(s.bulk) ? s.bulk : 'auto' } };
   },
   Treasure(it) {
     const s = it.system || {};
-    return { type: 'osr.treasure', name: it.name, data: { ...physical(s), costValue: 0, value: Math.max(0, num(s.cost)), denomination: DENOMS.has(s.costDenomination) ? s.costDenomination : 'gp', givesXp: true, xpAwarded: !!s.banked, coin: false } };
+    return { type: 'osr.treasure', name: it.name, data: { ...physical(s, slotted(s)), costValue: 0, value: Math.max(0, num(s.cost)), denomination: DENOMS.has(s.costDenomination) ? s.costDenomination : 'gp', givesXp: true, xpAwarded: !!s.banked, coin: false } };
   },
   Spell(it) {
     const s = it.system || {};

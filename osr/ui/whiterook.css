@@ -3632,6 +3632,8 @@
 }
 
 .wr-actor .inventory-row.over-capacity .container-load,
+.wr-actor .encumbrance-line.over-capacity,
+.wr-actor .movement-encumbrance.over-capacity,
 .wr-item .container-summary.over-capacity {
   color: var(--wr-failure);
 }
