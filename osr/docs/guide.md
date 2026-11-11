@@ -142,3 +142,38 @@ A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the
 when Awarded XP is distributed: B/X gives −20, −10, 0, +5 or +10 by the prime requisite score. It
 applies however the XP was awarded (the party sheet, `@xp`, or typed in). The party sheet's XP
 modifier is a separate, extra house-rule % on that award.
+
+## Per-spell spends and refresh (fairy runes)
+
+A casting method's **Spends** and **Refresh** are separate dials (Home Brew ▸ Spellcasting):
+
+- **Spends: Per spell.** Each spell has its own uses. The class has a **Uses** table, by casting
+  level and spell level, holding counts (as the Slots table does); 0 means it can't be used.
+- **Refresh: Per spell.** Each spell level refreshes on its own period. The class gets a
+  **Refresh** table beside its Slots or Uses table, by casting level and spell level, with smart
+  fill: turn, hour, day, week, year, **Level gained** (back once the caster is a level higher than
+  when it was spent, however the level went up) or **Never** (by hand only). A blank cell is by
+  hand. A Pool has no spell levels, so it doesn't refresh this way.
+
+They combine either way: Per spell spends with a plain Day refresh, or Slots (prepared or not) with
+the class's Refresh table, where each slot level comes back on its own period.
+
+**Granted** acquisition has no limit. On the Magic tab, **+** beside a spell grants it (again) and
+**−** takes a grant back; each grant adds that spell's uses (two grants of a spell with 2 uses are
+4). Each spell's own **−** / **+** spends or restores a use by hand (a regrant, a GM's ruling).
+Uses follow the caster's **current** level. Day, week and year come back as the clock passes them
+or from the Details tab's Refresh buttons.
+
+**Fairy Runes** (the shipped method): Granted, Cast freely, Per spell spends, Per spell refresh,
+with lesser, greater and mighty runes as spell levels 1-3. The importer fills Dolmenwood's Rune
+Usage Frequency into the Uses and Refresh tables of the Enchanter, Elf and Grimalkin classes'
+Fairy Runes casting:
+
+| Casting level | Uses (lesser / greater / mighty) | Refresh (lesser / greater / mighty) |
+|---|---|---|
+| 1–4 | 1 / 1 / 1 | day / level gained / never |
+| 5–9 | 2 / 1 / 1 | day / week / never |
+| 10+ | 3 / 1 / 1 | day / day / year |
+
+Runes import as Fairy spells. Glamours stay abilities; a second casting (one spell level,
+Unlimited) also works for them.

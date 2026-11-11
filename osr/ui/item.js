@@ -4,7 +4,7 @@
 // applies. Damage is one formula (Whiterook's S/M and L split is simplified away).
 import {
   ABILITY_ABBR, SAVES, REFRESH_PERIODS, ITEM_MATERIALS, ARMOR_TYPES, WEAPON_QUALITIES, AMMO_RECOVERABILITY, CONTAINER_KINDS,
-  CASTING_TIME_UNITS, SPELL_LEVELS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
+  CASTING_TIME_UNITS, SPELL_LEVELS, SPELL_PERIODS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
 import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
@@ -186,6 +186,18 @@ function classMagic() {
       <tbody>${grid('pool', (i) => `<td><input type="number" data-prog="${id}|pool|${i}" value="${e.progression.pool[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td><td><input type="number" data-prog="${id}|maxLevel|${i}" value="${e.progression.maxLevel[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`)}</tbody></table>`;
     if (method?.resource === 'unlimited') tables += `<table class="levels casting-table"><caption>Highest spell level by casting level ${smart}</caption><thead><tr><th>Casting Level</th><th>Max Spell Level</th></tr></thead>
       <tbody>${grid('max', (i) => `<td><input type="number" data-prog="${id}|maxLevel|${i}" value="${e.progression.maxLevel[i] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`)}</tbody></table>`;
+    if (method?.resource === 'perSpell') tables += `<table class="levels casting-table"><caption>Uses of each spell by casting level ${smart}</caption><thead><tr><th>Casting Level</th>${SPELL_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${grid('uses', (i) => SPELL_LEVELS.map((_, j) => `<td><input type="number" data-prog="${id}|uses|${i}|${j}" value="${e.progression.uses[i]?.[j] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`).join(''))}</tbody></table>
+      <p class="hint">How many times each spell of a level can be used (0: not at all); a spell granted twice has twice the uses. When they come back is the casting method's Refresh${method.period === 'perSpell' ? ': the Refresh table below' : ''}.</p>`;
+    if (method?.period === 'perSpell' && (method.resource === 'slots' || method.resource === 'perSpell')) {
+      // Spell levels this class has slots or uses at, at any casting level (at least 1).
+      const counts = method.resource === 'slots' ? e.progression.slots : e.progression.uses;
+      const cols = SPELL_LEVELS.slice(0, Math.max(1, counts.reduce((top, row) => Math.max(top, ...(row ?? []).map((n, j) => (Number(n) > 0 ? j + 1 : 0))), 0)));
+      tables += `<table class="levels casting-table refresh-table"><caption>Refresh by casting level ${smart}</caption><thead><tr><th>Casting Level</th>${cols.map((l) => `<th>${l}</th>`).join('')}</tr></thead>
+        <tbody>${grid('refresh', (i) => cols.map((_, j) => `<td><select data-prog="${id}|refresh|${i}|${j}"${dis(ed())}>${options(SPELL_PERIODS, e.progression.refresh[i]?.[j] ?? '', { blank: '' })}</select></td>`).join(''))}</tbody></table>
+        <p class="hint">When each spell level's ${method.resource === 'slots' ? 'slots come back (prepared spells at that level clear with them)' : 'uses come back'}. Level gained: once the caster is a level higher than when it was spent. Never, or blank: only by hand.</p>`;
+    }
+    if (method?.period === 'perSpell' && method.resource === 'pool') tables += '<p class="hint">A pool has no spell levels, so Refresh Per spell never refreshes it: restore it by hand, or give the method a plain Refresh.</p>';
     if (method?.acquisition === 'known') tables += `<table class="levels casting-table"><caption>Spells known by casting level ${smart}</caption><thead><tr><th>Casting Level</th>${SPELL_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead>
       <tbody>${grid('known', (i) => SPELL_LEVELS.map((_, j) => `<td><input type="number" data-prog="${id}|known|${i}|${j}" value="${e.progression.known[i]?.[j] ?? 0}" min="0" data-dtype="Number"${dis(ed())} /></td>`).join(''))}</tbody></table>`;
     const overrides = e.access.tags.map((o, idx) => {
@@ -469,12 +481,16 @@ document.addEventListener('change', (e) => {
       if (S.smart) for (const r of fillDown(p[key].map(Number), row, old, value)) p[key][r] = value;
     } else {
       const col = Number(colText);
+      // Refresh cells are periods ('' for by hand); the rest are counts.
+      const isText = key === 'refresh';
+      const cell = isText ? (value in SPELL_PERIODS ? value : '') : value;
+      p[key] ??= [];
       while (p[key].length < levels) p[key].push([]);
-      const column = p[key].map((r) => Number(r?.[col]) || 0);
+      const column = p[key].map((r) => (isText ? String(r?.[col] ?? '') : Number(r?.[col]) || 0));
       const old = column[row];
-      const put = (r) => { const arr = [...(p[key][r] ?? [])]; while (arr.length <= col) arr.push(0); arr[col] = value; p[key][r] = arr; };
+      const put = (r) => { const arr = [...(p[key][r] ?? [])]; while (arr.length <= col) arr.push(isText ? '' : 0); arr[col] = cell; p[key][r] = arr; };
       put(row);
-      if (S.smart) for (const r of fillDown(column, row, old, value)) put(r);
+      if (S.smart) for (const r of fillDown(column, row, old, cell)) put(r);
     }
     return writeCastings(castings);
   }

@@ -3,7 +3,7 @@
 // for the GM, sized to its content (ADR 0110). The registries live in the package store's `homebrew`
 // area (GM writes, everyone reads), where the sheets and the rules script read them live. Every change
 // saves at once; rows without a key are dropped and keys are slugified, as in Whiterook.
-import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, REFRESH_PERIODS, slugify } from '../shared/config.js';
+import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, slugify } from '../shared/config.js';
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
@@ -31,13 +31,13 @@ function magic() {
     ${hb.sources.map((s, i) => row('sources', i, keyLabel(s))).join('') || none}${add('sources', 'Add source')}</details>
   <details class="hb-section" data-sync="tags"${sectionOpen('tags')}><summary>Schools / Spheres</summary><p class="hint">Tags a spell carries; each belongs to one Source. Class access rules grade them Full, Limited or Barred.</p>
     ${hb.tags.map((t, i) => row('tags', i, `${keyLabel(t)}<select class="hb-source" data-key="source">${options(hb.sources, t.source)}</select>`)).join('') || none}${add('tags', 'Add school / sphere')}</details>
-  <details class="hb-section" data-sync="methods"${sectionOpen('methods')}><summary>Casting Methods</summary><p class="hint">How a caster gets spells (all, known, spellbook), whether they prepare, what casting spends (slots, a pool, nothing) and when it refreshes.</p>
+  <details class="hb-section" data-sync="methods"${sectionOpen('methods')}><summary>Casting Methods</summary><p class="hint">How a caster gets spells (all, known, spellbook, granted), whether they prepare, what casting spends (slots, a pool, nothing, each spell's own uses) and when it refreshes. Granted spells have no limit and may be granted more than once. Spending Per spell gives each spell its own uses (the class's table). Refreshing Per spell gives each spell level its own period by casting level, from the class's Refresh table.</p>
     ${hb.methods.map((m, i) => `<fieldset class="hb-method" data-registry="methods" data-index="${i}">${row('methods', i, keyLabel(m))}<div class="hb-dials" data-registry="methods" data-index="${i}">
       <label>Acquisition <select data-key="acquisition">${options(CASTING_ACQUISITIONS, m.acquisition)}</select></label>
       <label>Preparation <select data-key="preparation">${options(CASTING_PREPARATIONS, m.preparation)}</select></label>
       <label>Spends <select data-key="resource">${options(CASTING_RESOURCES, m.resource)}</select></label>
       <label title="Pool cost per spell, e.g. @level or @level * 2 (blank: the spell's level)">Cost <input type="text" data-key="cost" value="${esc(m.cost)}" placeholder="@level" /></label>
-      <label>Refresh <select data-key="period">${options(REFRESH_PERIODS, m.period)}</select></label>
+      <label title="Per spell: each spell level by the class's Refresh table">Refresh <select data-key="period">${options(METHOD_PERIODS, m.period)}</select></label>
       <label title="Shown when Refresh is Custom">Custom <input type="text" data-key="customLabel" value="${esc(m.customLabel)}" placeholder="When it refreshes" /></label></div></fieldset>`).join('') || none}${add('methods', 'Add casting method')}</details>
   <details class="hb-section" data-sync="scoreTables"${sectionOpen('scoreTables')}><summary>Score Tables</summary><p class="hint">Lookups by ability score: a chance to learn a spell (0-100), and bonus slots per spell level ("2,1" = two 1st, one 2nd). Each row applies from its minimum score up.</p>
     ${hb.scoreTables.map((t, ti) => `<fieldset class="hb-table">${row('scoreTables', ti, keyLabel(t))}<div class="hb-score-header"><span>Min score</span><span>Learn %</span><span>Bonus slots</span><span></span></div>
@@ -110,7 +110,7 @@ function clean() {
     tags: keyed(hb.tags, (r) => ({ source: r.source ?? '' })),
     methods: keyed(hb.methods, (r) => ({
       acquisition: r.acquisition in CASTING_ACQUISITIONS ? r.acquisition : 'all', preparation: r.preparation in CASTING_PREPARATIONS ? r.preparation : 'none',
-      resource: r.resource in CASTING_RESOURCES ? r.resource : 'slots', cost: validCost(r.cost), period: r.period in REFRESH_PERIODS ? r.period : 'day', customLabel: String(r.customLabel ?? '').trim(),
+      resource: r.resource in CASTING_RESOURCES ? r.resource : 'slots', cost: validCost(r.cost), period: r.period in METHOD_PERIODS ? r.period : 'day', customLabel: String(r.customLabel ?? '').trim(),
     })),
     scoreTables: keyed(hb.scoreTables, (t) => ({ rows: (t.rows ?? []).map((r) => ({ min: Math.trunc(Number(r.min)) || 0, chance: Math.min(100, Math.max(0, Math.trunc(Number(r.chance)) || 0)), slots: String(r.slots ?? '').trim() })) })),
     currencies: keyed(hb.currencies, (c) => ({ value: Math.max(0, Number(c.value) || 0) })),
@@ -191,8 +191,8 @@ document.addEventListener('change', (e) => {
   const r = el.closest('[data-registry]');
   if (!r || !el.dataset.key) return;
   hb[r.dataset.registry][Number(r.dataset.index)][el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value;
-  // Keys slugify on save, so show the saved form once a key changes.
-  save(el.dataset.key === 'key');
+  // Keys slugify on save, so show the saved form once a key changes; Refresh and Spends change what the method shows.
+  save(['key', 'period', 'resource'].includes(el.dataset.key));
 });
 
 tavern.store.subscribe('homebrew', (v) => {

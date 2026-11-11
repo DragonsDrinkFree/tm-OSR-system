@@ -4,7 +4,7 @@
 import { carriedWeight, childrenIndex, effectiveWeight, contentsWeight, wouldCycle, canHold } from '../shared/containers.js';
 import {
   homebrewOf, accessMaxLevel, castingEntry, computeCasting, spellAvailability, heldSpellSlugs, poolCost, evaluateArithmetic,
-  learnChance, lookupScoreRow, parseSlots, compactPrepared,
+  learnChance, lookupScoreRow, parseSlots, compactPrepared, usesLabel, spellUseState, spellPeriod, addProgressionRow,
 } from '../shared/magic.js';
 import { getModifier, getSystemShock } from '../shared/config.js';
 import {
@@ -181,6 +181,38 @@ eq('weight: share of own base (90 at the 90 rate)', encumbranceOf(PC, [it('osr.i
 eq('none: base as entered', [encumbranceOf(PC, heavy, 120, {}).base, encumbranceLine(encumbranceOf(PC, heavy, 120, {}))], [120, '']);
 eq('line', encumbranceLine(encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' })), "60' a turn (710 of 1600 coins)");
 eq('homebrew encumbrance', [homebrewOf(null).encumbranceRules, homebrewOf({ encumbranceRules: 'slots' }).encumbranceRules, homebrewOf({ encumbranceRules: 'x' }).encumbranceRules, homebrewOf({ gearAllowance: -5 }).gearAllowance, homebrewOf(null).treasureLoad], ['none', 'slots', 'none', 0, 800]);
+
+// ---- per-spell spends and per-spell refresh (fairy runes) ----
+eq('uses label', [usesLabel(1, 'day'), usesLabel(2, 'week'), usesLabel(4, 'day'), usesLabel(1, 'ever'), usesLabel(1, 'level'), usesLabel(2, null)], ['Once per day', 'Twice per week', '4 times per day', 'Once ever', 'Once per level gained', 'Twice (by hand)']);
+const runeHb = homebrewOf(null);
+const runeMethod = runeHb.methods.find((m) => m.key === 'fairy-runes');
+eq('fairy defaults', [runeHb.sources.some((x) => x.key === 'fairy'), runeMethod.resource, runeMethod.period, 'refreshTable' in runeMethod], [true, 'perSpell', 'perSpell', false]);
+eq('spell period', [spellPeriod(runeMethod, ['day', 'week'], 2), spellPeriod(runeMethod, ['day'], 2), spellPeriod(runeMethod, ['bogus'], 1), spellPeriod({ period: 'week' }, ['ever'], 1)], ['week', null, null, 'week']);
+const COUNTS = Array.from({ length: 14 }, (_, i) => [i < 4 ? 1 : i < 9 ? 2 : 3, 1, 1]);
+const REFRESH = Array.from({ length: 14 }, (_, i) => (i < 4 ? ['day', 'level', 'ever'] : i < 9 ? ['day', 'week', 'ever'] : ['day', 'day', 'year']));
+const enchanter = (level, method = 'fairy-runes') => ({ id: 'cls', name: 'Enchanter', data: { level, castings: { runes: { method, source: 'fairy', progression: { uses: COUNTS, refresh: REFRESH } } } } });
+eq('class refresh table by level', [1, 4, 5, 9, 10, 14].map((l) => computeCasting({}, enchanter(l), 'runes', runeHb).levelPeriods.slice(0, 3).join(',')),
+  ['day,level,ever', 'day,level,ever', 'day,week,ever', 'day,week,ever', 'day,day,year', 'day,day,year']);
+let rs = computeCasting({}, enchanter(5), 'runes', runeHb);
+eq('per-spell summary at 5', [rs.maxSpellLevel, rs.usesMax[0], rs.usesMax[1], rs.usesMax[2], rs.usesMax[3]], [3, { count: 2, period: 'day' }, { count: 1, period: 'week' }, { count: 1, period: 'ever' }, null]);
+const lesser = { name: 'Fairy Steed', data: { level: 1, sources: ['fairy'], tags: [] } };
+const greater = { name: 'Rune of Vanishing', data: { level: 2, sources: ['fairy'], tags: [] } };
+const re = castingEntry({ method: 'fairy-runes', source: 'fairy', knownSpells: ['fairy-steed', 'fairy-steed'], spellUses: { 'fairy-steed': { used: 1, level: 1, at: 5 } } });
+const us = spellUseState(rs, re, lesser);
+eq('two grants at level 5: 4/day, 1 used', [us.copies, us.max, us.used, us.left, us.period], [2, 4, 1, 3, 'day']);
+eq('granted availability', [spellAvailability(rs, re, lesser, new Set()).available, spellAvailability(rs, re, greater, new Set()).state], [true, 'notgranted']);
+const re3 = castingEntry({ method: 'fairy-runes', source: 'fairy', knownSpells: ['rune-of-vanishing'], spellUses: { 'rune-of-vanishing': { used: 1, level: 2, at: 3 } } });
+eq('level gained: spent at 3', spellUseState(computeCasting({}, enchanter(3), 'runes', runeHb), re3, greater).left, 0);
+eq('level gained: back at 4', spellUseState(computeCasting({}, enchanter(4), 'runes', runeHb), re3, greater).left, 1);
+// Spends and Refresh are separate dials.
+const mixHb = { ...runeHb, methods: [...runeHb.methods, { key: 'daily-runes', label: 'Daily', acquisition: 'granted', preparation: 'none', resource: 'perSpell', period: 'day' },
+  { key: 'tiered-slots', label: 'Tiered', acquisition: 'all', preparation: 'none', resource: 'slots', period: 'perSpell' }] };
+eq('per-spell spends, plain Refresh ignores the class table', computeCasting({}, enchanter(5, 'daily-runes'), 'runes', mixHb).usesMax.slice(0, 3).map((u) => u.period), ['day', 'day', 'day']);
+const tiered = computeCasting({}, { id: 'c', name: 'Mage', data: { level: 1, castings: { main: { method: 'tiered-slots', source: 'arcane', progression: { slots: [[2, 1]], refresh: [['day', 'week']] } } } } }, 'main', mixHb);
+eq('slots with a class refresh table', [tiered.slotsMax.slice(0, 2), tiered.levelPeriods.slice(0, 3)], [[2, 1], ['day', 'week', null]]);
+const prog = { slots: [], known: [], uses: [[1, 1, 1]], refresh: [['day', 'level']], pool: [], maxLevel: [] };
+addProgressionRow(prog, 1);
+eq('new level row copies uses and refresh', [prog.uses, prog.refresh], [[[1, 1, 1], [1, 1, 1]], [['day', 'level'], ['day', 'level']]]);
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

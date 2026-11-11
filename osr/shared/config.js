@@ -38,9 +38,13 @@ export const CONTAINER_KINDS = { generic: 'Generic', spellbook: 'Spellbook' };
 export const CASTING_TIME_UNITS = { segment: 'Segment', round: 'Round', turn: 'Turn', extended: 'Extended' };
 export const SPELL_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-export const CASTING_ACQUISITIONS = { all: 'All spells', known: 'Known spells', book: 'Spellbook' };
+export const CASTING_ACQUISITIONS = { all: 'All spells', known: 'Known spells', book: 'Spellbook', granted: 'Granted' };
 export const CASTING_PREPARATIONS = { none: 'Cast freely', prepare: 'Prepare' };
-export const CASTING_RESOURCES = { slots: 'Slots', pool: 'Pool', unlimited: 'Unlimited' };
+export const CASTING_RESOURCES = { slots: 'Slots', pool: 'Pool', unlimited: 'Unlimited', perSpell: 'Per spell' };
+/** A casting method's Refresh: one refresh period for everything, or Per spell (the class's Refresh table). */
+export const METHOD_PERIODS = { ...REFRESH_PERIODS, perSpell: 'Per spell' };
+/** What a class Refresh table cell may say: a refresh period, when the caster gains a level, or never (by hand only). */
+export const SPELL_PERIODS = { turn: 'Turn', hour: 'Hour', day: 'Day', week: 'Week', year: 'Year', level: 'Level gained', ever: 'Never' };
 export const ACCESS_GRADES = { full: 'Full', limited: 'Limited', barred: 'Barred' };
 
 /** The item types that are physical (inventory) items. */

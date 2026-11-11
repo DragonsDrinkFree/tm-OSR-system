@@ -1289,6 +1289,10 @@
   width: 2.3rem;
 }
 
+.wr-item .casting-config table.refresh-table select {
+  width: 5.5rem;
+}
+
 /* Item header identity line (e.g. Category + Activation, Identifier + Refresh) above the tabs. */
 .wr-item .item-header-row {
   display: flex;
@@ -3080,6 +3084,27 @@
 .wr-actor .slg-count,
 .wr-actor .slg-known {
   font-size: 0.75rem;
+  color: var(--wr-text-dim);
+}
+
+/* Per-spell systems (fairy runes): the level's allowance, each spell's uses and grants. */
+.wr-actor .slg-uses {
+  font-size: 0.75rem;
+  color: var(--wr-text-dim);
+}
+
+.wr-actor .spell-row .spell-uses,
+.wr-actor .spell-row .spell-granted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--wr-gold-bright);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.wr-actor .spell-row .spell-uses.is-spent {
   color: var(--wr-text-dim);
 }
 

@@ -5,12 +5,13 @@
 //
 // Code branches on a Casting Method's dial values (acquisition / preparation / resource), never on its
 // key or label, so GM-defined methods behave like the shipped presets.
-import { SPELL_LEVELS, slugify } from './config.js';
+import { SPELL_LEVELS, SPELL_PERIODS, slugify } from './config.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
     { key: 'arcane', label: 'Arcane' },
     { key: 'divine', label: 'Divine' },
+    { key: 'fairy', label: 'Fairy' },
   ],
   tags: [
     ...['abjuration', 'alteration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy']
@@ -22,6 +23,9 @@ export const HOMEBREW_DEFAULTS = {
   methods: [
     { key: 'vancian-book', label: 'Vancian (Spellbook)', acquisition: 'book', preparation: 'prepare', resource: 'slots', cost: '', period: 'day', customLabel: '' },
     { key: 'divine-prepared', label: 'Divine (Prepared)', acquisition: 'all', preparation: 'prepare', resource: 'slots', cost: '', period: 'day', customLabel: '' },
+    // Dolmenwood's fairy runes: granted one by one (a rune may be granted more than once), each with its own uses and its own
+    // refresh by spell level (the class's Uses and Refresh tables: lesser, greater, mighty runes as spell levels 1-3).
+    { key: 'fairy-runes', label: 'Fairy Runes', acquisition: 'granted', preparation: 'none', resource: 'perSpell', cost: '', period: 'perSpell', customLabel: '' },
     { key: 'spontaneous-known', label: 'Spontaneous (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'slots', cost: '', period: 'day', customLabel: '' },
     { key: 'mana-pool', label: 'Mana Pool', acquisition: 'known', preparation: 'none', resource: 'pool', cost: '@level', period: 'day', customLabel: '' },
     { key: 'unlimited-known', label: 'Unlimited (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'unlimited', cost: '', period: 'day', customLabel: '' },
@@ -108,7 +112,9 @@ export function castingEntry(entry = {}) {
     access: { default: e.access?.default ?? 'full', defaultMaxLevel: Number(e.access?.defaultMaxLevel) || 1, tags: arr(e.access?.tags) },
     bonus: { ability: e.bonus?.ability ?? '', table: e.bonus?.table ?? '' },
     learn: { ability: e.learn?.ability ?? 'int', table: e.learn?.table ?? '' },
-    progression: { slots: arr(e.progression?.slots), pool: arr(e.progression?.pool), maxLevel: arr(e.progression?.maxLevel), known: arr(e.progression?.known) },
+    progression: { slots: arr(e.progression?.slots), pool: arr(e.progression?.pool), maxLevel: arr(e.progression?.maxLevel), known: arr(e.progression?.known), uses: arr(e.progression?.uses), refresh: arr(e.progression?.refresh) },
+    // Per-spell spends: { [slug]: { used, level, at } } (`at` the casting level it was last used at, for once-per-level).
+    spellUses: e.spellUses && typeof e.spellUses === 'object' && !Array.isArray(e.spellUses) ? e.spellUses : {},
     slotsUsed: arr(e.slotsUsed), pool: { used: Number(e.pool?.used) || 0 }, prepared: arr(e.prepared),
     knownSpells: arr(e.knownSpells), learned: arr(e.learned), failedLearn: arr(e.failedLearn),
   };
@@ -128,8 +134,8 @@ export function castingRow(entry, classLevel) {
   return {
     castingLevel,
     row: at >= 0
-      ? { slots: p.slots[at] ?? [], pool: p.pool[at] ?? 0, maxLevel: p.maxLevel[at] ?? 0, known: p.known[at] ?? [] }
-      : { slots: [], pool: 0, maxLevel: 0, known: [] },
+      ? { slots: p.slots[at] ?? [], pool: p.pool[at] ?? 0, maxLevel: p.maxLevel[at] ?? 0, known: p.known[at] ?? [], uses: p.uses?.[at] ?? [], refresh: p.refresh?.[at] ?? [] }
+      : { slots: [], pool: 0, maxLevel: 0, known: [], uses: [], refresh: [] },
   };
 }
 
@@ -155,10 +161,19 @@ export function computeCasting(abilities, cls, id, hb) {
   }
   const poolMax = method.resource === 'pool' ? Number(row.pool) || 0 : 0;
   const knownMax = SPELL_LEVELS.map((_, i) => (method.acquisition === 'known' ? Number(row.known[i]) || 0 : 0));
-  const maxSpellLevel = method.resource === 'slots' ? slotsMax.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) : Number(row.maxLevel) || 0;
+  // When each spell level refreshes at this casting level: the method's period, or (Refresh Per spell) the class's Refresh table.
+  const levelPeriods = SPELL_LEVELS.map((l) => spellPeriod(method, row.refresh, l));
+  // Per spell: each spell's uses at this casting level (the class's table) and when they come back; null where it has none.
+  const usesMax = SPELL_LEVELS.map((_, i) => {
+    const count = method.resource === 'perSpell' ? Math.max(0, Math.trunc(Number(row.uses[i]) || 0)) : 0;
+    return count ? { count, period: levelPeriods[i] } : null;
+  });
+  const maxSpellLevel = method.resource === 'slots' ? slotsMax.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0)
+    : method.resource === 'perSpell' ? usesMax.reduce((top, u, i) => (u ? i + 1 : top), 0)
+      : Number(row.maxLevel) || 0;
   return {
     id, classId: cls.id, className: cls.name, classLevel: level, name: entry.name || method.label, method, source: entry.source,
-    castingLevel, slotsMax, poolMax, knownMax, maxSpellLevel,
+    castingLevel, slotsMax, poolMax, knownMax, usesMax, levelPeriods, maxSpellLevel,
   };
 }
 
@@ -208,6 +223,7 @@ export function spellAvailability(summary, entry, spell, held) {
   if ((Number(spell.data?.level) || 1) > summary.maxSpellLevel) return { available: false, state: 'toohigh' };
   const slug = spellSlug(spell);
   switch (summary.method.acquisition) {
+    case 'granted': return entry.knownSpells.includes(slug) ? { available: true, state: 'available' } : { available: false, state: 'notgranted' };
     case 'known': return entry.knownSpells.includes(slug) ? { available: true, state: 'available' } : { available: false, state: 'notknown' };
     case 'book':
       if (!entry.learned.includes(slug)) return { available: false, state: 'unlearned' };
@@ -216,7 +232,7 @@ export function spellAvailability(summary, entry, spell, held) {
   }
 }
 
-export const STATE_LABELS = { available: 'Available', noaccess: 'No access', toohigh: 'Too high', notknown: 'Not known', unlearned: 'Not learned', nobook: 'Book not held' };
+export const STATE_LABELS = { available: 'Available', noaccess: 'No access', toohigh: 'Too high', notknown: 'Not known', unlearned: 'Not learned', nobook: 'Book not held', notgranted: 'Not granted' };
 
 /** Chance (0-100) to learn from a book: the chosen ability looked up in the chosen Score Table. */
 export function learnChance(abilities, entry, hb) {
@@ -231,6 +247,50 @@ export function poolCost(method, level) {
   if (!method.cost) return level;
   const total = evaluateArithmetic(String(method.cost).replace(/@level/g, String(level)));
   return Number.isFinite(total) ? Math.max(0, Math.trunc(total)) : level;
+}
+
+// ---- per-spell uses (Dolmenwood's fairy runes) ----
+
+/**
+ * When a spell level refreshes: the method's own period, or (Refresh Per spell) the class's Refresh
+ * table cell at this casting level (`refreshRow`, a period per spell level). Null when it says nothing:
+ * refreshed by hand only.
+ */
+export function spellPeriod(method, refreshRow, spellLevel) {
+  if (method?.period !== 'perSpell') return method?.period || null;
+  const p = (Array.isArray(refreshRow) ? refreshRow : [])[spellLevel - 1];
+  return p in SPELL_PERIODS ? p : null;
+}
+
+/** "Twice per day", "Once per level gained", "Once ever", "4 times per week", "Once (by hand)". */
+export function usesLabel(count, period) {
+  const times = count === 1 ? 'Once' : count === 2 ? 'Twice' : count === 3 ? 'Thrice' : `${count} times`;
+  if (period === 'ever') return `${times} ever`;
+  if (period === 'level') return `${times} per level gained`;
+  if (!period || period === 'custom') return `${times} (by hand)`;
+  return `${times} per ${period}`;
+}
+
+/** How many copies of a spell a Granted system holds (each grant adds its allowance); 1 otherwise. */
+export function spellCopies(summary, entry, slug) {
+  return summary.method.acquisition === 'granted' ? entry.knownSpells.filter((s) => s === slug).length : 1;
+}
+
+/**
+ * A spell's uses under a per-spell system now: its allowance at the caster's current level, times its
+ * copies, and how many are used. A once-per-level use comes back once the casting level is higher than
+ * the level it was spent at.
+ */
+export function spellUseState(summary, entry, spell) {
+  const level = Number(spell.data?.level) || 1;
+  const slug = spellSlug(spell);
+  const allowance = summary.usesMax?.[level - 1] ?? null;
+  const copies = spellCopies(summary, entry, slug);
+  const st = entry.spellUses?.[slug] ?? {};
+  let used = Math.max(0, Number(st.used) || 0);
+  if (allowance?.period === 'level' && summary.castingLevel > (Number(st.at) || 0)) used = 0;
+  const max = allowance ? allowance.count * copies : 0;
+  return { slug, level, allowance, copies, used: Math.min(used, max), max, left: Math.max(0, max - used), period: allowance?.period ?? null };
 }
 
 /** Several copies of one prepared spell collapse into a row with total and remaining casts. */
@@ -259,7 +319,7 @@ export function visibleTagLabels(entry, spell, tagInfo) {
 
 /** Pad a new level row onto every progression array (copying the last row), as Whiterook's addProgressionRow. */
 export function addProgressionRow(progression, count) {
-  for (const key of ['slots', 'known']) {
+  for (const key of ['slots', 'known', 'uses', 'refresh']) {
     progression[key] ??= [];
     while (progression[key].length < count) progression[key].push([]);
     progression[key].push([...(progression[key][count - 1] ?? [])]);
@@ -273,7 +333,7 @@ export function addProgressionRow(progression, count) {
 
 /** Trim progression arrays to `count` rows. */
 export function trimProgression(progression, count) {
-  for (const key of ['slots', 'known', 'pool', 'maxLevel']) if (progression[key]) progression[key].length = Math.min(progression[key].length, count);
+  for (const key of ['slots', 'known', 'uses', 'refresh', 'pool', 'maxLevel']) if (progression[key]) progression[key].length = Math.min(progression[key].length, count);
 }
 
 /**

@@ -7,7 +7,7 @@ import {
 } from './shared/config.js';
 import {
   homebrewOf, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
-  poolCost, learnChance, spellSlug, castingEntry,
+  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
@@ -394,6 +394,13 @@ tavern.actions.register('cast', (ctx) => {
     footer = `Level ${level}: ${entry.prepared.filter((p) => p.slotLevel === level && !p.used).length}/${summary.slotsMax[level - 1]} left`;
   } else if (method.resource === 'unlimited') {
     footer = 'Unlimited';
+  } else if (method.resource === 'perSpell') {
+    // Its own uses: the allowance at the caster's level times its copies; once-per-level records the level.
+    const u = spellUseState(summary, entry, spell);
+    if (!u.allowance) return { error: `${spell.name} can't be used at this level.` };
+    if (u.left < 1) return { error: `${spell.name} is spent (${usesLabel(u.max, u.period).toLowerCase()}).` };
+    entry.spellUses = { ...entry.spellUses, [slug]: { used: u.used + 1, level, at: summary.castingLevel } };
+    footer = `${usesLabel(u.max, u.period)}: ${u.left - 1}/${u.max} left`;
   } else if (method.resource === 'pool') {
     const cost = poolCost(method, level);
     const left = summary.poolMax - entry.pool.used;
@@ -514,15 +521,43 @@ function refreshActor(actorId, period) {
   // Casting systems on this period regain slots and pool; preparing methods also clear their prepared list.
   const byClass = new Map();
   for (const s of Object.values(derived.casting ?? {})) {
-    if (s.method.period !== period || s.method.resource === 'unlimited') continue;
-    if (!byClass.has(s.classId)) byClass.set(s.classId, castingsOf(tavern.documents.get(s.classId)));
-    const castings = byClass.get(s.classId);
+    if (s.method.resource === 'perSpell') {
+      // Each spell's uses come back on its own period (its level's allowance at the caster's level now).
+      const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
+      const e = castingEntry(castings[s.id]);
+      let reset = false;
+      for (const [slug, st] of Object.entries(e.spellUses)) {
+        if ((Number(st?.used) || 0) > 0 && s.usesMax?.[(Number(st.level) || 1) - 1]?.period === period) { e.spellUses[slug] = { ...st, used: 0 }; reset = true; }
+      }
+      if (reset) { castings[s.id] = e; byClass.set(s.classId, castings); }
+      continue;
+    }
+    if (s.method.resource === 'unlimited') continue;
+    if (s.method.period === 'perSpell') {
+      // The class's Refresh table: only the spell levels whose period is passing regain their slots (and clear what was prepared in them).
+      if (s.method.resource !== 'slots') continue;
+      const levels = new Set((s.levelPeriods ?? []).map((p, i) => (p === period ? i + 1 : 0)).filter(Boolean));
+      if (!levels.size) continue;
+      const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
+      const e = castingEntry(castings[s.id]);
+      const spent = [...levels].some((l) => (Number(e.slotsUsed[l - 1]) || 0) > 0);
+      const prepared = isPreparing(s.method) && e.prepared.some((x) => levels.has(x.slotLevel));
+      if (!spent && !prepared) continue;
+      e.slotsUsed = e.slotsUsed.map((n, i) => (levels.has(i + 1) ? 0 : n));
+      if (isPreparing(s.method)) e.prepared = e.prepared.filter((x) => !levels.has(x.slotLevel));
+      castings[s.id] = e;
+      byClass.set(s.classId, castings);
+      continue;
+    }
+    if (s.method.period !== period) continue;
+    const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
     const e = castingEntry(castings[s.id]);
     if (!(e.slotsUsed?.some((n) => n > 0) || e.pool?.used > 0 || (isPreparing(s.method) && e.prepared?.length))) continue;
     e.slotsUsed = [];
     e.pool.used = 0;
     if (isPreparing(s.method)) e.prepared = [];
     castings[s.id] = e;
+    byClass.set(s.classId, castings);
   }
   for (const [id, castings] of byClass) { tavern.documents.update(id, { data: { castings } }); changed++; }
   for (const r of tavern.documents.list({ type: 'osr.resource' }).filter((x) => mine(x.id))) {

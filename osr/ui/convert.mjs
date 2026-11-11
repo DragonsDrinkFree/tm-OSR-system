@@ -9,9 +9,12 @@
 // - Weight: Dolmenwood counts coin-weight; OSR items weigh in pounds (10 coins = 1 lb).
 // - Weapons: one damage value. Missile weapons take their damage from ammunition in Whiterook, so a
 //   bow's own damage is kept in its description.
-// - Holy spells use the Divine source; runes and glamours become abilities (a rune refreshes on its own
-//   period, set per rune). Class and kindred traits become abilities beside their class/ancestry.
+// - Holy spells use the Divine source; glamours become abilities. Runes become Fairy spells (lesser,
+//   greater, mighty = levels 1-3), and fairy classes get a Fairy Runes casting with the Rune Usage
+//   Frequency in its Uses table (1/1/1, from 5th 2/1/1, from 10th 3/1/1) and Refresh table (day / level
+//   gained / never, from 5th day / week / never, from 10th day / day / year). Class and kindred traits become abilities beside their class/ancestry.
 
+const RUNE_LEVELS = { lesser: 1, greater: 2, mighty: 3 };
 const DENOMS = new Set(['cp', 'sp', 'gp', 'pp']);
 const SAVE_MAP = { doom: 'death', ray: 'ray', hold: 'hold', blast: 'breath', spell: 'spell' };
 
@@ -206,8 +209,9 @@ const CONVERTERS = {
   },
   Rune(it) {
     const s = it.system || {};
-    // A rune refreshes on its own period; the prose usage isn't parsed, so it starts at once a day.
-    return { type: 'osr.ability', name: it.name, data: { category: `Rune (${humanize(s.magnitude || 'lesser')})`, activation: 'active', resolution: 'none', uses: { max: 1, value: 1, period: 'day', customLabel: '' }, description: htmlToMarkdown(s.description) } };
+    // A Fairy spell by magnitude; its uses come from the casting class's Uses table (Fairy Runes).
+    const magnitude = RUNE_LEVELS[s.magnitude] ? s.magnitude : 'lesser';
+    return { type: 'osr.spell', name: it.name, data: { identified: true, level: RUNE_LEVELS[magnitude], sources: ['fairy'], tags: [], castingTimeValue: 1, castingTimeUnit: 'round', description: [`**${humanize(magnitude)} rune**`, htmlToMarkdown(s.description)].filter(Boolean).join('\n\n') } };
   },
   Kindred(it, ctx) {
     const s = it.system || {};
@@ -229,6 +233,11 @@ const CONVERTERS = {
     if (s.spellType === 'arcane' || s.spellType === 'holy') {
       const slots = (Array.isArray(s.spellProgression) ? s.spellProgression : []).map((row) => (Array.isArray(row) ? row.map((n) => Math.max(0, Math.trunc(num(n)))) : []));
       castings.main = { method: s.spellType === 'arcane' ? 'vancian-book' : 'divine-prepared', source: s.spellType === 'arcane' ? 'arcane' : 'divine', progression: { slots, pool: [], maxLevel: [], known: [] } };
+    }
+    if (s.spellType === 'fairy') {
+      const uses = Array.from({ length: count }, (_, i) => [i < 4 ? 1 : i < 9 ? 2 : 3, 1, 1]);
+      const refresh = Array.from({ length: count }, (_, i) => (i < 4 ? ['day', 'level', 'ever'] : i < 9 ? ['day', 'week', 'ever'] : ['day', 'day', 'year']));
+      castings.runes = { name: 'Fairy Runes', method: 'fairy-runes', source: 'fairy', progression: { slots: [], pool: [], maxLevel: [], known: [], uses, refresh } };
     }
     const prof = [s.weaponsProficiency?.length ? `**Weapons:** ${s.weaponsProficiency.map(humanize).join(', ')}` : '', s.armorProficiency?.length ? `**Armour:** ${s.armorProficiency.map(humanize).join(', ')}` : '',
       s.primeAbilities?.length ? `**Prime abilities:** ${s.primeAbilities.map(humanize).join(', ')}` : '', s.requiredKindred ? `**Kindred:** ${humanize(s.requiredKindred)}` : ''].filter(Boolean).join('\n\n');

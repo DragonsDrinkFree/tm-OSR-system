@@ -7,7 +7,7 @@ import {
 } from '../shared/config.js';
 import {
   homebrewOf, castingsOf, castingEntry, isPreparing, spellAvailability, heldSpellSlugs, heldBookIds, canAccess, poolCost,
-  learnChance, visibleTagLabels, compactPrepared, emptySlotCount, spellSlug, STATE_LABELS,
+  learnChance, visibleTagLabels, compactPrepared, emptySlotCount, spellSlug, STATE_LABELS, spellUseState, usesLabel,
 } from '../shared/magic.js';
 import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
 import { speedsLine } from '../shared/movement.js';
@@ -91,7 +91,7 @@ function context() {
 
   const order = Object.keys(REFRESH_PERIODS);
   const periods = new Set([...ctx.resources.map((r) => r.period), ...ctx.abilityRows.filter((a) => a.usesLimited).map((a) => a.uses.period),
-    ...Object.values(der.casting ?? {}).filter((c) => c.method.resource !== 'unlimited').map((c) => c.method.period)].filter(Boolean));
+    ...Object.values(der.casting ?? {}).filter((c) => c.method.resource !== 'unlimited').flatMap(castingPeriods)].filter(Boolean));
   ctx.activePeriods = [...periods].map((p) => ({ key: p, label: REFRESH_PERIODS[p] ?? p, i: order.indexOf(p) }))
     .sort((a, b) => (a.i === -1 ? 99 : a.i) - (b.i === -1 ? 99 : b.i) || a.label.localeCompare(b.label));
 
@@ -213,6 +213,16 @@ function learningEntries(spell, items) {
     });
 }
 
+/**
+ * The refresh periods a casting system uses: its method's, or (Refresh Per spell) the class's Refresh table's for the spell
+ * levels it has at this casting level. Level gained and Never aren't periods to press.
+ */
+function castingPeriods(c) {
+  if (c.method.period !== 'perSpell') return [c.method.period];
+  const has = (i) => (c.method.resource === 'perSpell' ? !!c.usesMax?.[i] : c.method.resource === 'slots' ? (c.slotsMax?.[i] ?? 0) > 0 : true);
+  return (c.levelPeriods ?? []).filter((p, i) => p in REFRESH_PERIODS && has(i));
+}
+
 function prepareMagic(items) {
   const held = heldSpellSlugs(items);
   const spells = items.filter((i) => i.type === 'osr.spell');
@@ -224,6 +234,8 @@ function prepareMagic(items) {
     const isPool = method.resource === 'pool';
     const isUnlimited = method.resource === 'unlimited';
     const usesSlots = method.resource === 'slots';
+    const isPerSpell = method.resource === 'perSpell';
+    const isGranted = method.acquisition === 'granted';
     const isPrepare = isPreparing(method);
     const isKnown = method.acquisition === 'known';
     const isBook = method.acquisition === 'book';
@@ -238,12 +250,15 @@ function prepareMagic(items) {
       const learned = isBook && e.learned.includes(slug);
       const blocked = e.failedLearn.some((f) => f.slug === slug && f.level === summary.classLevel);
       let canCast = status.available && rev && !isPrepare;
+      const uses = isPerSpell ? spellUseState(summary, e, spell) : null;
       if (canCast && isPool) canCast = cost <= summary.poolMax - e.pool.used;
+      else if (canCast && isPerSpell) canCast = uses.left > 0;
       else if (canCast && usesSlots) canCast = (Number(e.slotsUsed[lvl - 1]) || 0) < summary.slotsMax[lvl - 1];
       return {
         id: spell.id, level: lvl, name: shownName(spell), img: spell.data.img, identified: spell.data.identified !== false,
         tags: rev ? visibleTagLabels(e, spell, tagInfo).join(', ') : '', state: status.state, stateLabel: STATE_LABELS[status.state], available: status.available,
-        known: isKnown && e.knownSpells.includes(slug), preparedCount: preparedAt(lvl).filter((p) => p.slug === slug).length, cost, canCast,
+        known: isKnown && e.knownSpells.includes(slug), copies: isGranted ? e.knownSpells.filter((k) => k === slug).length : 0,
+        uses: uses && uses.allowance ? { left: uses.left, max: uses.max, label: usesLabel(uses.max, uses.period) } : null, preparedCount: preparedAt(lvl).filter((p) => p.slug === slug).length, cost, canCast,
         canPrepare: isPrepare && status.available && rev && preparedAt(lvl).length < summary.slotsMax[lvl - 1], learned, retryBlocked: isBook && !learned && blocked,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
@@ -254,7 +269,7 @@ function prepareMagic(items) {
       const used = Math.min(Number(e.slotsUsed[lvl - 1]) || 0, max);
       const levelRows = availableRows.filter((r) => r.level === lvl);
       return {
-        level: lvl, max, used, left: Math.max(0, max - used), knownCount: isKnown ? knownAt(lvl) : null, knownMax: isKnown ? summary.knownMax[lvl - 1] : null,
+        level: lvl, max, used, left: Math.max(0, max - used), usesLabel: isPerSpell && summary.usesMax?.[lvl - 1] ? `${usesLabel(summary.usesMax[lvl - 1].count, summary.usesMax[lvl - 1].period)} each` : '', knownCount: isKnown ? knownAt(lvl) : null, knownMax: isKnown ? summary.knownMax[lvl - 1] : null,
         pips: Array.from({ length: usesSlots ? max : 0 }, (_, i) => ({ spent: i < used })), rows: levelRows,
         learnedRows: isBookList ? levelRows.filter((r) => r.learned) : [], unlearnedRows: isBookList ? levelRows.filter((r) => !r.learned) : [],
       };
@@ -282,7 +297,7 @@ function prepareMagic(items) {
     return {
       classId: summary.classId, castingId, name: summary.name, className: summary.className, methodName: method.label,
       sourceName: sourceLabels.get(e.source) ?? e.source ?? '', img: cls?.data.img, castingLevel: summary.castingLevel,
-      isPool, isUnlimited, usesSlots, isPrepare, isKnown, isBook, isBookList,
+      isPool, isUnlimited, usesSlots, isPerSpell, isGranted, isPrepare, isKnown, isBook, isBookList,
       pool: isPool ? { max: summary.poolMax, used: e.pool.used, left: poolLeft, pct: summary.poolMax > 0 ? Math.round((poolLeft / summary.poolMax) * 100) : 0 } : null,
       groups, prepared,
     };
@@ -442,7 +457,9 @@ function spellRow(row, sec) {
     <div class="spell-info"><span class="spell-name">${esc(row.name)}${row.identified ? '' : icon('question', 'unidentified-flag')}</span>${row.tags ? `<span class="spell-tags">${esc(row.tags)}</span>` : ''}</div>
     ${row.available ? '' : `<span class="spell-state">${esc(row.stateLabel)}${row.retryBlocked ? ' · retry at next level' : ''}</span>`}
     ${row.cost != null ? `<span class="spell-cost" title="Cost">${row.cost}</span>` : ''}${sec.isPrepare && row.preparedCount ? `<span class="spell-prepared" title="Prepared">&times;${row.preparedCount}</span>` : ''}
+    ${row.uses ? `<span class="spell-uses${row.uses.left ? '' : ' is-spent'}" title="${esc(row.uses.label)}">${ed() ? '<a class="res-step" data-action="adjustSpellUse" data-delta="1" title="Spend a use">&minus;</a>' : ''}${row.uses.left} / ${row.uses.max}${ed() ? '<a class="res-step" data-action="adjustSpellUse" data-delta="-1" title="Restore a use">+</a>' : ''}</span>` : ''}
     <span class="spell-actions">${sec.isKnown && ed() ? `<a class="spell-known${row.known ? ' is-on' : ''}" data-action="toggleKnown" title="Known">${icon('star')}</a>` : ''}
+      ${sec.isGranted ? `<span class="spell-granted" title="Times granted: each adds its uses">${ed() && row.copies ? '<a class="res-step" data-action="grantSpell" data-delta="-1" title="Remove a grant">&minus;</a>' : ''}${icon('star')}&times;${row.copies}${ed() ? '<a class="res-step" data-action="grantSpell" data-delta="1" title="Grant (again)">+</a>' : ''}</span>` : ''}
       ${sec.isPrepare ? (ed() && row.canPrepare ? '<a class="res-step" data-action="prepareSpell" title="Prepare">+</a>' : '') : (row.available ? `<a class="spell-cast${row.canCast ? '' : ' is-disabled'}" data-action="castSpell" title="Cast">${icon('wand-sparkles')}</a>` : '')}
       <a data-action="editItem" title="Edit">${icon('edit')}</a>${ed() ? `<a class="spell-delete" data-action="deleteItemConfirm" title="Delete">${icon('trash')}</a>` : ''}</span></div>`;
 }
@@ -468,7 +485,7 @@ function magicTab(ctx) {
         <details class="magic-collapse magic-block available-block" open data-sync="magic-${sec.castingId}-available"><summary class="mb-title">${icon('caret-down', 'caret')} Available</summary>
         ${sec.groups.map((g) => `<div class="spell-level-group"><div class="slg-head"><span class="slg-title">Level ${g.level}</span>${sec.isKnown ? `<span class="slg-known" title="Known">${icon('star')} ${g.knownCount} / ${g.knownMax}</span>` : ''}</div>${spellList(g, sec)}</div>`).join('') || '<p class="empty-hint">No spells.</p>'}</details>`;
     } else {
-      body += sec.groups.map((g) => `<div class="spell-level-group"><div class="slg-head"><span class="slg-title">Level ${g.level}</span>${sec.isUnlimited ? '<span class="slg-unlimited" title="Unlimited">&infin;</span>' : ''}
+      body += sec.groups.map((g) => `<div class="spell-level-group"><div class="slg-head"><span class="slg-title">Level ${g.level}</span>${sec.isUnlimited ? '<span class="slg-unlimited" title="Unlimited">&infin;</span>' : ''}${g.usesLabel ? `<span class="slg-uses">${esc(g.usesLabel)}</span>` : ''}
         ${sec.usesSlots ? `${pips(g.pips)}<span class="slg-count">${g.left} / ${g.max}</span>${ed() ? `<a class="res-step" data-action="adjustSlot" data-level="${g.level}" data-delta="1" title="Spend">&minus;</a><a class="res-step" data-action="adjustSlot" data-level="${g.level}" data-delta="-1" title="Restore">+</a>` : ''}` : ''}
         ${sec.isKnown ? `<span class="slg-known" title="Known">${icon('star')} ${g.knownCount} / ${g.knownMax}</span>` : ''}</div>${spellList(g, sec)}</div>`).join('') || '<p class="empty-hint">No castable levels yet.</p>';
     }
@@ -736,6 +753,30 @@ const ACTIONS = {
       if (count >= (s.knownMax[lvl - 1] ?? 0)) return toast(`No more level ${lvl} spells can be known.`);
       e.knownSpells.push(slug);
     }
+    writeCastings(s.classId, castings);
+  },
+  // Granted systems: each grant of a spell adds a copy (and its uses).
+  grantSpell: (el) => {
+    const it = itemOf(el);
+    const s = summaryOf(el);
+    if (!it || !s || s.method.acquisition !== 'granted') return;
+    const castings = castingsOf(itemById(s.classId));
+    const e = castings[s.id];
+    const slug = spellSlug(it);
+    if (Number(el.dataset.delta) > 0) e.knownSpells.push(slug);
+    else { const at = e.knownSpells.lastIndexOf(slug); if (at >= 0) e.knownSpells.splice(at, 1); }
+    writeCastings(s.classId, castings);
+  },
+  // Per-spell systems: spend or restore one use by hand (a fairy noble's regrant, a GM's ruling).
+  adjustSpellUse: (el) => {
+    const it = itemOf(el);
+    const s = summaryOf(el);
+    if (!it || !s || s.method.resource !== 'perSpell') return;
+    const castings = castingsOf(itemById(s.classId));
+    const e = castings[s.id];
+    const u = spellUseState(s, e, it);
+    const used = Math.max(0, Math.min(u.max, u.used + (Number(el.dataset.delta) || 0)));
+    e.spellUses = { ...e.spellUses, [u.slug]: { used, level: u.level, at: s.castingLevel } };
     writeCastings(s.classId, castings);
   },
   adjustSlot: (el) => {
