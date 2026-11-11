@@ -35,6 +35,10 @@ export const HOMEBREW_DEFAULTS = {
       { min: 16, chance: 0, slots: '2,2' }, { min: 17, chance: 0, slots: '2,2,1' }, { min: 18, chance: 0, slots: '2,2,1,1' }] },
   ],
   baseAttackDie: '1d20',
+  /** Movement rates (shared/movement.js): 'bx' or 'dolmenwood'. */
+  movementRules: 'bx',
+  /** Ability checks (shared/checks.js): 'bx' (d20 roll-under) or 'dolmenwood' (d6 + modifier, 4+). */
+  checkRules: 'bx',
   // Denominations (Whiterook's Currency menu) with a value in gp, so treasure can be totalled for XP.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
@@ -51,6 +55,8 @@ export function homebrewOf(stored) {
   return {
     sources: pick('sources'), tags: pick('tags'), methods: pick('methods'), scoreTables: pick('scoreTables'), currencies: pick('currencies'),
     baseAttackDie: (typeof s.baseAttackDie === 'string' && s.baseAttackDie.trim()) || HOMEBREW_DEFAULTS.baseAttackDie,
+    movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
+    checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
   };
 }
 

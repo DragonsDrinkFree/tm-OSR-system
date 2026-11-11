@@ -10,6 +10,8 @@ import {
   learnChance, visibleTagLabels, compactPrepared, emptySlotCount, spellSlug, STATE_LABELS,
 } from '../shared/magic.js';
 import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
+import { speedsLine } from '../shared/movement.js';
+import { checkRulesHint } from '../shared/checks.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
   runAction, inputValue, modal, wireFilter,
@@ -391,7 +393,7 @@ function coreTab(ctx) {
   const ac = D().ac ?? { value: 10, sources: [] };
   const atk = D().attack ?? { value: 0, sources: [] };
   const hp = S.doc.data.hp ?? { value: 0, max: 0 };
-  const abil = (a) => `<li class="ability${a.modified ? ' modified' : ''}"><label class="ability-name">${a.abbr}</label><span class="ability-score">${a.effective}</span><span class="ability-mod">${signed(a.mod)}</span>
+  const abil = (a) => `<li class="ability${a.modified ? ' modified' : ''}"><a class="ability-name" data-action="rollCheck" data-ability="${a.key}" title="${esc(ABILITIES[a.key])} check">${a.abbr}</a><span class="ability-score">${a.effective}</span><span class="ability-mod">${signed(a.mod)}</span>
     <details class="ability-detail" data-sync="ability-${a.key}"><summary>${icon('caret-down', 'caret')}</summary><div class="ability-menu" popover="manual" data-anchor=".ability">
       <div class="menu-block"><span class="menu-title">Bonus</span><div class="source-row"><span>Base</span><input class="base-input" type="number" data-field="abilities.${a.key}.value" value="${a.base}" data-dtype="Number"${dis(ed())} /></div>
         ${a.sources.map((s) => `<div class="source-row"><span>${esc(s.label)}</span><span>${signed(s.value)}</span></div>`).join('')}<div class="source-row total"><span>Effective</span><span>${a.effective}</span></div></div>
@@ -508,9 +510,10 @@ function detailsTab(ctx) {
   const d = S.doc.data;
   return tab('details', `<div class="awarded-xp"><label class="field-label">Awarded XP</label><input class="awarded-xp-input" type="number" data-field="xp.pending" value="${d.xp?.pending ?? 0}" data-dtype="Number"${dis(ed())} />
       ${ed() ? `<button type="button" class="wr-button distribute" data-action="distributeXP">${icon('share-nodes')} Distribute</button>` : ''}</div>
+    <div class="awarded-xp"><label class="field-label" title="B/X: -20, -10, 0, +5 or +10 by the prime requisite">Prime Requisite</label><input class="awarded-xp-input" type="number" step="5" data-field="xp.primeRequisite" value="${d.xp?.primeRequisite ?? 0}" data-dtype="Number"${dis(ed())} /><span class="hint">% XP, applied when Awarded XP is distributed</span></div>
     <div class="refresh-block"><div class="block-head"><h3 class="block-title">Refresh</h3></div><p class="hint">Restore everything on a refresh period: resources, limited-use abilities, and spell slots, pools and prepared spells.</p>
       ${ctx.activePeriods.length ? `<span class="period-refresh">${ctx.activePeriods.map((p) => `<a class="pr-btn" data-action="refreshPeriod" data-period="${esc(p.key)}">${esc(p.label)}</a>`).join('')}</span>` : '<p class="empty-hint">Nothing on a refresh period.</p>'}</div>
-    <div class="refresh-block"><div class="block-head"><h3 class="block-title">Movement</h3></div><div class="awarded-xp"><label class="field-label">Base speed</label><input class="awarded-xp-input" type="number" data-field="movement.base" value="${d.movement?.base ?? 120}" data-dtype="Number"${dis(ed())} /><span class="hint">feet per exploration turn</span></div></div>
+    <div class="refresh-block"><div class="block-head"><h3 class="block-title">Movement</h3></div><div class="awarded-xp"><label class="field-label">Base speed</label><input class="awarded-xp-input" type="number" data-field="movement.base" value="${d.movement?.base ?? 120}" data-dtype="Number"${dis(ed())} /><span class="hint">feet per exploration turn</span></div>${D().speeds ? `<p class="hint movement-speeds">${D().speeds.rules === 'dolmenwood' ? `Speed ${D().speeds.speed}: ` : ''}${esc(speedsLine(D().speeds))}</p>` : ''}</div>
     <div class="refresh-block markdown-edit"><div class="block-head"><h3 class="block-title">Notes</h3></div>
       ${S.editingNotes ? `<textarea data-field="notes"${dis(ed())}>${esc(d.notes ?? '')}</textarea>` : `<div class="markdown-view" data-md-view="${esc(d.notes ?? '')}"></div>`}
       ${ed() ? `<a class="md-toggle" data-action="toggleNotes">${S.editingNotes ? 'Done' : `${icon('edit')} Edit`}</a>` : ''}</div>`);
@@ -618,6 +621,15 @@ const ACTIONS = {
   toggleClassActive: (el) => { const it = itemOf(el); if (it) guard(tavern.documents.update(it.id, [{ op: 'set', path: 'active', value: it.data.active === false }, { op: 'set', path: 'effectsOn', value: it.data.active === false }])); },
   levelUpClass: (el) => { const it = itemOf(el); if (it) runAction('levelup', { itemId: it.id }); },
   distributeXP: () => runAction('distribute'),
+  rollCheck: async (el) => {
+    const key = el.dataset.ability;
+    const r = await tavern.ui.dialog({
+      title: `${ABILITIES[key]} check`, body: checkRulesHint(S.hb.checkRules), fields: [{ type: 'number', key: 'modifier', label: 'Modifier (+ easier, − harder)', default: 0 }],
+      buttons: [{ id: 'roll', label: 'Roll', kind: 'primary' }],
+    });
+    if (!r?.button) return;
+    runAction('ability-check', { ability: key, modifier: Number(r.values.modifier) || 0 });
+  },
   rollSave: async (el) => {
     const key = el.dataset.save;
     if (D().saves?.[key] == null) return toast('No class provides this save.');

@@ -3,13 +3,15 @@
 // are the character sheet's roll handlers (saves, weapons, abilities, spells, learning, level up,
 // XP), run on the server so their rolls and cards are trusted. Shared logic lives in ./shared/.
 import {
-  ABILITIES, ABILITY_ABBR, SAVES, WEAPON_QUALITIES, WEAPON_MODES, getModifier, getSystemShock, signed, normalizeSlug,
+  ABILITIES, ABILITY_ABBR, SAVES, WEAPON_QUALITIES, WEAPON_MODES, getModifier, getSystemShock, signed, normalizeSlug, REFRESH_PERIODS,
 } from './shared/config.js';
 import {
   homebrewOf, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
   poolCost, learnChance, spellSlug, castingEntry,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
+import { speedsOf } from './shared/movement.js';
+import { checkSpec, checkPassed } from './shared/checks.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
   reactionBand, moraleResult,
@@ -109,6 +111,8 @@ tavern.documents.prepare('osr.character', (doc) => {
   out.attack = { value: attackValue, sources: attackSources };
 
   out.carriedWeight = Math.round(carriedWeight(doc.id, held) * 100) / 100;
+  // Speeds on each movement scale, by the campaign's movement rules (the tokens' modes read these).
+  out.speeds = speedsOf(d.movement, hb.movementRules);
 
   // Treasure: its total worth (gp) and what is still owed as XP.
   let worth = 0;
@@ -185,6 +189,44 @@ tavern.actions.register('save', (ctx) => {
       return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }, ...footerRows(footer)] };
     },
   );
+});
+
+// ---- ability checks (Home Brew ▸ General ▸ Ability checks: B/X d20 roll-under, or Dolmenwood d6) ----
+const ABILITY_KEYS = Object.keys(ABILITIES);
+const abilityKey = (v) => {
+  const t = String(v ?? '').trim().toLowerCase();
+  return ABILITY_KEYS.find((k) => k === t || k === t.slice(0, 3) || String(ABILITIES[k]).toLowerCase() === t) ?? null;
+};
+const checkName = (key) => `${ABILITIES[key] ?? key} check`;
+/** The verdict rows for a check. */
+function checkVerdict(spec, total) {
+  const ok = checkPassed(spec, total);
+  return { ok, tone: ok ? 'success' : 'danger', rows: [{ label: `Needs ${spec.need}`, value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }] };
+}
+function rollCheck(actor, key, modifier, title) {
+  const a = actor.derived?.abilities?.[key];
+  if (!a) return { error: `${actor.name} has no ${ABILITIES[key] ?? key} score.` };
+  const spec = checkSpec(homebrew().checkRules, { score: a.effective, mod: a.mod }, modifier);
+  const parts = [spec.rules === 'dolmenwood' ? `${ABILITY_ABBR[key]} ${signed(a.mod)}` : `${ABILITY_ABBR[key]} ${a.effective}`, modifier ? `Modifier ${signed(modifier)}` : ''].filter(Boolean);
+  return rolledCard({ title, subtitle: `${actor.name} · ${parts.join(' · ')}` }, [{ formula: spec.formula, label: checkName(key) }],
+    ([r]) => { const v = checkVerdict(spec, r.total); return { tone: v.tone, rows: v.rows }; });
+}
+
+tavern.actions.register('ability-check', (ctx) => {
+  const actor = charOf(ctx);
+  const key = abilityKey(ctx.args.ability);
+  if (!key) return { error: `Not an ability: "${ctx.args.ability}".` };
+  return rollCheck(actor, key, Math.trunc(Number(ctx.args.modifier) || 0), checkName(key));
+});
+
+// ---- tokens: a placed creature or vehicle that isn't unique rolls its own hit points from its Hit Dice ----
+tavern.hooks.before('token.create', (p) => {
+  if (p.unique || !['osr.creature', 'osr.vehicle'].includes(p.doc?.type)) return undefined;
+  const formula = String(p.data?.hpDice ?? '').trim();
+  if (!formula) return undefined;
+  let hp;
+  try { hp = Math.max(1, Math.trunc(tavern.rolls.evaluate(formula).total)); } catch { return undefined; }
+  return { ...p, data: { ...p.data, hp: { ...(p.data.hp ?? {}), value: hp, max: hp } } };
 });
 
 // ---- weapons ----
@@ -433,9 +475,20 @@ tavern.actions.register('distribute', (ctx) => {
   if (!classes.length) return { error: 'No active classes.' };
   const share = Math.floor(pending / classes.length);
   if (share < 1) return { error: 'Not enough Awarded XP to distribute.' };
-  for (const c of classes) tavern.documents.update(c.id, [{ op: 'inc', path: 'xp', by: share }]);
+  // The Prime Requisite XP % (B/X: -20 to +10 by the prime requisite) adjusts what each class gains.
+  // One % per character for now; per-class prime requisites can come later.
+  const pr = Math.trunc(Number(actor.data.xp?.primeRequisite) || 0);
+  const gained = Math.max(0, Math.floor((share * (100 + pr)) / 100));
+  for (const c of classes) tavern.documents.update(c.id, [{ op: 'inc', path: 'xp', by: gained }]);
   tavern.documents.update(actor.id, [{ op: 'set', path: 'xp.pending', value: pending - share * classes.length }]);
-  return { share };
+  tavern.chat.card({
+    title: 'Experience distributed', subtitle: actor.name,
+    rows: [
+      ...classes.map((c) => ({ label: c.name, value: `+${gained} XP` })),
+      ...(pr ? [{ label: '', value: `${share} XP${classes.length > 1 ? ' each' : ''} · Prime Requisite ${signed(pr)}%` }] : []),
+    ],
+  });
+  return { share, gained };
 });
 
 // ---- effects (pages can't add or remove effects themselves) ----
@@ -446,7 +499,9 @@ tavern.actions.register('effect-save', (ctx) => {
 });
 tavern.actions.register('effect-remove', (ctx) => ({ removed: tavern.effects.remove(String(ctx.args.targetId), String(ctx.args.effectId)) }));
 
-// ---- refresh: casting, resources and ability uses on a period (sheet, party sheet, OSR tools widget) ----
+// ---- refresh: casting, resources and ability uses on a period (the game clock, a sheet's Refresh) ----
+// Counts only what changed (something used, or prepared spells to clear), so time passing with
+// everything full says nothing.
 function refreshActor(actorId, period) {
   const actor = tavern.documents.get(actorId);
   if (!actor || actor.type !== 'osr.character') return 0;
@@ -460,6 +515,7 @@ function refreshActor(actorId, period) {
     if (!byClass.has(s.classId)) byClass.set(s.classId, castingsOf(tavern.documents.get(s.classId)));
     const castings = byClass.get(s.classId);
     const e = castingEntry(castings[s.id]);
+    if (!(e.slotsUsed?.some((n) => n > 0) || e.pool?.used > 0 || (isPreparing(s.method) && e.prepared?.length))) continue;
     e.slotsUsed = [];
     e.pool.used = 0;
     if (isPreparing(s.method)) e.prepared = [];
@@ -470,18 +526,42 @@ function refreshActor(actorId, period) {
     const doc = tavern.documents.get(r.id);
     if (doc?.data.period !== period) continue;
     const slug = normalizeSlug(doc.data.identifier || doc.name);
-    tavern.documents.update(r.id, [{ op: 'set', path: 'value', value: (Number(doc.data.max) || 0) + (derived.resourceBonuses?.[slug]?.value ?? 0) }]);
+    const max = (Number(doc.data.max) || 0) + (derived.resourceBonuses?.[slug]?.value ?? 0);
+    if (Number(doc.data.value) === max) continue;
+    tavern.documents.update(r.id, [{ op: 'set', path: 'value', value: max }]);
     changed++;
   }
   for (const a of tavern.documents.list({ type: 'osr.ability' }).filter((x) => mine(x.id))) {
     const doc = tavern.documents.get(a.id);
-    if (!doc || !(doc.data.uses?.max > 0) || doc.data.uses.period !== period) continue;
+    if (!doc || !(doc.data.uses?.max > 0) || doc.data.uses.period !== period || doc.data.uses.value === doc.data.uses.max) continue;
     tavern.documents.update(a.id, [{ op: 'set', path: 'uses.value', value: doc.data.uses.max }]);
     changed++;
   }
   return changed;
 }
 
+// When the game clock moves on (the clock menu's "A turn passes", a date chosen on the calendar,
+// @refresh), each refresh period it crossed restores what it restores. A party's own time being
+// loaded isn't time passing, and going back crosses nothing. With parties keeping their own time,
+// it's that party's members; otherwise the world's clock, so every character.
+const CLOCK_PERIODS = Object.keys(REFRESH_PERIODS).filter((p) => p !== 'custom');
+tavern.hooks.on('clock.changed', ({ crossed, partyId, reason }) => {
+  if (reason === 'party') return;
+  const periods = CLOCK_PERIODS.filter((p) => (crossed ?? []).some((c) => c.unit === p && c.count > 0));
+  if (!periods.length) return;
+  const party = partyId ? tavern.parties.get(partyId) : null;
+  const ids = party ? party.data.members ?? [] : tavern.documents.list({ type: 'osr.character' }).map((c) => c.id);
+  let changed = 0;
+  for (const id of ids) for (const p of periods) changed += refreshActor(id, p);
+  if (!changed) return;
+  const when = tavern.clock.get()?.date?.text ?? '';
+  tavern.chat.card({
+    title: 'Time passes',
+    subtitle: `${party ? `${party.name}: ` : ''}${changed} thing${changed === 1 ? '' : 's'} refreshed (${periods.map((p) => REFRESH_PERIODS[p].toLowerCase()).join(', ')})${when ? `. ${when}` : ''}`,
+  });
+});
+
+// A sheet's own Refresh buttons: restore one period now, without the clock moving.
 tavern.actions.register('refresh', (ctx) => {
   const period = String(ctx.args.period ?? 'day');
   const target = ctx.doc ?? tavern.parties.active();
@@ -568,7 +648,7 @@ tavern.rolls.register('hitdice', (doc) => ({ formula: doc.data.hpDice || '1d8', 
 tavern.documents.prepare('osr.vehicle', (doc) => {
   let cargo = 0;
   for (const h of doc.held ?? []) cargo += (Number(h.data.weight) || 0) * (Number(h.data.quantity) || 1);
-  return { cargoLoad: cargo };
+  return { cargoLoad: cargo, speeds: speedsOf(doc.data.movement, homebrew().movementRules) };
 });
 
 // A creature's worked-out values in the character's shape (level, AC, saves by key), so embeds,
@@ -577,6 +657,7 @@ tavern.documents.prepare('osr.creature', (doc) => ({
   level: Number(doc.data.level) || 0,
   ac: { value: Number(doc.data.ac) || 0 },
   saves: creatureSaves(doc.data.saves),
+  speeds: speedsOf(doc.data.movement, homebrew().movementRules),
 }));
 
 // ---- embeds (ADR 0111): Whiterook's enrichers, @attack / @damage / @heal / @save, and B/X extras ----
@@ -758,6 +839,34 @@ tavern.actions.register('save-target', (ctx) => {
   return { targeted: rows.length };
 });
 
+// @check[str](modifier): an ability check by the campaign's check rules. The character the text is
+// about checks; else each targeted character (creatures have no ability scores).
+tavern.actions.register('embed-check', (ctx) => {
+  const key = abilityKey(ctx.args.ability);
+  if (!key) return { error: `Not an ability: "${ctx.args.ability}". Use str, int, wis, dex, con or cha.` };
+  const modifier = Math.trunc(asNumber(ctx.args.modifier));
+  const title = embedLabel(ctx, checkName(key));
+  const { actor: self } = embedContext(ctx);
+  const { targets, refs } = currentTargets(ctx);
+  if (!refs.length) {
+    if (self?.type !== 'osr.character') return { error: 'Target who must check (or use this on a character).' };
+    return rollCheck(self, key, modifier, title);
+  }
+  const rules = homebrew().checkRules;
+  const { messageId } = tavern.chat.card({ title, subtitle: modifier ? `Modifier ${signed(modifier)}` : checkName(key), targets: refs });
+  targets.forEach((t, i) => {
+    const doc = targetDoc(t);
+    const a = doc?.type === 'osr.character' ? doc.derived?.abilities?.[key] : null;
+    if (!a) return tavern.chat.updateTarget(messageId, i, { result: `No ${ABILITY_ABBR[key]} score`, tone: 'info' });
+    const spec = checkSpec(rules, { score: a.effective, mod: a.mod }, modifier);
+    const r = rollForTarget(messageId, i, spec.formula, checkName(key));
+    const ok = checkPassed(spec, r.total);
+    const verdict = `${ok ? 'Success' : 'Failure'} (${spec.need})`;
+    tavern.chat.updateTarget(messageId, i, { result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: ok ? 'success' : 'danger' });
+  });
+  return { messageId };
+});
+
 // B/X extras: a reaction roll (2d6 + the speaker's CHA) and a creature's morale check.
 tavern.actions.register('embed-reaction', (ctx) => {
   const { actor } = embedContext(ctx);
@@ -794,17 +903,18 @@ tavern.actions.register('embed-morale', (ctx) => {
   return { messageId };
 });
 
-// GM tools for adventure text: let time pass for the active party, and award XP to it.
+// GM tools for adventure text: let time pass (the game clock moves on, and the clock.changed hook
+// above refreshes what that period restores), and award XP to the active party.
 tavern.actions.register('embed-refresh', (ctx) => {
   if (ctx.user.role !== 'gm') return { error: 'Only a GM lets time pass.' };
-  const period = String(ctx.args.period ?? '').trim().toLowerCase();
-  if (!['turn', 'hour', 'day', 'week', 'year'].includes(period)) return { error: `Not a period: "${period}". Use turn, hour, day, week or year.` };
-  const party = tavern.parties.active();
-  if (!party) return { error: 'There is no active party.' };
-  let changed = 0;
-  for (const id of party.data.members ?? []) changed += refreshActor(id, period);
-  tavern.chat.card({ title: `A ${period} passes`, subtitle: `${party.name}: ${changed} things refreshed.` });
-  return { changed };
+  const unit = String(ctx.args.period ?? '').trim().toLowerCase().replace(/s$/, '');
+  const count = Math.trunc(asNumber(ctx.args.count ?? 1)) || 1;
+  if (count < 1 || count > 1000) return { error: `Not a count: ${ctx.args.count}.` };
+  try {
+    return tavern.clock.advance({ unit, count });
+  } catch (e) {
+    return { error: `Time can't pass by "${unit}": ${e?.message ?? e}. Use round, turn, hour, day, week, month or year.` };
+  }
 });
 
 tavern.actions.register('embed-xp', (ctx) => {

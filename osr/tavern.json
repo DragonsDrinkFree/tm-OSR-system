@@ -16,7 +16,7 @@
     "scales": [
       {
         "id": "combat",
-        "label": "Combat",
+        "label": "Encounter",
         "unit": "round",
         "refresh": "combatTurn"
       },
@@ -30,7 +30,7 @@
         "id": "overland",
         "label": "Overland",
         "unit": "day",
-        "refresh": "manual"
+        "refresh": "clock"
       }
     ]
   },
@@ -45,11 +45,32 @@
         "id": "turn",
         "label": "Turn",
         "seconds": 600
+      }
+    ],
+    "controls": [
+      {
+        "label": "A round passes",
+        "unit": "round"
       },
       {
-        "id": "day",
-        "label": "Day",
-        "seconds": 86400
+        "label": "A turn passes",
+        "unit": "turn"
+      },
+      {
+        "label": "An hour passes",
+        "unit": "hour"
+      },
+      {
+        "label": "A day passes",
+        "unit": "day"
+      },
+      {
+        "label": "A week passes",
+        "unit": "week"
+      },
+      {
+        "label": "A year passes",
+        "unit": "year"
       }
     ]
   },
@@ -118,7 +139,9 @@
     "documents.write:osr.weapon",
     "documents.write:osr.ammunition",
     "ui.sheet:core.party",
-    "ui.session:xp"
+    "ui.session:xp",
+    "hooks.on:clock.changed",
+    "hooks.before:token.create"
   ],
   "store": {
     "homebrew": {
@@ -202,50 +225,6 @@
     }
   ],
   "widgets": [
-    {
-      "id": "tools",
-      "label": "OSR tools",
-      "description": "Refresh the active party: turn, hour, day, week or year (resources, ability uses, spell slots and pools).",
-      "defaultEnabled": true,
-      "full": "ui/tools.html",
-      "menu": [
-        {
-          "label": "A turn passes",
-          "action": "refresh",
-          "args": {
-            "period": "turn"
-          }
-        },
-        {
-          "label": "An hour passes",
-          "action": "refresh",
-          "args": {
-            "period": "hour"
-          }
-        },
-        {
-          "label": "A day passes",
-          "action": "refresh",
-          "args": {
-            "period": "day"
-          }
-        },
-        {
-          "label": "A week passes",
-          "action": "refresh",
-          "args": {
-            "period": "week"
-          }
-        },
-        {
-          "label": "A year passes",
-          "action": "refresh",
-          "args": {
-            "period": "year"
-          }
-        }
-      ]
-    },
     {
       "id": "import",
       "label": "Foundry import",
@@ -574,6 +553,16 @@
               "integer": true,
               "min": 0,
               "default": 0
+            },
+            {
+              "key": "primeRequisite",
+              "type": "number",
+              "label": "Prime Requisite XP %",
+              "integer": true,
+              "min": -100,
+              "max": 100,
+              "default": 0,
+              "hint": "Adjusts XP as Awarded XP is distributed to classes (B/X: -20, -10, 0, +5, +10)"
             }
           ]
         },
@@ -597,7 +586,7 @@
               "default": 120
             }
           ],
-          "hint": "Feet per exploration turn; combat and overland are worked from it"
+          "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
         },
         {
           "key": "notes",
@@ -670,6 +659,11 @@
           "key": "classNames",
           "label": "Classes",
           "code": true
+        },
+        {
+          "key": "speeds",
+          "label": "Speeds",
+          "code": true
         }
       ],
       "contains": [
@@ -681,13 +675,13 @@
           "modes": [
             {
               "id": "walk",
-              "label": "Walk",
-              "speed": "@movement.base / 3"
+              "label": "Encounter",
+              "speed": "@derived.speeds.encounter"
             },
             {
               "id": "run",
-              "label": "Run",
-              "speed": "@movement.base"
+              "label": "Running",
+              "speed": "@derived.speeds.running"
             }
           ]
         },
@@ -696,8 +690,8 @@
           "modes": [
             {
               "id": "walk",
-              "label": "Walk",
-              "speed": "@movement.base"
+              "label": "Exploring",
+              "speed": "@derived.speeds.exploration"
             }
           ]
         },
@@ -707,7 +701,17 @@
             {
               "id": "miles",
               "label": "Miles per day",
-              "speed": "@movement.base / 5"
+              "speed": "@derived.speeds.miles"
+            },
+            {
+              "id": "forced",
+              "label": "Forced march",
+              "speed": "@derived.speeds.forcedMarch"
+            },
+            {
+              "id": "travel-points",
+              "label": "Travel Points",
+              "speed": "@derived.speeds.travelPoints"
             }
           ]
         }
@@ -1019,9 +1023,11 @@
               "type": "number",
               "label": "Travel Points per day",
               "min": 0,
-              "default": 0
+              "default": 0,
+              "hint": "Dolmenwood: its own Travel Points a day (0: Speed / 5)"
             }
-          ]
+          ],
+          "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
         },
         {
           "key": "notes",
@@ -1230,13 +1236,13 @@
           "modes": [
             {
               "id": "walk",
-              "label": "Walk",
-              "speed": "@movement.base / 3"
+              "label": "Encounter",
+              "speed": "@derived.speeds.encounter"
             },
             {
               "id": "run",
-              "label": "Run",
-              "speed": "@movement.base"
+              "label": "Running",
+              "speed": "@derived.speeds.running"
             }
           ]
         },
@@ -1245,8 +1251,8 @@
           "modes": [
             {
               "id": "walk",
-              "label": "Walk",
-              "speed": "@movement.base"
+              "label": "Exploring",
+              "speed": "@derived.speeds.exploration"
             }
           ]
         },
@@ -1256,12 +1262,17 @@
             {
               "id": "miles",
               "label": "Miles per day",
-              "speed": "@movement.base / 5"
+              "speed": "@derived.speeds.miles"
+            },
+            {
+              "id": "forced",
+              "label": "Forced march",
+              "speed": "@derived.speeds.forcedMarch"
             },
             {
               "id": "travel-points",
               "label": "Travel Points",
-              "speed": "@movement.travelPoints"
+              "speed": "@derived.speeds.travelPoints"
             }
           ]
         }
@@ -1369,9 +1380,11 @@
               "type": "number",
               "label": "Travel Points per day",
               "min": 0,
-              "default": 0
+              "default": 0,
+              "hint": "Dolmenwood: its own Travel Points a day (0: Speed / 5)"
             }
-          ]
+          ],
+          "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
         },
         {
           "key": "notes",
@@ -1383,6 +1396,11 @@
         {
           "key": "cargoLoad",
           "label": "Cargo load (coins)",
+          "code": true
+        },
+        {
+          "key": "speeds",
+          "label": "Speeds",
           "code": true
         }
       ],
@@ -1475,7 +1493,7 @@
             {
               "id": "move",
               "label": "Move",
-              "speed": "@speed"
+              "speed": "@derived.speeds.encounter"
             }
           ]
         },
@@ -1485,7 +1503,7 @@
             {
               "id": "move",
               "label": "Move",
-              "speed": "@movement.base"
+              "speed": "@derived.speeds.exploration"
             }
           ]
         },
@@ -1495,12 +1513,12 @@
             {
               "id": "miles",
               "label": "Miles per day",
-              "speed": "@movement.base / 5"
+              "speed": "@derived.speeds.miles"
             },
             {
               "id": "travel-points",
               "label": "Travel Points",
-              "speed": "@movement.travelPoints"
+              "speed": "@derived.speeds.travelPoints"
             }
           ]
         }
@@ -3425,6 +3443,26 @@
       }
     },
     {
+      "name": "check",
+      "does": "action",
+      "action": "embed-check",
+      "label": "{target} check",
+      "args": {
+        "ability": "{target}",
+        "modifier": "{modifier}"
+      },
+      "options": [
+        {
+          "key": "modifier",
+          "type": "number",
+          "default": 0
+        }
+      ],
+      "card": {
+        "label": "{label}"
+      }
+    },
+    {
       "name": "reaction",
       "does": "action",
       "action": "embed-reaction",
@@ -3470,8 +3508,16 @@
       "action": "embed-refresh",
       "label": "A {target} passes",
       "args": {
-        "period": "{target}"
-      }
+        "period": "{target}",
+        "count": "{count}"
+      },
+      "options": [
+        {
+          "key": "count",
+          "type": "number",
+          "default": 1
+        }
+      ]
     },
     {
       "name": "xp",

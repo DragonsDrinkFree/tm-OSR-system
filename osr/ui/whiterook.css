@@ -151,6 +151,15 @@
   color: var(--wr-gold);
 }
 
+/* The ability's name rolls its check. */
+.wr-actor a.ability-name {
+  cursor: pointer;
+  text-decoration: none;
+}
+.wr-actor a.ability-name:hover {
+  text-decoration: underline;
+}
+
 .wr-actor .ability-score {
   flex: 0 0 2.5rem;
   text-align: center;

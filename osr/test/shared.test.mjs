@@ -10,6 +10,8 @@ import { getModifier, getSystemShock } from '../shared/config.js';
 import {
   formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
 } from '../shared/embeds.js';
+import { speedsOf, speedsLine } from '../shared/movement.js';
+import { checkSpec, checkPassed } from '../shared/checks.js';
 
 let failures = 0;
 const eq = (label, got, want) => {
@@ -100,6 +102,32 @@ eq('ac', [armorClassOf(mage), armorClassOf({ type: 'osr.creature', data: { ac: 1
 eq('save number', [saveNumberOf(mage, 'spell'), saveNumberOf(mage, 'ray'), saveNumberOf({ type: 'osr.creature', data: { saves: [{ label: 'Hold', target: 11 }] } }, 'hold')], [13, null, 11]);
 eq('reaction', [2, 5, 8, 11, 12].map((n) => reactionBand(n).label.split(',')[0]), ['Hostile', 'Unfriendly', 'Neutral', 'Indifferent', 'Friendly']);
 eq('morale', [moraleResult(8, 7).breaks, moraleResult(7, 7).breaks, moraleResult(12, 12).breaks, moraleResult(2, 2).breaks], [true, false, false, true]);
+
+// Movement: one base (feet per exploration turn), worked out per scale by the campaign's rules.
+const bx = speedsOf({ base: 120 }, 'bx');
+eq('bx speeds', [bx.encounter, bx.running, bx.exploration, bx.miles, bx.forcedMarch, bx.travelPoints], [40, 120, 120, 24, 36, 0]);
+eq('bx slow', [speedsOf({ base: 90 }, 'bx').encounter, speedsOf({ base: 90 }, 'bx').miles, speedsOf({ base: 60 }, 'bx').forcedMarch], [30, 18, 18]);
+const dw = speedsOf({ base: 120 }, 'dolmenwood');
+eq('dolmenwood speeds', [dw.speed, dw.encounter, dw.running, dw.exploration, dw.miles, dw.forcedMarch, dw.travelPoints], [40, 40, 120, 120, 0, 12, 8]);
+eq('dolmenwood encumbered', [40, 30, 20, 10].map((s) => { const r = speedsOf({ base: s * 3 }, 'dolmenwood'); return [r.speed, r.travelPoints, r.forcedMarch]; }), [[40, 8, 12], [30, 6, 9], [20, 4, 6], [10, 2, 3]]);
+eq('dolmenwood own TP', [speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').travelPoints, speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').forcedMarch], [12, 18]);
+eq('unknown rules are bx', speedsOf({ base: 120 }, 'x').rules, 'bx');
+eq('no movement', speedsOf(undefined, 'bx').encounter, 0);
+eq('speeds line', speedsLine(dw), "40' a round (running 120') · 120' a turn · 8 Travel Points a day (forced march 12)");
+// Ability checks: B/X d20 at or under the score; Dolmenwood d6 + mod, 4+. Naturals always pass/fail.
+const bxc = checkSpec('bx', { score: 13, mod: 1 }, -2);
+eq('bx check spec', [bxc.formula, bxc.target, bxc.bonus], ['1d20', 11, 0]);
+eq('bx check results', [11, 12, 1, 20].map((t) => checkPassed(bxc, t)), [true, false, true, false]);
+eq('bx natural 20 fails even under a high score', checkPassed(checkSpec('bx', { score: 25, mod: 3 }), 20), false);
+const dwc = checkSpec('dolmenwood', { score: 13, mod: 1 }, -1);
+eq('dw check spec', [dwc.formula, dwc.target, dwc.bonus], ['1d6', 4, 0]);
+const dwp = checkSpec('dolmenwood', { score: 16, mod: 2 }, 0);
+eq('dw +2', [dwp.formula, checkPassed(dwp, 3), checkPassed(dwp, 4), checkPassed(dwp, 8)], ['1d6 + 2', false, true, true]);
+const dwm = checkSpec('dolmenwood', { score: 5, mod: -2 }, -1);
+eq('dw -3: natural 6 passes, natural 1 fails', [dwm.formula, checkPassed(dwm, 3), checkPassed(dwm, 2), checkPassed(dwm, -2)], ['1d6 - 3', true, false, false]);
+eq('dw +4: natural 1 fails', checkPassed(checkSpec('dolmenwood', { score: 18, mod: 3 }, 1), 5), false);
+eq('check rules default', [homebrewOf(null).checkRules, homebrewOf({ checkRules: 'dolmenwood' }).checkRules], ['bx', 'dolmenwood']);
+eq('homebrew rules', [homebrewOf(null).movementRules, homebrewOf({ movementRules: 'dolmenwood' }).movementRules, homebrewOf({ movementRules: 'gurps' }).movementRules], ['bx', 'dolmenwood', 'bx']);
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

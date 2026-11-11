@@ -23,9 +23,13 @@
     "description": "A B/X morale check: 2d6 against the creature's Morale; above it, the creature flees or surrenders. In a creature's text it checks that creature; elsewhere, each targeted creature.",
     "examples": ["@morale", "@morale(modifier: -1)"]
   },
+  "check": {
+    "description": "An ability check by Home Brew's check rules: B/X rolls d20 at or under the score (1 always succeeds, 20 always fails); Dolmenwood rolls d6 + the ability modifier, 4 or more (6 always succeeds, 1 always fails). The modifier makes it easier (+) or harder (-). On a character's text the character checks; otherwise each targeted character does.",
+    "examples": ["@check[str]{Force the door}", "@check[dex](modifier: -2)", "@check[wis]{Resist the song}"]
+  },
   "refresh": {
-    "description": "GM only: time passes for the active party (turn, hour, day, week or year). Resources, ability uses, spell slots and pools with that period refresh, as with the OSR tools.",
-    "examples": ["@refresh[turn]", "@refresh[day]{Rest for the night}"]
+    "description": "GM only: the game clock moves on by a round, turn, hour, day, week, month or year (count: how many). Resources, ability uses, spell slots and pools refresh by the periods it crosses, as with the clock menu.",
+    "examples": ["@refresh[turn]", "@refresh[day]{Rest for the night}", "@refresh[turn](count: 6){An hour of searching}"]
   },
   "xp": {
     "description": "GM only: award XP to the active party, split by each member's share (retainers' shares from the party sheet) into their Awarded XP. Logged in the party's ledger.",

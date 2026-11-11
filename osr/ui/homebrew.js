@@ -5,6 +5,8 @@
 // saves at once; rows without a key are dropped and keys are slugified, as in Whiterook.
 import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, REFRESH_PERIODS, slugify } from '../shared/config.js';
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
+import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
+import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { esc, icon, options, toast, guard } from './lib.js';
 
 let hb = homebrewOf(null);
@@ -52,7 +54,14 @@ function currency() {
     ${hb.currencies.map((c, i) => `<div class="hb-row" data-registry="currencies" data-index="${i}">${keyLabel(c)}<input class="hb-value" type="number" data-key="value" value="${esc(c.value)}" step="any" min="0" /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
     ${add('currencies', 'Add denomination')}</div>`;
 }
-const general = () => '<div class="homebrew-settings-body"><p class="hint">House-rule switches will appear here.</p></div>';
+const general = () => `<div class="homebrew-settings-body"><div class="sidebar-field"><label>Ability checks</label>
+    <select data-single="checkRules">${options(CHECK_RULES, hb.checkRules)}</select>
+    <p class="hint">${esc(checkRulesHint(hb.checkRules))} Click an ability on a character sheet, or write <code>@check[str]</code>.</p></div>
+  <div class="sidebar-field"><label>Movement rules</label>
+    <select data-single="movementRules">${options(MOVEMENT_RULES, hb.movementRules)}</select>
+    <p class="hint">How a character's base movement (feet per exploration turn) becomes its speed on each movement scale. With 120':</p>
+    <p class="hint">${Object.keys(MOVEMENT_RULES).map((k) => `<b>${esc(MOVEMENT_RULES[k])}:</b> ${esc(speedsLine(speedsOf({ base: 120 }, k)))}`).join('<br />')}</p>
+    <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that way.</p></div></div>`;
 
 function render() {
   const bodies = { general, magic, combat, currency };
@@ -61,7 +70,7 @@ function render() {
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
     ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
     <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>
-    ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? (id === 'general' ? '' : '<button type="button" class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">↺ Reset tab</button>') + bodies[id]() : ''}</section>`).join('')}</div>`;
+    ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? '<button type="button" class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">↺ Reset tab</button>' + bodies[id]() : ''}</section>`).join('')}</div>`;
   for (const d of root().querySelectorAll('details.hb-section[data-sync]')) {
     d.addEventListener('toggle', () => { if (d.open) openSections.add(d.dataset.sync); else openSections.delete(d.dataset.sync); });
   }
@@ -85,6 +94,8 @@ function clean() {
     scoreTables: keyed(hb.scoreTables, (t) => ({ rows: (t.rows ?? []).map((r) => ({ min: Math.trunc(Number(r.min)) || 0, chance: Math.min(100, Math.max(0, Math.trunc(Number(r.chance)) || 0)), slots: String(r.slots ?? '').trim() })) })),
     currencies: keyed(hb.currencies, (c) => ({ value: Math.max(0, Number(c.value) || 0) })),
     baseAttackDie: validDie(hb.baseAttackDie),
+    movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
+    checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
   };
 }
 function validCost(v) {
@@ -129,7 +140,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: [] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: ['checkRules', 'movementRules'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);

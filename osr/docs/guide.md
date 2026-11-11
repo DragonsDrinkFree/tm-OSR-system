@@ -13,9 +13,11 @@ tome or chat. Each is a button.
   spell) against its own number. With nothing targeted, you save. When some passed and some
   failed, the card has **Target failed** and **Target passed** buttons that re-target just that
   group: a fireball's damage on the failed, then Half on the passed.
+- `@check[str]` is an ability check (see Ability checks). On a character's text the character
+  checks; otherwise each targeted character does.
 - `@reaction` and `@morale` are the B/X reaction roll and morale check.
-- `@refresh[day]` and `@xp[150]` are for the GM's adventure notes: time passes for the
-  active party, or XP is split over it.
+- `@refresh[day]` and `@xp[150]` are for the GM's adventure notes: the game clock moves on a
+  day (`@refresh[turn](count: 6)`: six turns), or XP is split over the active party.
 
 The Documentation page's **Embeds** tab lists all of them with examples.
 
@@ -52,3 +54,63 @@ In `@save`'s `bonus`, they're the **target's**, not the caster's.
 
 A weapon's attack card works the same way: targets are marked Hit or Miss, and its damage gets
 Apply buttons.
+
+## Time
+
+The clock menu's steps are the OSR's: a round, a turn (10 minutes), an hour, a day, a week, a
+year. However the clock moves (a step, a date chosen on the calendar, `@refresh`), every refresh
+period it crosses restores what it restores: resources, limited-use abilities, spell slots and
+pools (preparing casters prepare again). A day crosses its hours and turns too.
+
+- **Whose:** with parties keeping their own time, the party whose time moved; otherwise every
+  character.
+- **Loading a party's time** isn't time passing: nothing refreshes. Going back refreshes nothing.
+- A chat card says what refreshed, when something did.
+- A sheet's **Refresh** buttons restore one period at once, without the clock moving.
+
+## Movement
+
+Tokens move on three scales: **Encounter** (per round; its allowance comes back each combat
+turn), **Exploration** (per 10-minute turn) and **Overland** (per day). Exploration and Overland
+come back as the clock passes a turn or a day.
+
+Each actor has one number, its base movement (feet per exploration turn, 120 unencumbered).
+Home Brew ▸ General ▸ **Movement rules** works its speeds from it:
+
+| | Encounter | Running | Exploring | Overland |
+|---|---|---|---|---|
+| **B/X** | base ÷ 3 a round | base a round | base a turn | base ÷ 5 miles a day; forced march ×1.5 |
+| **Dolmenwood** | Speed a round | Speed × 3 | Speed × 3 a turn | Speed ÷ 5 Travel Points a day; forced march ×1.5 |
+
+Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that
+way. A creature's or vehicle's own **Travel Points** replace Speed ÷ 5. A token is offered only the
+modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood, and Forced march
+(in miles or Travel Points) under both. Dolmenwood by Speed: 40 is 8 TP (forced 12), 30 is 6 (9),
+20 is 4 (6), 10 is 2 (3).
+
+Moves cost their distance in the map's grid units, so an overland map measures miles (B/X) or
+Travel Points (Dolmenwood). Terrain costs (Dolmenwood's 2/3/4 Travel Points a hex, B/X's
+slower terrain) aren't counted yet.
+
+## Ability checks
+
+Click an ability's name on the character sheet (STR, DEX…), choose a modifier (+ easier,
+− harder), and roll. Home Brew ▸ General ▸ **Ability checks** picks the rule:
+
+- **B/X** (the default): d20 at or under the score, the modifier added to the score. A natural 1
+  always succeeds, a natural 20 always fails.
+- **Dolmenwood:** d6 + the ability modifier + the modifier; 4 or more succeeds. A natural 6
+  always succeeds, a natural 1 always fails.
+
+## Hit points for placed creatures
+
+A creature or vehicle that isn't unique rolls its own hit points from its **Hit Dice** (`3d8`,
+`2d8+1`) when its token is placed, so five goblins have five rolls. A unique actor keeps its sheet's
+hit points. With no Hit Dice, or one that isn't a formula, the token keeps the sheet's.
+
+## Prime Requisite
+
+A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the XP each class gains
+when Awarded XP is distributed: B/X gives −20, −10, 0, +5 or +10 by the prime requisite score. It
+applies however the XP was awarded (the party sheet, `@xp`, or typed in). The party sheet's XP
+modifier is a separate, extra house-rule % on that award.

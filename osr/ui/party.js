@@ -68,7 +68,7 @@
       const mc = document.createElement('td');
       const mod = document.createElement('input');
       mod.type = 'number'; mod.step = '5'; mod.value = String(sp[m.id]?.xpModifier ?? 0); mod.disabled = !party.editable; mod.style.width = '5em';
-      mod.title = 'XP modifier % (prime requisite, house rules)';
+      mod.title = 'Extra XP modifier % for this award (house rules). Prime Requisite is on the character sheet and applies when they distribute.';
       mod.addEventListener('change', () => saveSplit(m.id, { xpModifier: Number(mod.value) || 0 }).catch((e) => say(String(e.message || e))));
       mc.append(mod);
       tr.append(cell(m.name), fc, xc, lc, mc);
