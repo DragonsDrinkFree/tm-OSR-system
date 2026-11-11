@@ -12,6 +12,7 @@
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="members" aria-selected="true">Members</button>
         <button type="button" role="tab" data-tab="retainers" aria-selected="false">Retainers</button>
+        <button type="button" role="tab" data-tab="travel" aria-selected="false">Travel</button>
         <button type="button" role="tab" data-tab="xp" aria-selected="false">XP &amp; Treasure</button>
       </nav>
 
@@ -20,7 +21,7 @@
           <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">Awarded XP</th></tr></thead>
           <tbody id="members-body"></tbody>
         </table>
-        <p class="note">Add or remove members in the party's core view (one click away from this sheet).</p>
+        <p class="note">Drag a character or creature onto this sheet to add them. Remove members in the party's core view (one click away from this sheet).</p>
       </section>
 
       <section id="retainers" role="tabpanel" hidden>
@@ -29,6 +30,30 @@
           <thead><tr><th>Name</th><th>Retainer</th><th>XP share</th><th>Loot share</th><th>XP mod %</th></tr></thead>
           <tbody id="retainers-body"></tbody>
         </table>
+      </section>
+
+      <section id="travel" role="tabpanel" hidden>
+        <h2>Mounts</h2>
+        <table>
+          <thead><tr><th>Member</th><th class="num">On foot</th><th>Mount</th><th class="num">Mounted</th></tr></thead>
+          <tbody id="mounts-body"></tbody>
+        </table>
+        <p class="note">Choose a creature as each member's mount, or drag one onto their row. The party's token is offered Mounted travel once every member has a mount; it then moves at the slowest mount's pace. Split party places mounts beside their riders.</p>
+        <h2>Vehicles</h2>
+        <div data-drop-target="vehicle">
+          <table>
+            <thead><tr><th>Vehicle</th><th class="num">Speed</th><th></th></tr></thead>
+            <tbody id="vehicles-body"></tbody>
+          </table>
+          <div class="row"><select id="vehicle-add"></select></div>
+        </div>
+        <p class="note">A wagon, cart or ship the whole party travels by. While it has one, the party's token moves By vehicle (at the slowest one's pace) unless another way is chosen on its token menu.</p>
+        <h2>How the party's token moves</h2>
+        <table>
+          <thead><tr><th>Scale</th><th>Way</th><th class="num">Speed</th><th>Held back by</th></tr></thead>
+          <tbody id="modes-body"></tbody>
+        </table>
+        <p class="note">Drag the party from the Parties list onto a map to place its token. Its token menu chooses the way it travels and splits or gathers the party. On encounter maps, members move one by one.</p>
       </section>
 
       <section id="xp" role="tabpanel" hidden>

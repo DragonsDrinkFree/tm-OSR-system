@@ -32,6 +32,93 @@
         "unit": "day",
         "refresh": "clock"
       }
+    ],
+    "party": [
+      {
+        "scale": "exploration",
+        "share": "together",
+        "modes": [
+          {
+            "id": "walk",
+            "label": "Exploring",
+            "from": "members",
+            "mode": "walk"
+          }
+        ]
+      },
+      {
+        "scale": "overland",
+        "share": "together",
+        "modes": [
+          {
+            "id": "vehicle",
+            "label": "By vehicle",
+            "from": "role:vehicle",
+            "mode": "miles"
+          },
+          {
+            "id": "vehicle-tp",
+            "label": "By vehicle (Travel Points)",
+            "from": "role:vehicle",
+            "mode": "travel-points"
+          },
+          {
+            "id": "mounted",
+            "label": "Mounted",
+            "from": "role:mount",
+            "mode": "miles",
+            "without": "block"
+          },
+          {
+            "id": "mounted-tp",
+            "label": "Mounted (Travel Points)",
+            "from": "role:mount",
+            "mode": "travel-points",
+            "without": "block"
+          },
+          {
+            "id": "mounted-forced",
+            "label": "Mounted, forced march",
+            "from": "role:mount",
+            "mode": "forced",
+            "without": "block"
+          },
+          {
+            "id": "miles",
+            "label": "On foot",
+            "from": "members",
+            "mode": "miles"
+          },
+          {
+            "id": "travel-points",
+            "label": "Travel Points",
+            "from": "members",
+            "mode": "travel-points"
+          },
+          {
+            "id": "forced",
+            "label": "Forced march",
+            "from": "members",
+            "mode": "forced"
+          }
+        ]
+      }
+    ]
+  },
+  "party": {
+    "roles": [
+      {
+        "id": "mount",
+        "label": "Mount",
+        "of": "member",
+        "split": true
+      },
+      {
+        "id": "vehicle",
+        "label": "Vehicle",
+        "of": "party",
+        "split": true
+      }
     ]
   },
   "time": {
@@ -49,28 +136,47 @@
     ],
     "controls": [
       {
-        "label": "A round passes",
-        "unit": "round"
+        "label": "+ Turn",
+        "unit": "turn",
+        "more": [
+          2,
+          3,
+          6
+        ]
       },
       {
-        "label": "A turn passes",
-        "unit": "turn"
+        "label": "+ Hour",
+        "unit": "hour",
+        "more": [
+          2,
+          3,
+          4,
+          6,
+          8
+        ]
       },
       {
-        "label": "An hour passes",
-        "unit": "hour"
+        "label": "+ Day",
+        "unit": "day",
+        "more": [
+          2,
+          3,
+          4,
+          5
+        ]
       },
       {
-        "label": "A day passes",
-        "unit": "day"
-      },
-      {
-        "label": "A week passes",
-        "unit": "week"
-      },
-      {
-        "label": "A year passes",
-        "unit": "year"
+        "label": "Pass time…",
+        "dialog": true,
+        "units": [
+          "turn",
+          "round",
+          "hour",
+          "day",
+          "week",
+          "month",
+          "year"
+        ]
       }
     ]
   },
@@ -215,7 +321,8 @@
       "minSize": {
         "width": 520,
         "height": 420
-      }
+      },
+      "drops": true
     },
     {
       "id": "xp",

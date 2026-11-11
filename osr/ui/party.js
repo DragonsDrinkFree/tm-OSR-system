@@ -1,11 +1,14 @@
 // The party sheet: Members, Retainers (per-retainer XP/loot split, kept in the party's own flags),
-// and XP & Treasure (preview; the award itself is the `award-xp` rules action).
+// Travel (mounts and vehicles: the party's companions, which set how its token moves; tavern.json
+// `party.roles` and `movement.party`), and XP & Treasure (preview; the award itself is the
+// `award-xp` rules action).
 (() => {
   const $ = (id) => document.getElementById(id);
   const SHARES = ['full', '4/5', '3/4', '2/3', '3/5', '1/2', '2/5', '1/3', '1/4', '1/5', 'none'];
   const VALUE = { none: 0, '1/5': 0.2, '1/4': 0.25, '1/3': 1 / 3, '2/5': 0.4, '1/2': 0.5, '3/5': 0.6, '2/3': 2 / 3, '3/4': 0.75, '4/5': 0.8, full: 1 };
   let party = null;
   let members = [];
+  let docs = new Map(); // members and companions, as the viewer sees them
   let stop = null;
   let watched = '';
   let isGm = false;
@@ -109,25 +112,173 @@
     if (!ledger.length) list.innerHTML = '<li class="muted">None yet.</li>';
   }
 
+  // ---- Travel: mounts (a member's companions) and vehicles (the party's) ----
+  const guard = (p) => Promise.resolve(p).catch((e) => say(String(e.message || e)));
+  const memberIds = () => (party && party.data.members) || [];
+  const companions = () => (party && party.data.companions) || [];
+  const mountOf = (memberId) => companions().find((c) => c.role === 'mount' && c.with === memberId);
+  const vehicles = () => companions().filter((c) => c.role === 'vehicle' && !c.with);
+  const nameOf = (id) => docs.get(id)?.name ?? '(not visible)';
+  const listOf = async (type) => { try { return (await tavern.documents.list({ type })) || []; } catch (e) { return []; } };
+
+  /** An actor's overland pace a day: miles (B/X) or Travel Points (Dolmenwood). */
+  function overland(doc) {
+    const s = doc && doc.derived && doc.derived.speeds;
+    if (!s) return '—';
+    return s.rules === 'dolmenwood' ? `${s.travelPoints} TP` : `${s.miles} mi`;
+  }
+
+  /** A party mode's speed, in its scale's terms. */
+  function modeSpeed(scale, m) {
+    if (scale === 'exploration') return `${m.speed}' a turn`;
+    return /(^|-)(tp|travel-points)$/.test(m.id) ? `${m.speed} TP a day` : `${m.speed} miles a day`;
+  }
+
+  /** Who holds a mode back: an actor, or a mount (and whose). */
+  function limitingText(m) {
+    if (!m.limiting) return '—';
+    const src = (m.sources || []).find((s) => s.actorId === m.limiting);
+    return src && src.for ? `${nameOf(m.limiting)} (${nameOf(src.for)}'s mount)` : nameOf(m.limiting);
+  }
+
+  async function setMount(memberId, actorId) {
+    const old = mountOf(memberId);
+    if (old && old.actorId !== actorId) await tavern.parties.detach(party.id, old.actorId);
+    if (actorId) await tavern.parties.attach(party.id, actorId, 'mount', memberId);
+  }
+
+  let travelTick = 0;
+  async function renderTravel() {
+    if (!party) return;
+    const tick = ++travelTick;
+    const [creatures, wagons] = await Promise.all([listOf('osr.creature'), listOf('osr.vehicle')]);
+    const movement = {};
+    for (const scale of ['overland', 'exploration']) {
+      try { movement[scale] = await tavern.parties.movement(party.id, { scale }); } catch (e) { movement[scale] = null; }
+    }
+    if (tick !== travelTick) return; // a newer render started meanwhile
+    const ed = !!party.editable;
+    const ids = memberIds();
+    const taken = new Set(companions().map((c) => c.actorId));
+    const byName = (a, b) => a.name.localeCompare(b.name);
+
+    $('mounts-body').replaceChildren(...ids.map((id) => {
+      const tr = document.createElement('tr');
+      tr.dataset.dropTarget = `mount:${id}`;
+      const mount = mountOf(id);
+      const sel = document.createElement('select');
+      sel.disabled = !ed;
+      sel.append(new Option('On foot', ''));
+      for (const c of creatures.slice().sort(byName)) {
+        if (ids.includes(c.id) || (taken.has(c.id) && c.id !== mount?.actorId)) continue;
+        sel.append(new Option(c.name, c.id));
+      }
+      if (mount && ![...sel.options].some((o) => o.value === mount.actorId)) sel.append(new Option(nameOf(mount.actorId), mount.actorId));
+      sel.value = mount ? mount.actorId : '';
+      sel.addEventListener('change', () => guard(setMount(id, sel.value)));
+      const mc = document.createElement('td');
+      mc.append(sel);
+      if (mount && docs.get(mount.actorId)) {
+        const open = document.createElement('button');
+        open.type = 'button'; open.className = 'link'; open.textContent = ' Open'; open.title = "Open the mount's sheet";
+        open.addEventListener('click', () => tavern.sheet.open(mount.actorId).catch(() => undefined));
+        mc.append(open);
+      }
+      tr.append(cell(nameOf(id)), cell(overland(docs.get(id)), 'num'), mc, cell(mount ? overland(docs.get(mount.actorId)) : '—', 'num'));
+      return tr;
+    }));
+    if (!ids.length) $('mounts-body').innerHTML = '<tr><td colspan="4" class="muted">No members yet.</td></tr>';
+
+    const vs = vehicles();
+    $('vehicles-body').replaceChildren(...vs.map((v) => {
+      const tr = document.createElement('tr');
+      const name = document.createElement('td');
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'link'; open.textContent = nameOf(v.actorId);
+      open.addEventListener('click', () => tavern.sheet.open(v.actorId).catch(() => undefined));
+      name.append(open);
+      const rc = document.createElement('td');
+      if (ed) {
+        const rm = document.createElement('button');
+        rm.type = 'button'; rm.className = 'link'; rm.textContent = 'Remove';
+        rm.addEventListener('click', () => guard(tavern.parties.detach(party.id, v.actorId)));
+        rc.append(rm);
+      }
+      tr.append(name, cell(overland(docs.get(v.actorId)), 'num'), rc);
+      return tr;
+    }));
+    if (!vs.length) $('vehicles-body').innerHTML = '<tr><td colspan="3" class="muted">None: the party walks or rides.</td></tr>';
+    const add = $('vehicle-add');
+    add.replaceChildren(new Option(wagons.length ? 'Add a vehicle…' : 'No vehicles to add', ''),
+      ...wagons.filter((w) => !taken.has(w.id)).sort(byName).map((w) => new Option(w.name, w.id)));
+    add.disabled = !ed;
+    add.hidden = !ed;
+
+    const rows = [];
+    for (const [scale, label] of [['overland', 'Overland'], ['exploration', 'Exploration']]) {
+      const modes = (movement[scale] && movement[scale].modes) || [];
+      if (!modes.length) rows.push([label, 'Not counted', '—', 'No one in the party has a speed here']);
+      modes.forEach((m, i) => rows.push([i ? '' : label, `${m.label}${i ? '' : ' (default)'}`, modeSpeed(scale, m), limitingText(m)]));
+    }
+    rows.push(['Encounter', 'Members move one by one', '—', '—']);
+    $('modes-body').replaceChildren(...rows.map(([a, b, c, d]) => {
+      const tr = document.createElement('tr');
+      tr.append(cell(a), cell(b), cell(c, 'num'), cell(d));
+      return tr;
+    }));
+  }
+
+  $('vehicle-add').addEventListener('change', () => {
+    const id = $('vehicle-add').value;
+    if (id) guard(tavern.parties.attach(party.id, id, 'vehicle'));
+  });
+
+  /** Add an actor to the party's members, as core's party view does (no repeats; at most 100). */
+  async function addMember(actorId) {
+    const ids = memberIds();
+    if (ids.includes(actorId)) return say(`${nameOf(actorId) === '(not visible)' ? 'They are' : `${nameOf(actorId)} is`} already a member.`);
+    if (ids.length >= 100) return say('A party has at most 100 members.');
+    const companion = companions().find((c) => c.actorId === actorId);
+    if (companion) await tavern.parties.detach(party.id, actorId); // a mount becoming a member
+    await tavern.documents.update(party.id, [{ op: 'set', path: 'members', value: [...ids, actorId] }]);
+    say('');
+  }
+
+  tavern.sheet.onDrop((dropped) => {
+    if (!party || !party.editable) return say("You can't change this party.");
+    const target = String(dropped.target || '');
+    if (dropped.type === 'osr.vehicle') return guard(tavern.parties.attach(party.id, dropped.id, 'vehicle'));
+    if (target.startsWith('mount:') && dropped.type === 'osr.creature') {
+      if (memberIds().includes(dropped.id)) return say("A member can't be someone's mount.");
+      return guard(setMount(target.slice('mount:'.length), dropped.id));
+    }
+    if (dropped.type === 'osr.character' || dropped.type === 'osr.creature') return guard(addMember(dropped.id));
+    return say('Drop a character or creature to add them to the party, a creature on a member\'s row (Travel) to mount them, or a vehicle to add it.');
+  });
+
   function renderAll() {
     $('title').textContent = party.name;
     renderMembers(); renderRetainers(); renderXp(); renderLedger();
+    renderTravel().catch((e) => say(String(e.message || e)));
   }
 
+  /** Watch the members, and the mounts and vehicles travelling with them (their speeds). */
   function watchMembers(ids) {
     const key = ids.join(',');
     if (key === watched) return;
     watched = key;
     if (stop) stop();
-    stop = tavern.documents.subscribe(ids, (docs) => {
-      members = docs.filter((d) => d && d.type === 'osr.character');
+    stop = tavern.documents.subscribe(ids, (list) => {
+      docs = new Map(list.filter(Boolean).map((d) => [d.id, d]));
+      const memberSet = new Set(memberIds());
+      members = list.filter((d) => d && d.type === 'osr.character' && memberSet.has(d.id));
       renderAll();
     });
   }
 
   tavern.sheet.subscribe((doc) => {
     party = doc;
-    watchMembers(doc.data.members || []);
+    watchMembers([...new Set([...(doc.data.members || []), ...((doc.data.companions || []).map((c) => c.actorId))])]);
     renderAll();
   });
   tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); }).catch(() => undefined);
@@ -135,7 +286,7 @@
   document.querySelectorAll('nav.tabs button').forEach((b) =>
     b.addEventListener('click', () => {
       document.querySelectorAll('nav.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-      for (const id of ['members', 'retainers', 'xp']) $(id).hidden = id !== b.dataset.tab;
+      for (const id of ['members', 'retainers', 'travel', 'xp']) $(id).hidden = id !== b.dataset.tab;
     }));
   $('monster-xp').addEventListener('input', renderXp);
   $('award').addEventListener('click', async () => {

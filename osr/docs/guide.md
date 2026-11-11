@@ -57,8 +57,9 @@ Apply buttons.
 
 ## Time
 
-The clock menu's steps are the OSR's: a round, a turn (10 minutes), an hour, a day, a week, a
-year. However the clock moves (a step, a date chosen on the calendar, `@refresh`), every refresh
+The clock menu's steps are the OSR's: **+ Turn** (10 minutes), **+ Hour** and **+ Day**. The ▸
+beside each is a flyout of other counts (+ 2 Turns, + 6 Turns, + 8 Hours …) and Other…; **Pass
+time…** asks for any number of turns, rounds (10 seconds), hours, days, weeks, months or years. However the clock moves (a step, a date chosen on the calendar, `@refresh`), every refresh
 period it crosses restores what it restores: resources, limited-use abilities, spell slots and
 pools (preparing casters prepare again). A day crosses its hours and turns too.
 
@@ -91,6 +92,32 @@ modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood
 Moves cost their distance in the map's grid units, so an overland map measures miles (B/X) or
 Travel Points (Dolmenwood). Terrain costs (Dolmenwood's 2/3/4 Travel Points a hex, B/X's
 slower terrain) aren't counted yet.
+
+## Party travel
+
+A party can stand on a map as one token: drag it from the Parties list onto the map. Its token
+menu splits it into its members' tokens (placed around it) and gathers them back. Movement used
+carries over both ways, so a party that split halfway through a day has only the rest of the day
+left.
+
+The party sheet's **Travel** tab sets who travels with it:
+
+- **Mounts:** choose a creature for each member, or drag one onto their row. Split party places
+  each mount beside its rider.
+- **Vehicles:** a wagon, cart or ship the whole party travels by (any vehicle; drag one onto the
+  tab, or choose it).
+
+The tab lists how the party's token moves on each scale, and who holds it back. Each way is the
+slowest of those it counts, and is offered only when someone has a speed for it:
+
+| Scale | Ways (the first offered is the default) |
+|---|---|
+| **Overland** | By vehicle (its vehicles); Mounted and Mounted, forced march (every member's mount, offered only when all of them have one); On foot and Forced march (the members). Miles under B/X, Travel Points under Dolmenwood. |
+| **Exploration** | Exploring: the slowest member. |
+| **Encounter** | Not counted for the party: split it and move members one by one. |
+
+Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
+vehicle's speeds are their own sheets' movement; their loads don't slow them yet.
 
 ## Encumbrance
 
