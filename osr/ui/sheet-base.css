@@ -1,5 +1,5 @@
-/* What Foundry's own stylesheet gave Whiterook's sheets (form controls, tabs, frame, popovers), plus the
-   page's own pieces (icons, modal, toast). Loaded before whiterook.css, which is generated. */
+/* What Foundry's own stylesheet gave the original sheets (form controls, tabs, frame, popovers), plus the
+   page's own pieces (icons, modal, toast). Loaded before osr-sheet.css, which is generated. */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body.wr { background: var(--wr-bg); color: var(--wr-text); font-family: var(--font-ui, "Signika", system-ui, sans-serif); font-size: 14px; line-height: 1.3; color-scheme: dark; }

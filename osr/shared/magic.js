@@ -1,4 +1,4 @@
-// Whiterook's spellcasting engine (module/helpers/magic.mjs and data/casting.mjs), ported as pure
+// The spellcasting engine (the Foundry original's module/helpers/magic.mjs and data/casting.mjs), ported as pure
 // functions over plain documents ({ id, type, name, parentId, data }). The GM-editable registries
 // (magic Sources, school/sphere Tags, Casting Methods, Score Tables, base attack die, currencies) live
 // in the package store's `homebrew` area; `homebrewOf()` fills in the shipped defaults.
@@ -39,19 +39,24 @@ export const HOMEBREW_DEFAULTS = {
       { min: 16, chance: 0, slots: '2,2' }, { min: 17, chance: 0, slots: '2,2,1' }, { min: 18, chance: 0, slots: '2,2,1,1' }] },
   ],
   baseAttackDie: '1d20',
+  /** Initiative (Home Brew ▸ Combat): 'side' (1d6 a side) or 'individual' (1d6 + DEX); `initiativeMod`: 'bx' (the
+   * DEX initiative adjustment) or 'dex' (the DEX modifier); `ties`: 'together' (both act at once) or 'reroll'. */
+  initiative: 'side',
+  initiativeMod: 'bx',
+  ties: 'together',
   /** Movement rates (shared/movement.js): 'bx' or 'dolmenwood'. */
   movementRules: 'bx',
   /** Ability checks (shared/checks.js): 'bx' (d20 roll-under) or 'dolmenwood' (d6 + modifier, 4+). */
   checkRules: 'bx',
   /** Encumbrance (shared/encumbrance.js): none, armour, bx-basic, bx-weight, weight or slots. */
   encumbranceRules: 'none',
-  /** What item weights are in: 'lb' (10 coins to the pound, as the importer writes) or 'cn'. */
+  /** What item weights are in: 'lb' (10 coins to the pound) or 'cn'. */
   weightUnit: 'lb',
   /** Coins counted for all adventuring gear instead of weighing it (OSE 80, Dolmenwood 100); 0 weighs it. */
   gearAllowance: 0,
   /** Basic encumbrance: treasure (coins) from which a character counts as carrying treasure. */
   treasureLoad: 800,
-  // Denominations (Whiterook's Currency menu) with a value in gp, so treasure can be totalled for XP.
+  // Denominations (the Home Brew Currency menu) with a value in gp, so treasure can be totalled for XP.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
     { key: 'gp', label: 'Gold', value: 1 },
@@ -70,6 +75,9 @@ export function homebrewOf(stored) {
   return {
     sources: pick('sources'), tags: pick('tags'), methods: pick('methods'), scoreTables: pick('scoreTables'), currencies: pick('currencies'),
     baseAttackDie: (typeof s.baseAttackDie === 'string' && s.baseAttackDie.trim()) || HOMEBREW_DEFAULTS.baseAttackDie,
+    initiative: s.initiative === 'individual' ? 'individual' : 'side',
+    initiativeMod: s.initiativeMod === 'dex' ? 'dex' : 'bx',
+    ties: s.ties === 'reroll' ? 'reroll' : 'together',
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
     encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,
@@ -317,7 +325,7 @@ export function visibleTagLabels(entry, spell, tagInfo) {
   return (spell.data?.tags ?? []).filter((k) => !tagInfo.has(k) || tagInfo.get(k).source === entry.source).map((k) => tagInfo.get(k)?.label ?? k);
 }
 
-/** Pad a new level row onto every progression array (copying the last row), as Whiterook's addProgressionRow. */
+/** Pad a new level row onto every progression array (copying the last row), as the original's addProgressionRow. */
 export function addProgressionRow(progression, count) {
   for (const key of ['slots', 'known', 'uses', 'refresh']) {
     progression[key] ??= [];

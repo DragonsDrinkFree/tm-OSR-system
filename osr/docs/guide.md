@@ -1,4 +1,4 @@
-# OSR (Whiterook)
+# OSR
 
 ## Embeds in descriptions
 
@@ -83,8 +83,8 @@ Home Brew ▸ General ▸ **Movement rules** works its speeds from it:
 | **B/X** | base ÷ 3 a round | base a round | base a turn | base ÷ 5 miles a day; forced march ×1.5 |
 | **Dolmenwood** | Speed a round | Speed × 3 | Speed × 3 a turn | Speed ÷ 5 Travel Points a day; forced march ×1.5 |
 
-Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that
-way. A creature's or vehicle's own **Travel Points** replace Speed ÷ 5. A token is offered only the
+Dolmenwood's Speed is a third of base movement (Speed 40 = 120'), so a Dolmenwood character or
+creature records base movement as Speed × 3. A creature's or vehicle's own **Travel Points** replace Speed ÷ 5. A token is offered only the
 modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood, and Forced march
 (in miles or Travel Points) under both. Dolmenwood by Speed: 40 is 8 TP (forced 12), 30 is 6 (9),
 20 is 4 (6), 10 is 2 (3).
@@ -100,24 +100,125 @@ menu splits it into its members' tokens (placed around it) and gathers them back
 carries over both ways, so a party that split halfway through a day has only the rest of the day
 left.
 
-The party sheet's **Travel** tab sets who travels with it:
+The party sheet sets who travels with it, under each member. Members are added by dragging them
+onto the sheet. Remove (Members tab) takes a member out, with their retainers and mounts.
 
-- **Mounts:** choose a creature for each member, or drag one onto their row. Split party places
-  each mount beside its rider.
-- **Vehicles:** a wagon, cart or ship the whole party travels by (any vehicle; drag one onto the
-  tab, or choose it).
+- **Retainers** (Retainers tab): each member is a header, with their retainers under it.
+  - **Adding one:** drag a character or creature onto the member's header.
+  - **Not members:** retainers aren't members of the party.
+  - **Shares:** each character retainer takes the XP and loot share set there. Experience goes to
+    the members and their character retainers. A creature retainer earns none.
+- **Mounts** (Travel tab): each member is a header that folds, with their mounts and vehicles
+  under it. Each of their retainers has a header too, set in beneath the member's.
+  - **Adding one:** drag a creature or vehicle onto the member's or retainer's header.
+  - **Kind:** mark each one a Mount or a Vehicle.
+  - **Default:** the one they ride, or On foot. Mounted travel counts each rider's Default.
+  - **Split party:** puts each rider on their Default, on an overland or encounter map (see
+    Riding below). Other mounts stand beside their rider. In a dungeon (exploration scale)
+    everyone is placed on foot.
+  - **Leaving:** a retainer's mounts leave with them.
+- **Vehicles** (Travel tab): a wagon, cart or ship the whole party travels by (drag a vehicle
+  onto its list).
 
 The tab lists how the party's token moves on each scale, and who holds it back. Each way is the
-slowest of those it counts, and is offered only when someone has a speed for it:
+slowest of those it counts, members and retainers alike, and is offered only when someone has a
+speed for it:
 
 | Scale | Ways (the first offered is the default) |
 |---|---|
-| **Overland** | By vehicle (its vehicles); Mounted and Mounted, forced march (every member's mount, offered only when all of them have one); On foot and Forced march (the members). Miles under B/X, Travel Points under Dolmenwood. |
-| **Exploration** | Exploring: the slowest member. |
+| **Overland** | By vehicle (its vehicles); Mounted and Mounted, forced march (every member's and retainer's Default mount or vehicle, offered only when all of them ride one); On foot and Forced march (the members and retainers). Miles under B/X, Travel Points under Dolmenwood. |
+| **Exploration** | Exploring: the slowest member or retainer. |
 | **Encounter** | Not counted for the party: split it and move members one by one. |
 
 Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
 vehicle's speeds are their own sheets' movement; their loads don't slow them yet.
+
+## Riding on a map
+
+A character can get on a horse or into a cart from the token menu, when the two are side by
+side. Rider and mount stay two tokens, each with their own sheet, hit points and turn in
+combat, but they move as one.
+
+| Way | Onto | How many | Moves it |
+|---|---|---|---|
+| **Ride** / Dismount | A creature with **Can be ridden** ticked | One | Yes |
+| **Drive** / Step down | A vehicle | One | Yes |
+| **Board** / Get off | A vehicle | Its **Passengers** | No: get off to walk away |
+
+- **Moving:** dragging the rider or the mount moves the mount. The rider goes with it.
+- **Counting:** the move comes out of the mount's movement, by the mount's mode. The rider's
+  own movement is untouched, so they have it all after dismounting. In combat, the rider's
+  action bar shows the mount's movement left.
+- **Who may:** whoever controls the rider, if they also control the mount (or are the GM).
+
+## Combat rounds
+
+Combats run each round as Dolmenwood, OSE and B/X do:
+
+1. **Declarations:** open. On the tracker's phase strip, each combatant may declare **Cast a
+   spell or rune** or **Retreat from melee**. Other actions need not be declared.
+2. **Initiative:** rolled again every round. Home Brew ▸ Combat chooses:
+   - **Initiative:** per side (1d6 for each side), or individual (1d6 + DEX for each combatant;
+     creatures roll 1d6), with the DEX adjustment as B/X and OSE's −2 to +2 or the DEX modifier;
+   - **Ties:** both sides act at once (tied sides share each phase: both move, then both shoot,
+     cast and fight), or roll again.
+   - **Tie-breaks:** a character with a tie-break acts first on a tie, in a beat of their own
+     before the shared one. Dolmenwood humans' Decisiveness: give the Human ancestry (or the
+     Decisiveness ability) an effect adding 1 to **Bonuses ▸ Initiative tie-break**. Effects on
+     **Bonuses ▸ Initiative** add to individual initiative.
+   
+   These apply to combats made after the change, unless the GM has made the rules in Campaign
+   settings ▸ Homebrew ▸ Combat the campaign's own.
+3. **Each side, in initiative order:** Movement, Missile, **Magic**, Melee. Magic happens for a
+   side only if someone on it declared Cast, and only those who did take a turn in it.
+4. **Morale:** one step at the end of the round, for the Referee's checks.
+
+Starting a combat switches the map to the Encounter movement scale. A spell cast by someone
+fighting who didn't declare Cast this round is marked "Not declared this round" on its card;
+nothing is refused.
+
+**The combat toolbar.** While a side acts, the toolbar shows each of its combatants that you
+control and what they can do in the phase:
+
+| Phase    | Buttons                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------- |
+| Movement | **Done moving**, with the movement left beside it ("Moved 20 of 40, 20 left"), live as the token moves. Moving is free. |
+| Missile  | Each held weapon that shoots or throws, and a creature's ranged attack routines.               |
+| Magic    | Each spell the character can cast now (prepared, with a slot, uses or points left).            |
+| Melee    | Each held melee weapon, and a creature's other attack routines.                                |
+
+- **Movement starts afresh** as each side's Movement step starts, every round.
+- **A creature's routines** follow its attacks' **Group**: attacks in the same group are one
+  routine (Claw, Claw, Bite), and each other group is an alternative (or Breath). A blank group is
+  one routine. Attacks roll to hit; others (a breath, a gaze) roll only their damage.
+
+- **One action a round.** Shooting, casting or fighting uses it, so whoever shoots in Missile is
+  done for Magic and Melee too. **Done** skips a phase and costs nothing.
+- **Greyed buttons say why:** no ammunition, no slots left.
+- **Weapons ask first.** Pressing a weapon opens its card: qualities, bonuses, damage and ranges,
+  the modes the phase allows (thrown or shot in Missile, melee in Melee), the ammunition that
+  fits, and a modifier. **Attack** rolls and uses the action; **Cancel** (or closing it) uses
+  nothing.
+- **The sheet counts too.** While a character is acting in Missile or Melee, its sheet's weapon
+  **Attack** and **M** buttons use the combat action, so attacking from the sheet is the same as
+  from the toolbar. A mode the phase doesn't allow (melee during Missile), or an attack out of
+  turn, is rolled as an ordinary attack and doesn't touch the round.
+- **Weapons and spells** are only offered when the character holds them directly (weapons) or in a
+  held spellbook (spells). A weapon in a backpack isn't at hand.
+- **Only readied weapons attack,** on the sheet and the toolbar alike. New weapons start Stowed
+  (▣): set them to Readied (✓) in the inventory. A stowed one shows greyed out on the toolbar,
+  and a dropped one isn't shown. Unidentified spells are offered
+  to the Referee only.
+- A refused attack or spell doesn't use the action.
+- **Moving on:** once everyone acting is done, the combat moves to the next phase by itself.
+- **Misclicks:** step back (‹) to undo what was used, or, as Referee, click a phase in the round
+  bar to go there, or reset a combatant's actions for the round.
+- **Players act for their own characters;** the Referee's toolbar shows "Waiting on …" for them.
+- **Not yet on the toolbar:** class abilities (turning undead). Use the sheet.
+
+**More declarations:** add them in the tracker's ⚙ Rules, or in Campaign settings ▸ Homebrew ▸
+Combat for every new combat. Edit the Declarations step's actions there; a phase can **need** one.
+Keep `cast` and the Magic phase's need for it.
 
 ## Encumbrance
 
@@ -135,7 +236,7 @@ inside a container is stowed. Coins weigh 1 coin each, whatever their item says.
 | **Detailed** (OSE, Dolmenwood) | weight of everything | ≤ 400 | ≤ 600 | ≤ 800 | ≤ 1,600 | over 1,600 |
 | **Gear slots** (Dolmenwood) | equipped / stowed slots; the slower | 0-3 / 0-10 | 4-5 / 11-12 | 6-7 / 13-14 | 8-10 / 15-16 | over 10 / 16 |
 
-- **Weights** are in pounds (10 coins to the pound, as the importer writes) or coins: Home Brew
+- **Weights** are in pounds (10 coins to the pound) or coins: Home Brew
   says which. The weight rules can count all adventuring gear (items, containers, ammunition) as a
   flat allowance instead (OSE 80 coins, Dolmenwood 100).
 - **Basic:** "carrying treasure" starts at a set amount (default 800 coins; 1 counts any).
@@ -163,12 +264,41 @@ A creature or vehicle that isn't unique rolls its own hit points from its **Hit 
 `2d8+1`) when its token is placed, so five goblins have five rolls. A unique actor keeps its sheet's
 hit points. With no Hit Dice, or one that isn't a formula, the token keeps the sheet's.
 
+## Effects
+
+**Add** and the pencil on an Effects tab open Tavern Moot's effect editor: any number of
+changes, formulas, durations, auras and the rest. OSR's own targets come first in its list:
+ability scores, AC, attack, initiative, magic resist and each save on a character; AC, morale
+and movement rate on a creature. A resource's maximum isn't listed: type its key,
+`data.bonuses.resource.<identifier>`.
+
+## Abilities from a class or ancestry
+
+A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's infravision.
+
+- **Setting it up:** open the class or ancestry in the directory, and drop abilities onto its
+  **Abilities** tab. These are templates. Set each one's **Level**: the level that grants it
+  (1, the default, is from the start).
+- **Which level counts:** for a class, the character's level in that class. For an ancestry,
+  the character's level (their highest active class; a creature's own level).
+- **Taking it:** dropping the class or ancestry onto a character gives them a copy of each
+  ability they've reached, effects included. The copies are the character's own, so uses,
+  rolls and changes are theirs.
+- **Levelling:** reaching a level gives its abilities. Falling below it (level drain, or the
+  level edited down) takes them away again.
+- **Removing it:** removing the class or ancestry from the character removes the abilities it
+  gave them, however it's removed.
+- **On a character:** the class's Abilities tab lists all its abilities, with a ✓ on those the
+  character has. Changing a Level there, or dropping in another ability, applies to them at
+  once. Deleting one there takes their copy away too.
+- **Later edits:** changing the class in the directory doesn't change characters who already
+  have it.
+
 ## Prime Requisite
 
 A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the XP each class gains
 when Awarded XP is distributed: B/X gives −20, −10, 0, +5 or +10 by the prime requisite score. It
-applies however the XP was awarded (the party sheet, `@xp`, or typed in). The party sheet's XP
-modifier is a separate, extra house-rule % on that award.
+applies however the XP was awarded (the party sheet, `@xp`, or typed in).
 
 ## Per-spell spends and refresh (fairy runes)
 
@@ -192,9 +322,9 @@ Uses follow the caster's **current** level. Day, week and year come back as the 
 or from the Details tab's Refresh buttons.
 
 **Fairy Runes** (the shipped method): Granted, Cast freely, Per spell spends, Per spell refresh,
-with lesser, greater and mighty runes as spell levels 1-3. The importer fills Dolmenwood's Rune
-Usage Frequency into the Uses and Refresh tables of the Enchanter, Elf and Grimalkin classes'
-Fairy Runes casting:
+with lesser, greater and mighty runes as spell levels 1-3. Dolmenwood's Rune Usage Frequency
+goes in the Uses and Refresh tables of the Enchanter, Elf and Grimalkin classes' Fairy Runes
+casting:
 
 | Casting level | Uses (lesser / greater / mighty) | Refresh (lesser / greater / mighty) |
 |---|---|---|
@@ -202,5 +332,5 @@ Fairy Runes casting:
 | 5–9 | 2 / 1 / 1 | day / week / never |
 | 10+ | 3 / 1 / 1 | day / day / year |
 
-Runes import as Fairy spells. Glamours stay abilities; a second casting (one spell level,
+Runes are Fairy spells. Glamours stay abilities; a second casting (one spell level,
 Unlimited) also works for them.

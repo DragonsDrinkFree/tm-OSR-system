@@ -1,5 +1,5 @@
 // Run: node osr/test/shared.test.mjs
-// The Whiterook rules engine in osr/shared/: container weight (real nesting), access, availability,
+// The OSR rules engine in osr/shared/: container weight (real nesting), access, availability,
 // pool cost, bonus slots and learning chance.
 import { carriedWeight, childrenIndex, effectiveWeight, contentsWeight, wouldCycle, canHold } from '../shared/containers.js';
 import {

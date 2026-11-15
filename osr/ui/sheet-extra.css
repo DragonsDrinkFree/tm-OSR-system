@@ -1,4 +1,4 @@
-/* Pieces that are new in the Tavern Moot port (not in Whiterook's stylesheet). Loaded after whiterook.css. */
+/* Pieces that are new in the Tavern Moot port (not in the original stylesheet). Loaded after osr-sheet.css. */
 .wr .add-inline { font-size: .75rem; color: var(--wr-gold); border: 1px dashed color-mix(in srgb, var(--wr-border) 60%, transparent); border-radius: 3px; padding: 0 .4rem; margin-left: .3rem; white-space: nowrap; }
 .wr .add-inline:hover { border-style: solid; color: var(--wr-gold-bright); }
 .wr .treasure-line { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--wr-text-dim); margin: .2rem 0; }
@@ -17,3 +17,56 @@
 .wr-item .resolution-block .field-row { flex-wrap: wrap; }
 .wr-item .resolution-block input[type="text"] { flex: 1; min-width: 6rem; }
 .wr-item .item-main { min-width: 0; }
+/* Class levels: the XP column holds 4- to 7-digit totals (the original gives every column 3rem). */
+.wr-item table.levels input[data-level-col="xp"] { width: 6.5rem; }
+/* A class's or ancestry's granted ability: its category, to the right. */
+.wr-item .contained-row .grant-category { margin-left: auto; font-size: 0.8em; color: var(--wr-text-dim, inherit); }
+/* Class and ancestry Abilities tab: the level each is granted at, and whether the character has it. */
+.wr-item .contained-row .grant-level { width: 3.5rem; flex: none; text-align: center; }
+.wr-item .contained-row .grant-status { width: 1rem; flex: none; text-align: center; }
+.wr-item .contained-row .grant-status.is-granted { color: var(--wr-positive, #3a7d3a); }
+.wr-item .contained-row .row-remove { width: 1rem; flex: none; text-align: center; }
+.wr-item .grant-head { font-size: 0.8em; font-weight: bold; color: var(--wr-text-dim, inherit); border-bottom: 1px solid var(--wr-border, currentColor); }
+.wr-item .grant-head .item-icon { display: inline-block; flex: none; }
+
+/* ---- Moved out of the generated stylesheet (osr-sheet.css), where they had been added by hand. ---- */
+
+/* The ability's name rolls its check. */
+.wr-actor a.ability-name {
+  cursor: pointer;
+  text-decoration: none;
+}
+.wr-actor a.ability-name:hover {
+  text-decoration: underline;
+}
+
+.wr-item .casting-config table.refresh-table select {
+  width: 5.5rem;
+}
+
+/* Per-spell systems (fairy runes): the level's allowance, each spell's uses and grants. */
+.wr-actor .slg-uses {
+  font-size: 0.75rem;
+  color: var(--wr-text-dim);
+}
+
+.wr-actor .spell-row .spell-uses,
+.wr-actor .spell-row .spell-granted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--wr-gold-bright);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.wr-actor .spell-row .spell-uses.is-spent {
+  color: var(--wr-text-dim);
+}
+
+/* Encumbrance over capacity. */
+.wr-actor .encumbrance-line.over-capacity,
+.wr-actor .movement-encumbrance.over-capacity {
+  color: var(--wr-failure);
+}

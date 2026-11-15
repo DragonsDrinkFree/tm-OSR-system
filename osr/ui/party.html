@@ -18,36 +18,31 @@
 
       <section id="members" role="tabpanel">
         <table>
-          <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">Awarded XP</th></tr></thead>
+          <thead><tr><th>Name</th><th>Class</th><th class="num">Level</th><th class="num">HP</th><th class="num">AC</th><th class="num">Awarded XP</th><th></th></tr></thead>
           <tbody id="members-body"></tbody>
         </table>
-        <p class="note">Drag a character or creature onto this sheet to add them. Remove members in the party's core view (one click away from this sheet).</p>
+        <p class="note">Drag a character or creature onto this sheet to add them. Removing a member takes their retainers and mounts out of the party too.</p>
       </section>
 
       <section id="retainers" role="tabpanel" hidden>
-        <p class="muted">Mark who is a retainer and set what share of experience and coin each one takes. Player characters always take a full share. XP mod % applies to anyone (a prime-requisite bonus, say).</p>
-        <table>
-          <thead><tr><th>Name</th><th>Retainer</th><th>XP share</th><th>Loot share</th><th>XP mod %</th></tr></thead>
-          <tbody id="retainers-body"></tbody>
-        </table>
+        <p class="muted">Each member's retainers travel with the party but aren't members of it. Set what share of experience and coin each retainer takes; members always take a full share.</p>
+        <div id="retainers-legacy"></div>
+        <div id="retainers-groups"></div>
+        <p class="note">Drag a character or creature onto a member's header to make them that member's retainer. A retainer's sheet is one click away from their name.</p>
       </section>
 
       <section id="travel" role="tabpanel" hidden>
         <h2>Mounts</h2>
-        <table>
-          <thead><tr><th>Member</th><th class="num">On foot</th><th>Mount</th><th class="num">Mounted</th></tr></thead>
-          <tbody id="mounts-body"></tbody>
-        </table>
-        <p class="note">Choose a creature as each member's mount, or drag one onto their row. The party's token is offered Mounted travel once every member has a mount; it then moves at the slowest mount's pace. Split party places mounts beside their riders.</p>
+        <div id="mounts-groups"></div>
+        <p class="note">Drag a creature or vehicle onto a member's header to add it as theirs, and mark each as a Mount or a Vehicle. The Default one is what they ride: the party's token is offered Mounted travel once every member rides one, at the slowest one's pace. Split party places them all beside their member.</p>
         <h2>Vehicles</h2>
         <div data-drop-target="vehicle">
           <table>
             <thead><tr><th>Vehicle</th><th class="num">Speed</th><th></th></tr></thead>
             <tbody id="vehicles-body"></tbody>
           </table>
-          <div class="row"><select id="vehicle-add"></select></div>
         </div>
-        <p class="note">A wagon, cart or ship the whole party travels by. While it has one, the party's token moves By vehicle (at the slowest one's pace) unless another way is chosen on its token menu.</p>
+        <p class="note">A wagon, cart or ship the whole party travels by: drag a vehicle onto this list. While it has one, the party's token moves By vehicle (at the slowest one's pace) unless another way is chosen on its token menu.</p>
         <h2>How the party's token moves</h2>
         <table>
           <thead><tr><th>Scale</th><th>Way</th><th class="num">Speed</th><th>Held back by</th></tr></thead>
@@ -62,11 +57,11 @@
           <button type="button" class="primary" id="award" disabled>Award XP (GM)</button>
         </div>
         <table>
-          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Modifier</th><th class="num">Award</th><th class="num">Loot share</th></tr></thead>
+          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Award</th><th class="num">Loot share</th></tr></thead>
           <tbody id="xp-body"></tbody>
-          <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
+          <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
         </table>
-        <p class="note">Treasure XP counts treasure marked Gives XP that isn't yet XP Awarded. Awarding adds each share to the character's Awarded XP (distribute it to classes on their sheet) and marks the treasure XP Awarded. Loot share only divides the physical coin.</p>
+        <p class="note">Members and their character retainers share the experience. Treasure XP counts treasure they carry marked Gives XP that isn't yet XP Awarded. Awarding adds each share to the character's Awarded XP (distribute it to classes on their sheet) and marks the treasure XP Awarded. Loot share only divides the physical coin.</p>
         <h2>Past awards</h2>
         <ul id="ledger"></ul>
       </section>

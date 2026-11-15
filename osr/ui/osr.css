@@ -25,3 +25,17 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
 .row { display: flex; align-items: center; gap: var(--space-2, 8px); flex-wrap: wrap; margin: var(--space-2, 8px) 0; }
 .note { font-size: var(--font-size-sm, 12px); color: var(--text-faint, var(--text-muted)); }
 .total { font-weight: 700; color: var(--text-strong); }
+/* Party sheet: a member's collapsible group (their retainers, their mounts). */
+details.member-group { border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); border-radius: 6px; margin: 0 0 var(--space-2, 8px); background: var(--bg-raised, transparent); }
+details.member-group > summary { display: flex; align-items: baseline; gap: var(--space-2, 8px); padding: 6px 10px; cursor: pointer; list-style: none; }
+details.member-group > summary::-webkit-details-marker { display: none; }
+details.member-group > summary::before { content: '▸'; color: var(--text-muted); width: 1em; transition: transform .15s; }
+details.member-group[open] > summary::before { transform: rotate(90deg); }
+details.member-group > summary .mg-name { font-weight: 700; color: var(--text-strong); }
+details.member-group > summary .mg-extra { font-size: var(--font-size-sm, 12px); margin-left: auto; }
+details.member-group .mg-body { padding: 0 10px 6px; }
+details.member-group tr.mg-self td { font-style: italic; }
+.legacy { border: 1px dashed var(--border); border-radius: 6px; padding: 4px 10px; margin-bottom: var(--space-2, 8px); }
+/* A retainer's group (Travel): under their employer's, set in. */
+details.member-group.sub-group { margin-left: var(--space-4, 16px); }
+details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }

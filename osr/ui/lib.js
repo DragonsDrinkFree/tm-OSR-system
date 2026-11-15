@@ -1,11 +1,11 @@
-// Page helpers shared by the OSR sheets: escaping, icons, Whiterook's popover dropdowns, pictures,
-// an in-page modal, and document writes. Pages render HTML strings mirroring Whiterook's templates
+// Page helpers shared by the OSR sheets: escaping, icons, popover dropdowns, pictures,
+// an in-page modal, and document writes. Pages render HTML strings mirroring the Foundry original's templates
 // (same class names, so the ported stylesheet applies) and dispatch clicks by `data-action`.
 
 /** HTML-escape a value for text or attribute positions. */
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** FontAwesome names used by Whiterook's templates, as glyphs (pages have no network for an icon font). */
+/** FontAwesome names used by the sheet templates, as glyphs (pages have no network for an icon font). */
 const ICONS = {
   'caret-down': '▾', 'caret-right': '▸', 'dice-d20': '⬢', 'toggle-on': '◉', 'toggle-off': '○', star: '★', 'star-o': '☆',
   edit: '✎', pen: '✎', times: '✕', xmark: '✕', trash: '🗑', plus: '+', 'wand-sparkles': '✦', 'book-open': '📖',
@@ -51,7 +51,7 @@ export function loadPictures(root) {
   }
 }
 
-// ---- Whiterook's dropdowns: <details> whose direct child is a [popover] menu ----
+// ---- dropdowns: <details> whose direct child is a [popover] menu ----
 /**
  * A details' popover opens below its anchor (data-anchor: a closest() selector; data-align left /
  * center / right). Clicking outside closes them, except persistent sections listed in `keep`.
@@ -69,7 +69,7 @@ export function wirePopovers(root, keep = '.ability-group, .magic-collapse, .cas
       if (menu.dataset.align === 'right') left = a.right - m.width;
       else if (menu.dataset.align === 'center') left = a.left + (a.width - m.width) / 2;
       left = Math.max(4, Math.min(left, window.innerWidth - m.width - 4));
-      // Whiterook's menus always open downward; only pull one up if it would run off the page.
+      // Menus always open downward; only pull one up if it would run off the page.
       const top = Math.max(4, Math.min(a.bottom + 4, window.innerHeight - m.height - 4));
       menu.style.top = `${top}px`;
       menu.style.left = `${left}px`;
@@ -134,7 +134,7 @@ export function inputValue(el) {
   return el.value;
 }
 
-// ---- an in-page modal (Whiterook's small windows: spell lookup, learned spells) ----
+// ---- an in-page modal (small windows: spell lookup, learned spells) ----
 export function modal({ title, body, onAction, onRender }) {
   close();
   const wrap = document.createElement('div');

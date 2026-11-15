@@ -1,9 +1,9 @@
-// Whiterook's Home Brew window (module/apps/homebrew-settings.mjs, homebrew-*.hbs) and Currency menu,
+// The Home Brew window (the Foundry original's module/apps/homebrew-settings.mjs, homebrew-*.hbs) and Currency menu,
 // as the system's settings page: Tavern Moot draws it in the system's section of the Game System page,
 // for the GM, sized to its content (ADR 0110). The registries live in the package store's `homebrew`
 // area (GM writes, everyone reads), where the sheets and the rules script read them live. Every change
-// saves at once; rows without a key are dropped and keys are slugified, as in Whiterook.
-import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, slugify } from '../shared/config.js';
+// saves at once; rows without a key are dropped and keys are slugified, as in the original.
+import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, slugify } from '../shared/config.js';
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
@@ -47,7 +47,15 @@ function magic() {
 }
 function combat() {
   return `<div class="homebrew-settings-body"><p class="hint">The base die for attacks, saving throws and ability checks.</p><div class="sidebar-field"><label>Base attack die</label>
-    <input type="text" data-single="baseAttackDie" value="${esc(hb.baseAttackDie)}" placeholder="1d20" /><p class="hint">e.g. 1d20, 3d6, 2d10. Every attack, save and save-resolved ability rolls this.</p></div></div>`;
+    <input type="text" data-single="baseAttackDie" value="${esc(hb.baseAttackDie)}" placeholder="1d20" /><p class="hint">e.g. 1d20, 3d6, 2d10. Every attack, save and save-resolved ability rolls this.</p></div>
+  <div class="sidebar-field"><label>Initiative</label>
+    <select data-single="initiative">${options(INITIATIVE_STYLES, hb.initiative)}</select>
+    <p class="hint">${hb.initiative === 'individual' ? 'Each combatant rolls 1d6 plus their DEX adjustment (creatures and others roll 1d6) and acts in that order, still in each phase.' : 'One roll for each side, again every round; the highest side acts first.'}</p></div>
+  ${hb.initiative === 'individual' ? `<div class="sidebar-field"><label>DEX adjustment</label><select data-single="initiativeMod">${options(INITIATIVE_MODS, hb.initiativeMod)}</select></div>` : ''}
+  <div class="sidebar-field"><label>Ties</label>
+    <select data-single="ties">${options(INITIATIVE_TIES, hb.ties)}</select>
+    <p class="hint">${hb.ties === 'together' ? 'Tied sides share each phase: both move, then both shoot, cast and fight.' : 'Tied rolls are rolled again.'} Either way, those with a tie-break (Dolmenwood humans' Decisiveness: an effect adding to Bonuses ▸ Initiative tie-break) act first on a tie.</p></div>
+  <p class="hint">These apply to combats made from now on, and show in Campaign settings ▸ Homebrew ▸ Combat, unless the GM has made the rules there the campaign's own.</p></div>`;
 }
 function currency() {
   return `<div class="homebrew-settings-body"><p class="hint">Denominations for item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp.</p>
@@ -62,12 +70,12 @@ const general = () => `<div class="homebrew-settings-body"><div class="sidebar-f
     <select data-single="movementRules">${options(MOVEMENT_RULES, hb.movementRules)}</select>
     <p class="hint">How a character's base movement (feet per exploration turn) becomes its speed on each movement scale. With 120':</p>
     <p class="hint">${Object.keys(MOVEMENT_RULES).map((k) => `<b>${esc(MOVEMENT_RULES[k])}:</b> ${esc(speedsLine(speedsOf({ base: 120 }, k)))}`).join('<br />')}</p>
-    <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'); the importer stores it that way.</p></div>
+    <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'): record base movement as Speed × 3.</p></div>
   <div class="sidebar-field"><label>Encumbrance</label>
     <select data-single="encumbranceRules">${options(ENCUMBRANCE_RULES, hb.encumbranceRules)}</select>
     <p class="hint">${esc(ENCUMBRANCE_HINTS[hb.encumbranceRules] ?? '')} Readied items are equipped; everything else not dropped is stowed. Coins weigh 1 coin each.</p></div>
   ${['bx-basic', 'bx-weight', 'weight', 'armour'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Item weights are in</label>
-    <select data-single="weightUnit">${options(WEIGHT_UNITS, hb.weightUnit)}</select><p class="hint">The importer writes pounds.</p></div>` : ''}
+    <select data-single="weightUnit">${options(WEIGHT_UNITS, hb.weightUnit)}</select><p class="hint">Pounds are 10 coins to the pound.</p></div>` : ''}
   ${['bx-weight', 'weight'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Adventuring gear counts as (coins)</label>
     <input type="number" data-single="gearAllowance" value="${esc(hb.gearAllowance)}" min="0" step="10" />
     <p class="hint">0 weighs every item. Otherwise gear, containers and ammunition aren't weighed and count as this much together (OSE 80, Dolmenwood 100); armour, weapons and treasure are still weighed.</p></div>` : ''}
@@ -86,7 +94,7 @@ const ENCUMBRANCE_HINTS = {
 
 function render() {
   const bodies = { general, magic, combat, currency };
-  // Whiterook's vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
+  // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
     ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
@@ -101,7 +109,7 @@ function render() {
   }
 }
 
-// ---- saving (Whiterook's #onSubmit rules) ----
+// ---- saving (the original's #onSubmit rules) ----
 const toKey = (t) => slugify(t);
 function clean() {
   const keyed = (rows, extra) => rows.map((r) => ({ ...r, key: toKey(r.key), label: String(r.label ?? '').trim() })).filter((r) => r.key).map((r) => ({ ...r, label: r.label || r.key, ...extra?.(r) }));
@@ -115,6 +123,9 @@ function clean() {
     scoreTables: keyed(hb.scoreTables, (t) => ({ rows: (t.rows ?? []).map((r) => ({ min: Math.trunc(Number(r.min)) || 0, chance: Math.min(100, Math.max(0, Math.trunc(Number(r.chance)) || 0)), slots: String(r.slots ?? '').trim() })) })),
     currencies: keyed(hb.currencies, (c) => ({ value: Math.max(0, Number(c.value) || 0) })),
     baseAttackDie: validDie(hb.baseAttackDie),
+    initiative: hb.initiative in INITIATIVE_STYLES ? hb.initiative : 'side',
+    initiativeMod: hb.initiativeMod in INITIATIVE_MODS ? hb.initiativeMod : 'bx',
+    ties: hb.ties in INITIATIVE_TIES ? hb.ties : 'together',
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
     encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
@@ -165,7 +176,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie'], currency: ['currencies'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);

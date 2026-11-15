@@ -1,13 +1,14 @@
 /// <reference path="./sdk/tavern-rules.d.ts" />
-// The Whiterook rules on Tavern Moot. `prepare` is WhiterookCharacter#prepareDerivedData; the actions
+// The OSR rules on Tavern Moot. `prepare` is the Foundry original's prepareDerivedData; the actions
 // are the character sheet's roll handlers (saves, weapons, abilities, spells, learning, level up,
 // XP), run on the server so their rolls and cards are trusted. Shared logic lives in ./shared/.
 import {
   ABILITIES, ABILITY_ABBR, SAVES, WEAPON_QUALITIES, WEAPON_MODES, getModifier, getSystemShock, signed, normalizeSlug, REFRESH_PERIODS,
+  dexInitiative,
 } from './shared/config.js';
 import {
   homebrewOf, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
-  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel,
+  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
@@ -49,6 +50,22 @@ tavern.documents.prepare('osr.character', (doc) => {
     out.abilities[key] = { base, bonus, effective, mod: getModifier(effective), sources: effectSources(doc.effects, `abilities.${key}.bonus`) };
   }
   out.abilities.con.systemShock = getSystemShock(out.abilities.con.effective);
+
+  // Initiative (Home Brew ▸ Combat): the DEX adjustment individual initiative adds (`mod`, with effects on
+  // `bonuses.initiative`), and a tie-break (effects on `bonuses.initiativeTiebreak`: Dolmenwood humans'
+  // Decisiveness), which the combat rules read as `@derived.initiative.mod` and `.tiebreak`.
+  {
+    const dex = out.abilities.dex;
+    const base = hb.initiativeMod === 'dex' ? dex.mod : dexInitiative(dex.effective);
+    const bonus = effectSources(doc.effects, 'bonuses.initiative');
+    const tiebreak = effectSources(doc.effects, 'bonuses.initiativeTiebreak');
+    out.initiative = {
+      mod: base + bonus.reduce((n, s) => n + s.value, 0),
+      tiebreak: tiebreak.reduce((n, s) => n + s.value, 0),
+      sources: [{ label: 'DEX', value: base }, ...bonus],
+      tiebreakSources: tiebreak,
+    };
+  }
 
   // Resource pool bonuses: effects on `bonuses.resource.<slug>`.
   out.resourceBonuses = {};
@@ -232,8 +249,24 @@ tavern.hooks.before('token.create', (p) => {
   return { ...p, data: { ...p.data, hp: { ...(p.data.hp ?? {}), value: hp, max: hp } } };
 });
 
+// ---- a party splitting: each rider placed on their Default ride (TM ADR 0130) ----
+// The Default ride is the companion in the `mount` role with them (the party sheet's Travel tab).
+// Not in a dungeon (exploration scale): the horses wait outside. Core picks the way (Ride a
+// creature, Drive a vehicle); one that doesn't allow it leaves the rider standing beside it.
+tavern.hooks.before('party.split', (p) => {
+  if (p.scale === 'exploration') return undefined;
+  const placed = new Set(p.placing.map((x) => x.actorId));
+  const rides = (p.party?.data?.companions ?? []).filter((c) => c.role === 'mount' && c.with && placed.has(c.actorId));
+  if (!rides.length) return undefined;
+  const placing = p.placing.map((x) => {
+    const ride = x.riding ? null : rides.find((c) => c.with === x.actorId);
+    return ride ? { ...x, riding: ride.actorId } : x;
+  });
+  return { ...p, placing };
+});
+
 // ---- weapons ----
-tavern.actions.register('weapon', (ctx) => {
+function weaponAction(ctx) {
   const actor = charOf(ctx);
   const weapon = heldDoc(ctx.args.itemId);
   const w = weapon.data;
@@ -264,7 +297,9 @@ tavern.actions.register('weapon', (ctx) => {
   const ammoAttack = Number(ammo?.data.attackBonus) || 0;
   const footer = [];
   let attack = abilityMod + (Number(w.attackBonus) || 0) + ammoAttack + modifier;
-  if (!quick) {
+  // The class's attack bonus and the character's Melee / Missile bonuses apply to every attack;
+  // a quick attack (the sheet's Attack) only leaves out the modifier and picks the selected ammunition.
+  {
     const pool = isMelee ? Number(actor.data.bonuses?.attackMelee) || 0 : Number(actor.data.bonuses?.attackMissile) || 0;
     const classAttack = actor.derived.attack?.value ?? 0;
     attack += classAttack + pool;
@@ -276,7 +311,7 @@ tavern.actions.register('weapon', (ctx) => {
   if (w.attackBonus) footer.push(`${weapon.name} ${signed(w.attackBonus)}`);
   if (ammoAttack) footer.push(`${ammo.name} ${signed(ammoAttack)}`);
 
-  // One damage value (Whiterook's S/M vs L split is simplified away). DEX never adds damage.
+  // One damage value (the original's S/M vs L split is simplified away). DEX never adds damage.
   const damage = mode === 'melee' ? w.melee?.damage : mode === 'thrown' ? w.thrown?.damage : ammoRow?.damage;
   const flat = (Number(w.damageBonus) || 0) + (Number(ammo?.data.damageBonus) || 0) + (mode === 'missile' ? 0 : ab.str.mod);
   const rolls = [{ formula: attack ? `${die()} + ${attack}` : die(), label: 'Attack' }];
@@ -295,13 +330,14 @@ tavern.actions.register('weapon', (ctx) => {
   // Apply buttons (as @damage's), which hit the presser's targets when pressed.
   const { targets, refs } = currentTargets(ctx);
   const result = rolledCard({
-    title: weapon.name, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}${quick ? '' : ' (full)'}`, rows: footerRows(footer),
+    title: weapon.name, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}`, rows: footerRows(footer),
     ...(refs.length ? { targets: refs } : {}),
   }, rolls);
   if (targets.length) markHits(result.messageId, targets, result.totals[0]);
   if (damage && result.totals[1] > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', result.totals[1]) });
   return result;
-});
+}
+tavern.actions.register('weapon', weaponAction);
 
 // ---- abilities ----
 tavern.actions.register('ability', (ctx) => {
@@ -377,7 +413,7 @@ function booksAndSpells(actorId) {
     .filter((i) => mine(i.id)).map((i) => tavern.documents.get(i.id)).filter(Boolean);
 }
 
-tavern.actions.register('cast', (ctx) => {
+function castAction(ctx) {
   const { actor, spell, summary, cls, castings, entry } = castingContext(ctx);
   const s = spell.data;
   const level = Number(s.level) || 1;
@@ -419,15 +455,17 @@ tavern.actions.register('cast', (ctx) => {
   castings[summary.id] = entry;
   if (method.resource !== 'unlimited') saveCastings(cls, castings);
   const time = s.castingTimeValue > 0 ? `Casting time: ${s.castingTimeValue} ${s.castingTimeUnit}` : '';
+  const undeclared = undeclaredNote(actor.id);
   return tavern.chat.card({
     // Its description's embeds become buttons on the card; @level / @casterlevel are this spell's and this casting's.
     title: spell.name, subtitle: `Level ${level} · ${cls.name}`,
     text: bakeLevels(s.description, { ...formulaVars(actor, spell), level, casterlevel: summary.castingLevel || formulaVars(actor, spell).casterlevel }) || undefined,
-    rows: footerRows([time, footer].filter(Boolean)),
+    rows: [...footerRows([time, footer].filter(Boolean)), ...(undeclared ? [{ label: 'Combat', value: undeclared, tone: 'warning' }] : [])],
     // Who the caster targeted, for its embeds (@save, @attack) whoever presses them (a GM rolling the saves).
     ...posterTargets(),
   });
-});
+}
+tavern.actions.register('cast', castAction);
 
 tavern.actions.register('learn', (ctx) => {
   const { actor, spell, summary, cls, castings, entry } = castingContext(ctx);
@@ -475,6 +513,7 @@ tavern.actions.register('levelup', (ctx) => {
   tavern.documents.update(cls.id, [{ op: 'set', path: 'level', value: newLevel }]);
   tavern.documents.update(actor.id, [{ op: 'inc', path: 'hp.max', by: gained }, { op: 'inc', path: 'hp.value', by: gained }]);
   tavern.chat.updateCard(messageId, { tone: 'success', rows: [{ label: 'HP gained', value: `+${gained}` }, { label: '', value: `CON ${signed(conMod)}${divisor > 1 ? ` · ÷${divisor} classes` : ''}` }] });
+  syncGrants(actor.id); // also on the update's hook; doing it here shows the new abilities at once
   return { gained };
 });
 
@@ -501,12 +540,82 @@ tavern.actions.register('distribute', (ctx) => {
   return { share, gained };
 });
 
-// ---- effects (pages can't add or remove effects themselves) ----
-tavern.actions.register('effect-save', (ctx) => {
-  const target = String(ctx.args.targetId || ctx.doc?.id || '');
-  if (!target) return { error: 'No document.' };
-  return { id: tavern.effects.add(target, ctx.args.effect) };
+// ---- abilities a class or ancestry grants, by level ----
+// A Class or Ancestry holds its abilities as templates, each with the level that grants it
+// (`grantLevel`). On a character the class keeps its templates (nested, so their effects don't
+// apply), and each one reached is copied onto the character beside it: marked `grantedBy` the
+// class and `grantedFrom` the template. A class's level counts for its abilities; for an
+// ancestry's, the character's level (their highest active class; a creature's own level).
+// Copies come and go as the level does, and go with their template or their class.
+const GRANTER_TYPES = ['osr.class', 'osr.ancestry'];
+const heldBy = (type, parentId) => tavern.documents.list({ type }).filter((x) => x.parentId === parentId)
+  .map((x) => tavern.documents.get(x.id)).filter(Boolean);
+
+function syncGrants(actorId) {
+  const actor = actorId ? tavern.documents.get(actorId) : null;
+  if (!actor || !['osr.character', 'osr.creature'].includes(actor.type)) return 0;
+  const classes = heldBy('osr.class', actorId);
+  const active = classes.filter((c) => c.data.active !== false);
+  const ownLevel = active.length ? Math.max(...active.map((c) => Number(c.data.level) || 0)) : Number(actor.data.level) || 1;
+  const granters = [...classes, ...heldBy('osr.ancestry', actorId)];
+  const owned = heldBy('osr.ability', actorId);
+  const templates = new Set();
+  let changed = 0;
+  for (const g of granters) {
+    const level = g.type === 'osr.class' ? Number(g.data.level) || 0 : ownLevel;
+    const add = [];
+    for (const t of heldBy('osr.ability', g.id)) {
+      templates.add(t.id);
+      const copies = owned.filter((a) => a.data.grantedFrom === t.id);
+      if ((Number(t.data.grantLevel) || 1) <= level) { if (!copies.length) add.push(t); }
+      else for (const c of copies) { tavern.documents.delete(c.id); changed++; }
+    }
+    if (!add.length) continue;
+    const entries = (withFlags) => add.map((t) => ({ id: t.id, type: t.type, name: t.name, data: { ...t.data, grantedBy: g.id, grantedFrom: t.id }, ...(withFlags ? { flags: t.flags ?? {} } : {}) }));
+    try { tavern.documents.createMany(entries(true), { into: actorId }); } catch { tavern.documents.createMany(entries(false), { into: actorId }); }
+    changed += add.length;
+  }
+  // A copy whose template has gone (deleted while this ran, or before).
+  const granterIds = new Set(granters.map((g) => g.id));
+  for (const a of owned) {
+    if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) { tavern.documents.delete(a.id); changed++; }
+  }
+  return changed;
+}
+
+tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
+
+tavern.hooks.on('document.updated', ({ doc, previous }) => {
+  if (!doc?.parentId) return;
+  // A class's level (or its being active) changed: its abilities, and the ancestry's.
+  if (doc.type === 'osr.class') {
+    if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active) syncGrants(doc.parentId);
+    return;
+  }
+  // A template's level changed, in a class or ancestry a character has.
+  if (doc.type === 'osr.ability' && doc.data?.grantLevel !== previous?.data?.grantLevel) {
+    const holder = tavern.documents.get(doc.parentId);
+    if (holder && GRANTER_TYPES.includes(holder.type) && holder.parentId) syncGrants(holder.parentId);
+  }
 });
+
+// However a class or ancestry goes, its copies go too; and a template's copies go with it.
+tavern.hooks.on('document.deleted', ({ doc }) => {
+  if (doc?.type === 'osr.ability' && doc.parentId) {
+    const holder = tavern.documents.get(doc.parentId);
+    if (!holder || !GRANTER_TYPES.includes(holder.type) || !holder.parentId) return;
+    for (const a of heldBy('osr.ability', holder.parentId)) if (a.data.grantedFrom === doc.id) tavern.documents.delete(a.id);
+    return;
+  }
+  if (!GRANTER_TYPES.includes(doc?.type)) return;
+  for (const a of tavern.documents.list({ type: 'osr.ability' })) {
+    if (doc.parentId && a.parentId !== doc.parentId) continue; // its copies sit beside it, on the character
+    const ability = tavern.documents.get(a.id);
+    if (ability?.data?.grantedBy === doc.id) tavern.documents.delete(a.id);
+  }
+});
+
+// ---- effects: added and edited in core's editor (tavern.ui.editEffect); removed here ----
 tavern.actions.register('effect-remove', (ctx) => ({ removed: tavern.effects.remove(String(ctx.args.targetId), String(ctx.args.effectId)) }));
 
 // ---- refresh: casting, resources and ability uses on a period (the game clock, a sheet's Refresh) ----
@@ -614,20 +723,28 @@ tavern.actions.register('refresh', (ctx) => {
 export const SHARES = { none: 0, '1/5': 0.2, '1/4': 0.25, '1/3': 1 / 3, '2/5': 0.4, '1/2': 0.5, '3/5': 0.6, '2/3': 2 / 3, '3/4': 0.75, '4/5': 0.8, full: 1 };
 const shareOf = (v, d = 1) => (typeof v === 'string' && v in SHARES ? SHARES[v] : d);
 
-/** perHead = floor(total / headcount); each gets floor(perHead x share), then x (100 + modifier) / 100. */
+/** perHead = floor(total / headcount); each gets floor(perHead x share). Prime Requisite applies later, as they distribute. */
 export function splitXp(total, members) {
   const perHead = Math.floor(total / Math.max(1, members.length));
-  return members.map((m) => ({ id: m.id, name: m.name, xp: Math.floor((Math.floor(perHead * m.xpShare) * (100 + m.modifier)) / 100) }));
+  return members.map((m) => ({ id: m.id, name: m.name, xp: Math.floor(perHead * m.xpShare) }));
 }
 
+/**
+ * Who shares a party's XP: its character members, and the character retainers travelling with them
+ * (companions in the `retainer` role, of a member still in it). Retainers take their shares from
+ * the party sheet (`flags.osr.retainers`); so does a member still marked `retainer` there, from
+ * before retainers were companions.
+ */
 function partyMembers(party) {
   const splits = party.flags?.osr?.retainers ?? {};
-  return (party.data.members ?? []).map((id) => tavern.documents.get(id)).filter((a) => a && a.type === 'osr.character').map((a) => {
-    const retainer = splits[a.id]?.retainer ?? false;
+  const memberIds = party.data.members ?? [];
+  const retainerIds = (party.data.companions ?? []).filter((c) => c.role === 'retainer' && memberIds.includes(c.with)).map((c) => c.actorId);
+  const hired = new Set(retainerIds);
+  return [...new Set([...memberIds, ...retainerIds])].map((id) => tavern.documents.get(id)).filter((a) => a && a.type === 'osr.character').map((a) => {
+    const retainer = hired.has(a.id) || (splits[a.id]?.retainer ?? false);
     return {
       id: a.id, name: a.name, retainer,
       xpShare: retainer ? shareOf(splits[a.id]?.xpShare) : 1, lootShare: retainer ? shareOf(splits[a.id]?.lootShare) : 1,
-      modifier: Number(splits[a.id]?.xpModifier) || 0,
       treasureXp: a.derived?.treasure?.unawardedXp ?? 0,
     };
   });
@@ -677,7 +794,7 @@ tavern.actions.register('award-xp', (ctx) => {
   return awardXp(ctx.doc, Number(ctx.args.monsterXp) || 0);
 });
 
-// ---- creature and vehicle (kept from the first pass until they get Whiterook-style sheets) ----
+// ---- creature and vehicle (kept from the first pass until they get sheets like the character's) ----
 tavern.rolls.register('damage', (doc, ctx) => {
   const row = doc.data.attacks?.[ctx.row ?? 0];
   return { formula: row?.attackDamage || '1d6', label: `${row?.attackName || 'Attack'} damage` };
@@ -698,7 +815,7 @@ tavern.documents.prepare('osr.creature', (doc) => ({
   speeds: speedsOf(doc.data.movement, homebrew().movementRules),
 }));
 
-// ---- embeds (ADR 0111): Whiterook's enrichers, @attack / @damage / @heal / @save, and B/X extras ----
+// ---- embeds (ADR 0111): the original's enrichers, @attack / @damage / @heal / @save, and B/X extras ----
 const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
 
 /** The actor an embed acts for: the text's document if it's an actor, else the actor holding it (a spell in a book). */
@@ -740,7 +857,7 @@ function rollForTarget(messageId, index, formula, label) {
   }
 }
 
-/** Buttons that apply a rolled amount to the presser's targets at the moment they press (Whiterook's Apply). */
+/** Buttons that apply a rolled amount to the presser's targets at the moment they press (the original's Apply). */
 function applyButtons(kind, amount) {
   if (kind === 'heal') return [{ label: `Apply heal (${amount})`, action: 'apply-hp', args: { kind, amount, mult: 1 }, who: 'all' }];
   return [
@@ -822,7 +939,7 @@ tavern.actions.register('embed-save', (ctx) => {
   const { actor: self, item } = embedContext(ctx);
   const { targets, refs } = currentTargets(ctx);
   // Each target saves with its own numbers (the bonus formula reads the target's level and scores, as
-  // in Whiterook). With no one targeted, the character the text is about saves.
+  // in the original). With no one targeted, the character the text is about saves.
   const savers = targets.length ? targets.map((t) => targetDoc(t)) : self ? [self] : [];
   if (!savers.length) return { error: 'Target who must save (or speak as a character).' };
   const { messageId } = tavern.chat.card({
@@ -856,7 +973,7 @@ tavern.actions.register('embed-save', (ctx) => {
     tavern.chat.updateCard(messageId, need === null ? { rows: [{ label: 'Target', value: `No ${SAVES[key]} save` }] }
       : { tone: ok ? 'success' : 'danger', rows: [{ label: `Target ${need}`, value: ok ? 'Saved' : 'Failed', tone: ok ? 'success' : 'danger' }] });
   });
-  // Whiterook's Target Passed / Target Failed: re-target just that group (when there's one of each),
+  // The original's Target Passed / Target Failed: re-target just that group (when there's one of each),
   // e.g. before a follow-up @damage's Apply or a status from the token menu.
   if (counts.passed && counts.failed) {
     tavern.chat.updateCard(messageId, { buttons: [
@@ -962,4 +1079,261 @@ tavern.actions.register('embed-xp', (ctx) => {
   const party = tavern.parties.active();
   if (!party) return { error: 'There is no active party.' };
   return awardXp(party, amount, { treasure: false, label: embedLabel(ctx, '') });
+});
+
+// ---- combat (ADR 0117, 0118) ----
+// tavern.json `combat` runs each round as Declarations (cast a spell or rune, retreat from melee) →
+// Initiative → each side: Movement, Missile, Magic (only if someone on it declared `cast`), Melee →
+// Morale. Home Brew ▸ Combat sets initiative and ties for new combats here; a GM's own rules in
+// Campaign settings ▸ Homebrew ▸ Combat still win. Tie-breaks (`@derived.initiative.tiebreak`) are in
+// tavern.json.
+tavern.hooks.before('combat.rules', (payload) => {
+  const hb = homebrew();
+  const rules = payload.rules ?? {};
+  const individual = hb.initiative === 'individual';
+  return {
+    ...payload,
+    rules: {
+      ...rules,
+      initiative: {
+        ...rules.initiative,
+        mode: individual ? 'individual' : 'group',
+        // `??`: creatures, and actors of other systems, have no initiative adjustment.
+        formula: individual ? '1d6 + @derived.initiative.mod ?? 0' : '1d6',
+        ties: hb.ties,
+      },
+    },
+  };
+});
+
+/** A note for a spell's card when its caster is fighting and didn't declare a spell this round. */
+function undeclaredNote(actorId) {
+  for (const ref of tavern.documents.list({ type: 'core.combat' })) {
+    const data = tavern.combat.get(ref.id)?.data;
+    if (!data || data.state !== 'running' || !(data.round > 0)) continue;
+    const c = (data.combatants ?? []).find((x) => x.actorId === actorId);
+    if (!c) continue;
+    const canDeclare = (data.rules?.phases ?? []).some((p) => (p.actions ?? []).some((a) => a.id === 'cast'));
+    return canDeclare && !(data.declarations?.[c.id] ?? []).includes('cast') ? 'Not declared this round' : '';
+  }
+  return '';
+}
+
+// ---- the combat toolbar (ADR 0120) ----
+// tavern.json `combat.actions` puts buttons on core's combat toolbar, by phase: Done moving (Movement),
+// a weapon's attack (Missile, Melee), a spell (Magic), a creature's attacks. Each but Done moving costs
+// the round's one Action (`economy.pools`), so a combatant who shoots is done for Magic and Melee too;
+// skipping a phase (core's Done) costs nothing. This hook fits them to the combatant: weapons only in
+// the phase their modes suit, spells it could cast now (core finds them in spellbooks: `depth: all`),
+// one button per creature attack routine (keyed, `args.group`), and why one can't be used (no
+// ammunition, no slots). Movement refreshes as each side's Movement starts, and the toolbar shows
+// what's left beside Done moving (`refresh` / `shows: movement`, TM ADR 0121).
+
+/** The beat a combat is at: a section's phase id (`move`, `missile`, `magic`, `melee`), else the phase's. */
+function beatIdOf(data) {
+  const p = data?.rules?.phases?.[data.phase];
+  return p?.children ? p.children[data.part]?.id : p?.id;
+}
+
+/** How a weapon attacks in a phase: Melee in melee; Missile or Thrown (its chosen one first) in missile. */
+function combatWeaponMode(weapon, beatId) {
+  const has = (m) => !!weapon.data.qualities?.[m];
+  if (beatId === 'melee') return has('melee') ? 'melee' : null;
+  if (beatId !== 'missile') return null;
+  const modes = ['missile', 'thrown'].filter(has);
+  return modes.includes(weapon.data.selectedMode) ? weapon.data.selectedMode : modes[0] ?? null;
+}
+
+/** Why a weapon can't attack in a mode now ('' if it can): weaponAction's own checks, asked ahead. */
+function weaponProblem(weapon, mode) {
+  const w = weapon.data;
+  // As the sheet: only a readied weapon attacks (the original's canRoll).
+  if ((w.state ?? 'carried') !== 'readied') return 'Stowed: ready it first';
+  if ((Number(w.quantity) || 0) <= 0) return `No ${weapon.name} left`;
+  if (mode !== 'missile') return '';
+  const ammo = w.selectedAmmo ? tavern.documents.get(w.selectedAmmo) : null;
+  if (!ammo) return 'Choose its ammunition on the sheet';
+  const slug = normalizeSlug(w.missile?.weaponId || weapon.name);
+  const fits = ammo.type === 'osr.ammunition' && (ammo.data.weaponDamages ?? []).some((r) => normalizeSlug(r.weaponId) === slug);
+  if (!fits) return `${ammo.name} doesn't fit`;
+  return (Number(ammo.data.quantity) || 0) > 0 ? '' : `No ${ammo.name} left`;
+}
+
+/** Why a casting can't cast a spell now: `hide` when it isn't one of its spells at all. */
+function castBlock(summary, entry, spell, held, gm = false) {
+  const level = Number(spell.data.level) || 1;
+  if (!canAccess(entry, spell) || level > summary.maxSpellLevel) return { hide: true };
+  const st = spellAvailability(summary, entry, spell, held);
+  if (!st.available) return { hide: true, why: STATE_LABELS[st.state] };
+  if (!spell.data.identified && !gm) return { why: 'Unidentified' };
+  const method = summary.method;
+  if (isPreparing(method)) {
+    const mine = entry.prepared.filter((p) => p.slug === spellSlug(spell) && p.slotLevel === level);
+    return !mine.length ? { hide: true } : mine.some((p) => !p.used) ? {} : { why: 'Prepared copies spent' };
+  }
+  if (method.resource === 'unlimited') return {};
+  if (method.resource === 'perSpell') {
+    const u = spellUseState(summary, entry, spell);
+    return !u.allowance ? { hide: true } : u.left < 1 ? { why: `Spent (${usesLabel(u.max, u.period).toLowerCase()})` } : {};
+  }
+  if (method.resource === 'pool') return poolCost(method, level) > summary.poolMax - entry.pool.used ? { why: 'Not enough points' } : {};
+  return (Number(entry.slotsUsed[level - 1]) || 0) >= (summary.slotsMax[level - 1] ?? 0) ? { why: `No level ${level} slots left` } : {};
+}
+
+/** The spells a character could cast, each by the casting best able to (one that can, if any). */
+function castOptions(actor, gm = false) {
+  const docs = booksAndSpells(actor.id);
+  const held = heldSpellSlugs(docs);
+  const spells = docs.filter((d) => d.type === 'osr.spell');
+  const best = new Map();
+  for (const [castingId, summary] of Object.entries(actor.derived?.casting ?? {})) {
+    const cls = tavern.documents.get(summary.classId);
+    const entry = cls ? castingsOf(cls)[summary.id] : null;
+    if (!entry) continue;
+    for (const spell of spells) {
+      const b = castBlock(summary, entry, spell, held, gm);
+      if (b.hide) continue;
+      const was = best.get(spell.id);
+      if (!was || (was.why && !b.why)) best.set(spell.id, { spell, castingId, why: b.why ?? '' });
+    }
+  }
+  return [...best.values()].sort((a, b) => (Number(a.spell.data.level) || 1) - (Number(b.spell.data.level) || 1) || a.spell.name.localeCompare(b.spell.name));
+}
+
+/**
+ * A creature's attack routines for a phase: its rows by Group (the same group is "and": Claw, Claw,
+ * Bite; another is "or": or Breath; a blank group is one routine), ranged rows in Missile and the
+ * rest in Melee. Each is `{ group, rows: [{ ...row, i }] }`.
+ */
+function creatureRoutines(actor, beatId) {
+  const ranged = (r) => (Number(r.rangeShort) || 0) > 0;
+  const rows = (actor.data.attacks ?? []).map((r, i) => ({ ...r, i }))
+    .filter((r) => (beatId === 'missile' ? ranged(r) : beatId === 'melee' ? !ranged(r) : false));
+  const groups = new Map();
+  for (const r of rows) {
+    const g = String(r.attackGroup ?? '').trim();
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(r);
+  }
+  return [...groups].map(([group, rs]) => ({ group, rows: rs }));
+}
+const routineLabel = (rows) => rows.map((r) => `${Math.max(1, Number(r.numAttacks) || 1) > 1 ? `${r.numAttacks}× ` : ''}${r.attackName || 'Attack'}`).join(', ');
+
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const feet = (n) => `${Math.round(Number(n) || 0)}′`;
+
+tavern.hooks.before('combat.actions', (payload) => {
+  const { data, combatantId } = payload;
+  const gm = payload.actor?.role === 'gm';
+  const c = (data.combatants ?? []).find((x) => x.id === combatantId);
+  const actor = c?.actorId ? tavern.documents.get(c.actorId) : null;
+  if (!actor) return payload;
+  const beatId = beatIdOf(data);
+  const isCharacter = actor.type === 'osr.character';
+  const casting = (data.declarations?.[combatantId] ?? []).includes('cast');
+  const out = [];
+  let options = null;
+  for (const a of payload.actions) {
+    if (a.id === 'moved') {
+      // Core shows the movement left beside it (`shows: movement`); the hint gives the speeds.
+      const s = actor.derived?.speeds ?? {};
+      out.push({
+        ...a,
+        hint: casting
+          ? 'Casting a spell this round: no moving.'
+          : `Encounter ${feet(s.encounter)}${s.running ? `, running ${feet(s.running)}` : ''} a round. Movement is free; this ends your Movement.`,
+      });
+    } else if (a.id === 'shoot' || a.id === 'attack') {
+      // Weapons: characters' only; each in the phase its modes suit.
+      const weapon = isCharacter && a.itemId ? tavern.documents.get(a.itemId) : null;
+      const mode = weapon && weapon.data.state !== 'dropped' ? combatWeaponMode(weapon, beatId) : null;
+      if (!mode) continue;
+      const why = weaponProblem(weapon, mode);
+      out.push({ ...a, hint: `${weapon.name}: ${WEAPON_QUALITIES[mode]}. Uses your action this round.`, ...(why && !a.disabled ? { disabled: why } : {}) });
+    } else if (a.id === 'cast') {
+      // Core offers every spell held (books included); keep those a casting could cast now.
+      if (!isCharacter) continue;
+      options ??= new Map(castOptions(actor, gm).map((o) => [o.spell.id, o]));
+      const o = options.get(a.itemId);
+      if (!o) continue;
+      out.push({
+        ...a,
+        hint: `Level ${Number(o.spell.data.level) || 1}. Uses your action this round.`,
+        ...(a.disabled ? {} : o.why ? { disabled: o.why } : {}),
+      });
+    } else if (a.id === 'creature-missile' || a.id === 'creature-melee') {
+      // One keyed button per attack routine (TM ADR 0121 `key` / `args`).
+      if (actor.type !== 'osr.creature') continue;
+      for (const r of creatureRoutines(actor, beatId).slice(0, 6)) {
+        const names = routineLabel(r.rows);
+        out.push({ ...a, key: `group-${r.group || 'all'}`.slice(0, 40), label: clip(names, 40), args: { group: r.group }, hint: clip(`${names}. Uses its action this round.`, 200) });
+      }
+    } else out.push(a);
+  }
+  return { ...payload, actions: out };
+});
+
+// The toolbar's buttons. Each throws rather than returning an error, so a refused attack or spell
+// isn't counted as the combatant's action.
+const orThrow = (r) => { if (r?.error) throw new Error(r.error); return r; };
+const combatBeat = (ctx) => beatIdOf(tavern.combat.get(String(ctx.args.combatId ?? ''))?.data);
+
+// What the presser chose (TM ADR 0122 `inputs`): from the toolbar's weapon dialog (ui/combat-weapon.html)
+// or the sheet's own (Attack, or M: mode, ammunition, modifier). A mode the phase doesn't allow is
+// refused; none chosen is the phase's own.
+const PHASE_MODES = { missile: ['missile', 'thrown'], melee: ['melee'] };
+tavern.actions.register('combat-weapon', (ctx) => {
+  const weapon = heldDoc(ctx.args.itemId);
+  if ((weapon.data.state ?? 'carried') !== 'readied') throw new Error(`${weapon.name} is stowed: ready it first.`);
+  const beat = combatBeat(ctx);
+  const inputs = ctx.inputs ?? {};
+  const chosen = typeof inputs.mode === 'string' && inputs.mode ? inputs.mode : null;
+  if (chosen && !(PHASE_MODES[beat] ?? []).includes(chosen)) throw new Error(`${WEAPON_QUALITIES[chosen] ?? chosen} attacks aren't made in this phase.`);
+  const mode = chosen && weapon.data.qualities?.[chosen] ? chosen : combatWeaponMode(weapon, beat);
+  if (!mode) throw new Error(`${weapon.name} can't attack in this phase.`);
+  const modifier = Math.max(-50, Math.min(50, Math.trunc(Number(inputs.modifier) || 0)));
+  return orThrow(weaponAction({
+    ...ctx,
+    args: { itemId: weapon.id, mode, modifier, quick: inputs.quick === true, ...(typeof inputs.ammoId === 'string' && inputs.ammoId ? { ammoId: inputs.ammoId } : {}) },
+  }));
+});
+
+tavern.actions.register('combat-cast', (ctx) => {
+  const actor = charOf(ctx);
+  const pick = castOptions(actor, ctx.user?.role === 'gm').find((o) => o.spell.id === ctx.args.itemId);
+  if (!pick) throw new Error("That spell can't be cast now.");
+  if (pick.why) throw new Error(`${pick.spell.name}: ${pick.why}.`);
+  return orThrow(castAction({ ...ctx, args: { itemId: pick.spell.id, castingId: pick.castingId } }));
+});
+
+tavern.actions.register('combat-creature', (ctx) => {
+  const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
+  if (actor?.type !== 'osr.creature') throw new Error('Only creatures attack this way.');
+  const group = String(ctx.args.group ?? '');
+  const rows = creatureRoutines(actor, combatBeat(ctx)).find((r) => r.group === group)?.rows ?? [];
+  if (!rows.length) throw new Error(`${actor.name} has no such attacks in this phase.`);
+  const { targets, refs } = currentTargets(ctx);
+  const messages = [];
+  for (const row of rows) {
+    const bonus = Number(row.attackBonus) || 0;
+    const count = Math.min(10, Math.max(1, Number(row.numAttacks) || 1));
+    // An attack rolls to hit; anything else (a breath, a gaze) only its damage, if it has dice.
+    const attacks = (row.attackType ?? 'attack') === 'attack';
+    const dice = /\d*d\d+/i.test(String(row.attackDamage ?? ''));
+    for (let n = 1; n <= count; n++) {
+      const rolls = attacks ? [{ formula: bonus ? `${die()} + ${bonus}` : die(), label: 'Attack' }] : [];
+      if (dice) rolls.push({ formula: row.attackDamage, label: 'Damage' });
+      const result = rolledCard({
+        title: `${row.attackName || 'Attack'}${count > 1 ? ` (${n}/${count})` : ''}`,
+        subtitle: actor.name,
+        ...(row.attackEffect ? { rows: [{ label: 'Effect', value: row.attackEffect }] } : {}),
+        ...(refs.length ? { targets: refs } : {}),
+      }, rolls);
+      if (attacks && targets.length) markHits(result.messageId, targets, result.totals[0]);
+      const damage = dice ? result.totals[attacks ? 1 : 0] : 0;
+      if (damage > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', damage) });
+      messages.push(result.messageId);
+    }
+  }
+  return { messages };
 });

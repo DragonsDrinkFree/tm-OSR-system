@@ -1,4 +1,4 @@
-// Whiterook's container helpers (module/helpers/containers.mjs), ported to Tavern Moot's real nesting:
+// The container helpers (the Foundry original's module/helpers/containers.mjs), ported to Tavern Moot's real nesting:
 // a container holds its contents (their `parentId` is the container), so no `system.container` field
 // is needed. Pure functions over plain documents ({ id, type, name, parentId, data }).
 import { PHYSICAL_TYPES } from './config.js';

@@ -1,4 +1,4 @@
-// The Whiterook character sheet (module/sheets/character-sheet.mjs + templates/actor/parts/*), as a
+// The OSR character sheet (ported from the Foundry original's module/sheets/character-sheet.mjs + templates/actor/parts/*), as a
 // Tavern Moot page. Markup mirrors the Handlebars templates class for class, so the ported stylesheet
 // applies; rolls go through the rules script's actions so they're trusted and post cards.
 import {
@@ -37,6 +37,34 @@ const shownName = (i) => (revealed(i) ? i.name : i.data.unidentifiedName || (i.t
 const periodLabel = (period, custom) => (!period ? '' : period === 'custom' ? custom || 'Custom' : REFRESH_PERIODS[period] ?? period);
 const pct = (cur, req) => (req > 0 ? Math.max(0, Math.min(100, Math.round((cur / req) * 100))) : 0);
 
+/**
+ * A weapon attack as the character's combat action (TM ADR 0122): when it's acting in a running
+ * combat and the toolbar offers this weapon now (Shoot in Missile, Attack in Melee) in the mode
+ * chosen, use that action with the sheet's inputs, so it counts as the round's action. True if it
+ * did (or was refused there, said so); false to roll it as an ordinary attack.
+ */
+const PHASE_ACTION = { shoot: ['missile', 'thrown'], attack: ['melee'] };
+async function combatAttack(it, inputs) {
+  try {
+    for (const ref of await tavern.documents.list({ type: 'core.combat' })) {
+      const data = (await tavern.combat.get(ref.id))?.data;
+      if (data?.state !== 'running') continue;
+      const c = (data.combatants ?? []).find((x) => x.actorId === S.doc.id);
+      if (!c) continue;
+      const offers = (await tavern.combat.actions(ref.id, [c.id]))?.[c.id] ?? [];
+      const offer = offers.find((a) => a.itemId === it.id && PHASE_ACTION[a.id]);
+      // A chosen mode must fit the phase (M); a quick Attack takes the phase's own.
+      const mode = inputs.mode ?? null;
+      if (!offer || (mode && !PHASE_ACTION[offer.id].includes(mode))) return false;
+      if (offer.disabled) { toast(`${it.name}: ${offer.disabled}`); return true; }
+      const clean = Object.fromEntries(Object.entries(inputs).filter(([, v]) => v !== '' && v != null));
+      await guard(tavern.combat.act(ref.id, { op: 'use', combatantId: c.id, actionId: offer.id, itemId: it.id, inputs: clean }));
+      return true;
+    }
+  } catch { /* no combat API here: an ordinary attack */ }
+  return false;
+}
+
 // ---------------------------------------------------------------- context (_prepareContext)
 function context() {
   const d = S.doc.data;
@@ -74,7 +102,10 @@ function context() {
     return { id: i.id, name: i.name, img: i.data.img, slug, value: Number(i.data.value) || 0, max: (Number(i.data.max) || 0) + (der.resourceBonuses?.[slug]?.value ?? 0), period: i.data.period, periodLabel: periodLabel(i.data.period, i.data.customLabel) };
   });
   const resBySlug = new Map(ctx.resources.map((r) => [r.slug, r]));
-  ctx.abilityRows = items.filter((i) => i.type === 'osr.ability').map((i) => {
+  // An ability inside a class or ancestry is a template for a level not reached yet (or the
+  // source of a copy beside it): not one of theirs.
+  const granterIds = new Set(items.filter((i) => i.type === 'osr.class' || i.type === 'osr.ancestry').map((i) => i.id));
+  ctx.abilityRows = items.filter((i) => i.type === 'osr.ability' && !granterIds.has(i.parentId)).map((i) => {
     const a = i.data;
     const costs = (a.costs ?? []).filter((c) => c.slug).map((c) => {
       const res = resBySlug.get(normalizeSlug(c.slug));
@@ -315,8 +346,8 @@ function header(ctx) {
       ${ed() ? `<a class="menu-row-control" data-action="toggleClassActive" title="${cls.active ? 'Disable' : 'Enable'}">${icon(cls.active ? 'toggle-on' : 'toggle-off')}</a><a class="menu-row-control" data-action="deleteItemConfirm" title="Delete">${icon('trash')}</a>` : ''}</div>
     <div class="menu-row-xp"><span class="xp-text">${cls.xp} / ${cls.required}</span><div class="xp-bar mini"><div class="xp-bar-fill" style="width:${cls.pct}%"></div></div></div>
     ${ed() && cls.canLevelUp ? `<button type="button" class="wr-button level-up-btn" data-action="levelUpClass">${icon('angles-up')} Level Up</button>` : ''}</div>`;
+  // The name is core's header's, editable there (tavern.json `header: "full"`, TM ADR 0129).
   return `<header class="sheet-header"><div class="header-fields">
-    <h1 class="charname"><input data-field="__name" type="text" value="${esc(S.doc.name)}" placeholder="Name"${dis(ed())} /></h1>
     <div class="identity-line">
       <div class="slot ancestry-slot" data-drop-target="ancestry"><span class="slot-label">Ancestry:</span>
         ${c.ancestry ? `<span class="slot-box filled" data-item-id="${c.ancestry.id}"><a class="slot-item-name" data-action="editItem">${esc(c.ancestry.name)}</a>${ed() ? `<a class="slot-item-remove" data-action="deleteItemConfirm" title="Delete">${icon('times')}</a>` : ''}</span>`
@@ -673,7 +704,10 @@ const ACTIONS = {
     closeCard(el);
     const it = itemOf(el);
     if (!it) return;
-    if (el.dataset.quick === 'true') return runAction('weapon', { itemId: it.id, quick: true });
+    if (el.dataset.quick === 'true') {
+      if (await combatAttack(it, { quick: true })) return;
+      return runAction('weapon', { itemId: it.id, quick: true });
+    }
     const w = it.data;
     const modes = WEAPON_MODES.filter((m) => w.qualities?.[m]);
     if (!modes.length) return toast(`${it.name} has no attack mode.`);
@@ -686,7 +720,9 @@ const ACTIONS = {
     fields.push({ type: 'number', key: 'modifier', label: 'Modifier', default: 0 });
     const r = await tavern.ui.dialog({ title: `${it.name}: Attack`, fields, buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'roll', label: 'Roll', kind: 'primary' }] });
     if (r?.button !== 'roll') return;
-    runAction('weapon', { itemId: it.id, quick: false, mode: r.values.mode ?? modes[0], ammoId: r.values.ammo ?? '', modifier: Number(r.values.modifier) || 0 });
+    const chosen = { mode: r.values.mode ?? modes[0], ammoId: r.values.ammo ?? '', modifier: Number(r.values.modifier) || 0 };
+    if (await combatAttack(it, chosen)) return;
+    runAction('weapon', { itemId: it.id, quick: false, ...chosen });
   },
   selectAmmo: (el) => { const it = itemOf(el); if (it) setPath(it.id, 'selectedAmmo', el.dataset.ammoId ?? ''); },
   selectWeaponMode: (el) => { const it = itemOf(el); if (it) setPath(it.id, 'selectedMode', el.dataset.mode); },
@@ -800,8 +836,8 @@ const ACTIONS = {
   },
   openPrepareLookup: (el) => { const s = summaryOf(el); const lvl = Number(el.dataset.level); if (s && lvl) openPrepareLookup(s.id, lvl); },
   openLearnedSpells: (el) => { closeCard(el); const s = summaryOf(el); if (s) openLearnedSpells(s.id); },
-  effectCreate: () => editEffect(null),
-  effectEdit: (el) => editEffect((S.doc.effects ?? []).find((e) => e.id === el.closest('[data-effect-id]')?.dataset.effectId)),
+  effectCreate: (el, e) => editEffect(null, e),
+  effectEdit: (el, e) => editEffect(el.closest('[data-effect-id]')?.dataset.effectId, e),
   effectDelete: async (el) => {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) runAction('effect-remove', { targetId: S.doc.id, effectId: id });
@@ -879,26 +915,10 @@ function openLearnedSpells(castingId) {
   });
 }
 
-/** Add or edit one of the character's own effects (bonus pools, ability bonuses, resource maxima). */
-async function editEffect(effect) {
-  const keys = [
-    ...Object.keys(ABILITIES).map((k) => [`abilities.${k}.bonus`, `${ABILITY_ABBR[k]} score`]),
-    ['bonuses.ac', 'AC'], ['bonuses.attack', 'Attack'], ['bonuses.attackMelee', 'Melee attack'], ['bonuses.attackMissile', 'Missile attack'], ['bonuses.magicResist', 'Magic resist'],
-    ...Object.entries(SAVES).flatMap(([k, l]) => [[`bonuses.saves.${k}.always`, `${l} save (always)`], [`bonuses.saves.${k}.optional`, `${l} save (optional)`]]),
-    ...allItems().filter((i) => i.type === 'osr.resource').map((r) => [`bonuses.resource.${normalizeSlug(r.data.identifier || r.name)}`, `${r.name} maximum`]),
-  ];
-  const first = effect?.changes?.[0];
-  const r = await tavern.ui.dialog({
-    title: effect ? 'Edit effect' : 'New effect',
-    fields: [
-      { type: 'text', key: 'name', label: 'Name', default: effect?.name ?? 'New Effect' },
-      { type: 'select', key: 'key', label: 'Changes', options: keys.map(([value, label]) => ({ value, label })), default: first ? String(first.key).replace(/^data\./, '') : 'bonuses.ac' },
-      { type: 'number', key: 'value', label: 'By', default: Number(first?.value) || 1 },
-    ],
-    buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Save', kind: 'primary' }],
-  });
-  if (r?.button !== 'ok') return;
-  runAction('effect-save', { targetId: S.doc.id, effect: { ...(effect ? { id: effect.id } : {}), name: String(r.values.name || 'Effect'), changes: [{ key: `data.${r.values.key}`, mode: 'add', value: Number(r.values.value) || 0 }] } });
+/** Add (no id) or edit one of this document's own effects, in core's effect editor (TM ADR 0130). */
+function editEffect(effectId, e) {
+  const at = e ? { x: e.clientX, y: e.clientY } : undefined;
+  guard(tavern.ui.editEffect(S.doc.id, effectId ?? undefined, at ? { at } : {}));
 }
 
 // ---------------------------------------------------------------- events
@@ -908,12 +928,11 @@ document.addEventListener('click', (e) => {
   const fn = ACTIONS[t.dataset.action];
   if (!fn) return;
   e.preventDefault();
-  fn(t);
+  fn(t, e);
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (!el.closest('#sheet') || !ed()) return;
-  if (el.dataset.field === '__name') return guard(tavern.documents.update(S.doc.id, { name: el.value }));
   if (el.dataset.field) setPath(S.doc.id, el.dataset.field, inputValue(el));
 });
 // Number inputs don't tick on the scroll wheel (the sheet scrolls instead).
@@ -942,7 +961,29 @@ tavern.sheet.onDrop(async (dropped) => {
   }
   const id = await guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
   if (typeof id === 'string' && target) await guard(tavern.documents.move(id, target.id));
+  if (typeof id === 'string' && (dropped.type === 'osr.class' || dropped.type === 'osr.ancestry')) await grantAbilities(dropped.id, id);
 });
+
+/**
+ * A Class or Ancestry just taken: copy the abilities it holds into the copy made here (`into`), with
+ * their levels and flags (so their effects), then have the rules give the character those reached
+ * (`grants-sync`): a copy of each beside the class, marked `grantedBy` it and `grantedFrom` its
+ * template. Later level changes add and remove them (rules: `document.updated`).
+ */
+async function grantAbilities(sourceId, into) {
+  const listed = (await tavern.documents.list({ type: 'osr.ability' })) ?? [];
+  const templates = (await Promise.all(listed.filter((a) => a.parentId === sourceId).map((a) => tavern.documents.get(a.id)))).filter(Boolean);
+  if (!templates.length) return;
+  const entries = (withFlags) => templates.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
+  try {
+    await tavern.documents.createMany(entries(true), { into });
+  } catch {
+    // Flags this sheet may not write: the abilities without their effects, rather than none.
+    await guard(tavern.documents.createMany(entries(false), { into }));
+    toast('Some granted abilities came without their effects.');
+  }
+  await runAction('grants-sync', { actorId: S.doc.id });
+}
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
 tavern.sheet.subscribe((doc) => {

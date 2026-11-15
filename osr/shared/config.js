@@ -1,4 +1,4 @@
-// Whiterook's static configuration (module/helpers/config.mjs), ported. Shared by the rules script
+// The static configuration (the Foundry original's module/helpers/config.mjs), ported. Shared by the rules script
 // and the sheet pages. Labels are plain English for now (a language file can replace them later).
 
 export const ABILITIES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -78,3 +78,11 @@ export const normalizeSlug = (s) => String(s ?? '').trim().toLowerCase();
 
 /** "Fire Ball" -> "fire-ball". */
 export const slugify = (s) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+
+// ---- combat: initiative (Home Brew ▸ Combat; applied to new combats by the `combat.rules` hook) ----
+export const INITIATIVE_STYLES = { side: 'Per side: 1d6 for each side', individual: 'Individual: 1d6 + DEX for each combatant' };
+export const INITIATIVE_MODS = { bx: 'DEX initiative adjustment (B/X, OSE: −2 to +2)', dex: 'DEX modifier (−3 to +3)' };
+export const INITIATIVE_TIES = { together: 'Both sides act at once', reroll: 'Roll again' };
+/** B/X and OSE individual initiative by DEX: 3 −2, 4-8 −1, 9-12 0, 13-17 +1, 18 +2. */
+export const dexInitiative = (score) => (score <= 3 ? -2 : score <= 8 ? -1 : score <= 12 ? 0 : score <= 17 ? 1 : 2);

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Attack</title>
+    <link rel="stylesheet" href="sheet-base.css" />
+    <link rel="stylesheet" href="osr-sheet.css" />
+    <link rel="stylesheet" href="sheet-extra.css" />
+    <style>
+      /* The sheet's item card (itemCard in character.js), standing alone in the dialog. */
+      /* A popover fitted to its content (TM ADR 0125): the page must take its content's height, not
+         the frame's, so sheet-base.css's full-height html/body is undone here. */
+      html, body.wr { height: auto; margin: 0; overflow: hidden; }
+      body.wr { background: var(--wr-bg-raised, var(--wr-bg)); }
+      .cw { padding: 0.4rem; }
+      .wr-actor .cw .item-card { box-shadow: none; }
+      .cw-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.1rem; }
+      .cw-head img { width: 28px; height: 28px; object-fit: contain; border-radius: 3px; }
+      .cw-name { font-weight: 700; color: var(--wr-text); }
+      .cw-phase { font-size: 0.72rem; color: var(--wr-text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+      .cw-mod { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
+      .cw-mod[hidden] { display: none; }
+      .cw-mod label { color: var(--wr-gold); font-weight: 600; }
+      .cw-mod input { width: 4.5em; }
+      .cw-note { font-size: 0.8rem; color: var(--wr-red, #d66); }
+    </style>
+  </head>
+  <body class="wr wr-actor">
+    <div id="cw" class="cw" aria-busy="true">Loading…</div>
+    <script type="module" src="combat-weapon.js"></script>
+  </body>
+</html>

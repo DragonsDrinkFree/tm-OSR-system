@@ -1,7 +1,7 @@
-// The Whiterook item sheet (module/sheets/item-sheet.mjs + templates/item/parts/*) for every OSR item
+// The OSR item sheet (ported from the Foundry original's module/sheets/item-sheet.mjs + templates/item/parts/*) for every OSR item
 // type: class (level chart + spellcasting systems), ancestry, ability, resource, item, armor, weapon,
 // ammunition, container, spell and treasure. Markup mirrors the templates so the ported stylesheet
-// applies. Damage is one formula (Whiterook's S/M and L split is simplified away).
+// applies. Damage is one formula (the original's S/M and L split is simplified away).
 import {
   ABILITY_ABBR, SAVES, REFRESH_PERIODS, ITEM_MATERIALS, ARMOR_TYPES, WEAPON_QUALITIES, AMMO_RECOVERABILITY, CONTAINER_KINDS,
   CASTING_TIME_UNITS, SPELL_LEVELS, SPELL_PERIODS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
@@ -11,7 +11,7 @@ import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
 import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '' };
+const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null };
 const $root = () => document.getElementById('sheet');
 const d = () => S.doc.data;
 const ed = () => !!S.doc.editable;
@@ -28,7 +28,7 @@ const txt = (path, value, extra = '') => `<input type="text" data-field="${path}
 const select = (path, src, value, opts) => `<select data-field="${path}"${dis(ed())}>${options(src, value, opts)}</select>`;
 const checkbox = (path, value, label, enabled = ed()) => `<label class="checkbox-field"><input type="checkbox" data-field="${path}"${chk(value)}${dis(enabled)} /> ${esc(label)}</label>`;
 
-/** A Markdown field shown rendered, with a pencil to edit it (Whiterook's toggled ProseMirror). */
+/** A Markdown field shown rendered, with a pencil to edit it (the original's toggled ProseMirror). */
 function markdown(path, value, label) {
   const editing = S.editing.has(path);
   return `<div class="markdown-edit" data-md="${path}">${label ? `<label class="field-label">${esc(label)}</label>` : ''}
@@ -61,13 +61,16 @@ function header() {
   if (type() === 'osr.treasure' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Value (each)', num('value', s.value, ' min="0" step="any"'))}
     ${field('denomination', 'Denomination', select('denomination', S.hb.currencies.map((c) => ({ key: c.key, label: `${c.label} (${c.key})` })), s.denomination ?? 'gp'))}</div>`;
   const img = picture(s.img || S.doc.picture, type(), 'item-img', 48, hide ? shown : S.doc.name).replace('<img ', '<img data-action="editImage" title="Change picture" ');
-  return `<div class="item-header"><header class="sheet-header">${img}<h1 class="itemname">${hide ? `<span class="unidentified-name">${esc(shown)}</span>` : `<input data-field="__name" type="text" value="${esc(S.doc.name)}" placeholder="Name"${dis(ed())} />`}</h1></header>${rows}</div>`;
+  // The name is core's header's (tavern.json `header: "full"`, TM ADR 0129): editable there, and
+  // the unidentified name to players (the type's `nameHidden`).
+  return `<div class="item-header"><header class="sheet-header">${img}</header>${rows}</div>`;
 }
 
 // ---------------------------------------------------------------- tabs
 function tabList() {
   const t = [['details', 'Details']];
   if (type() === 'osr.class') t.push(['magic', 'Spellcasting']);
+  if (GRANTERS.has(type())) t.push(['grants', 'Abilities']);
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
@@ -298,6 +301,77 @@ function details() {
   }
 }
 
+// ---- class and ancestry: the abilities they grant ----
+const GRANTERS = new Set(['osr.class', 'osr.ancestry']);
+const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
+
+/**
+ * Where this class or ancestry is, and what it grants: the abilities it holds, each with the level
+ * that grants it (`grantLevel`). On a character, the copies they have of them (beside it, marked
+ * `grantedBy` it and `grantedFrom` the template; the rules add and remove them as the level
+ * changes), and any it gave them before levels were tracked (no `grantedFrom`).
+ */
+async function loadGrants() {
+  if (!GRANTERS.has(type())) return;
+  const id = S.doc.id;
+  const mine = ((await tavern.documents.list({ type: type() })) ?? []).find((x) => x.id === id);
+  const holder = mine?.parentId ? await tavern.documents.get(mine.parentId) : null;
+  const actorId = holder && ACTOR_TYPES.has(holder.type) ? holder.id : null;
+  let granted = [];
+  if (actorId) {
+    const near = ((await tavern.documents.list({ type: 'osr.ability' })) ?? []).filter((a) => a.parentId === actorId);
+    granted = (await Promise.all(near.map((a) => tavern.documents.get(a.id)))).filter((a) => a?.data?.grantedBy === id);
+  }
+  if (S.doc?.id !== id) return; // another document opened meanwhile
+  S.grants = { actorId, actorName: holder?.name ?? '', granted };
+  render();
+}
+
+function grantsTab() {
+  const g = S.grants;
+  if (!g) return '<p class="empty-hint">Loading…</p>';
+  const isClass = type() === 'osr.class';
+  const what = isClass ? 'class' : 'ancestry';
+  const levelOf = (a) => Number(a.data?.grantLevel) || 1;
+  const held = (S.doc.children ?? []).filter((k) => k.type === 'osr.ability').sort((a, b) => levelOf(a) - levelOf(b) || a.name.localeCompare(b.name));
+  const has = new Set(g.granted.map((a) => a.data?.grantedFrom).filter(Boolean));
+  const status = (a) => !g.actorId ? '' : has.has(a.id) ? `<span class="grant-status is-granted" title="${esc(g.actorName)} has it">${icon('check')}</span>` : '<span class="grant-status" title="Not reached yet"></span>';
+  const remove = ed() ? `<a class="row-remove" data-action="removeGrant" title="Delete">${icon('times')}</a>` : '';
+  const row = (a) => `<div class="contained-row grant-row" data-contained-id="${esc(a.id)}">${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a>
+    <span class="grant-category">${esc(a.data?.category || '')}</span>
+    <input type="number" class="grant-level" data-grant-level="${esc(a.id)}" min="1" max="99" step="1" value="${levelOf(a)}" title="Granted at level"${ed() ? '' : ' disabled'} />${status(a)}${remove}</div>`;
+  const head = `<div class="contained-row grant-head"><span class="item-icon"></span><span class="contained-name">Ability</span><span class="grant-category"></span><span class="grant-level">Level</span>${g.actorId ? '<span class="grant-status"></span>' : ''}${ed() ? '<span class="row-remove"></span>' : ''}</div>`;
+  const legacy = g.granted.filter((a) => !a.data?.grantedFrom);
+  const legacyRow = (a) => `<div class="contained-row" data-contained-id="${esc(a.id)}">${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a><span class="grant-category">${esc(a.data?.category || '')}</span>${remove}</div>`;
+  const levelWord = isClass ? `the ${what}'s level` : 'their level';
+  return `<fieldset class="resolution-block container-contents-block" data-drop-target="grants"><legend>${g.actorId ? `Grants ${esc(g.actorName)}` : 'Grants'}</legend>
+    ${held.length ? head + held.map(row).join('') : '<p class="empty-hint">No abilities.</p>'}
+    <p class="hint">${g.actorId
+      ? `${icon('check')}: ${esc(g.actorName)} has a copy. The rest come when ${levelWord} reaches theirs, and go if it falls below. Changing the ${what} in the directory doesn't change these.`
+      : `Whoever takes this ${what} gets a copy of each, with its effects, once ${isClass ? 'their level in it' : 'their level'} reaches the ability's. They go when the ${what} is removed.`}</p>
+    ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop abilities here.</p>` : ''}</fieldset>
+    ${legacy.length ? `<fieldset class="resolution-block container-contents-block"><legend>Given earlier</legend>${legacy.map(legacyRow).join('')}
+      <p class="hint">Given before levels were tracked. They go with the ${what}.</p></fieldset>` : ''}`;
+}
+
+/** Copy dropped abilities (with their flags, so their effects) into this class or ancestry, as templates. */
+async function copyAbilities(ids, into) {
+  const docs = (await Promise.all(ids.map((id) => tavern.documents.get(id)))).filter(Boolean);
+  const entries = (withFlags) => docs.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
+  try {
+    await tavern.documents.createMany(entries(true), { into });
+  } catch {
+    await guard(tavern.documents.createMany(entries(false), { into }));
+    toast('Copied without its effects.');
+  }
+}
+
+/** On a character: have the rules give them what's now reached (and take what isn't), then show it. */
+async function syncGrants() {
+  if (S.grants?.actorId) await runAction('grants-sync', { actorId: S.grants.actorId });
+  return loadGrants();
+}
+
 function effectsTab() {
   const list = S.doc.effects ?? [];
   return `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Effects</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
@@ -315,7 +389,7 @@ function render() {
   const scroll = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const tabs = tabList();
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
-  const body = { details: details, magic: classMagic, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
+  const body = { details: details, magic: classMagic, grants: grantsTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
   root.innerHTML = header()
     + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
     + tabs.map(([id]) => tab(id, id === S.tab ? body[id]() : '')).join('');
@@ -339,7 +413,7 @@ const writeCastings = (castings) => writeData({ castings });
 const listOf = (key) => (d()[key] ?? []).map((r) => ({ ...r }));
 const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' } };
 
-/** Whiterook's smart fill-down: rows below a changed cell that still held its old value follow it. */
+/** Smart fill-down: rows below a changed cell that still held its old value follow it. */
 function fillDown(column, row, oldValue, newValue) {
   const out = [];
   if (oldValue === newValue) return out;
@@ -348,7 +422,7 @@ function fillDown(column, row, oldValue, newValue) {
 }
 
 const ACTIONS = {
-  tab: (el) => { S.tab = el.dataset.tab; render(); },
+  tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'grants') loadGrants(); },
   editImage: async () => { if (!ed()) return; const p = await tavern.assets.pick({ current: d().img || undefined }); if (p) setPath(S.doc.id, 'img', p); },
   toggleEdit: (el) => { const p = el.dataset.path; if (S.editing.has(p)) S.editing.delete(p); else S.editing.add(p); render(); },
   toggleSmartFill: () => { S.smart = !S.smart; for (const b of document.querySelectorAll('.smart-toggle')) b.classList.toggle('is-on', S.smart); },
@@ -394,31 +468,27 @@ const ACTIONS = {
     const kid = (S.doc.children ?? []).find((k) => k.id === id);
     if (kid && await tavern.ui.confirm(`Delete **${kid.name}** from this container?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
   },
-  effectCreate: () => editEffect(null),
-  effectEdit: (el) => editEffect((S.doc.effects ?? []).find((e) => e.id === el.closest('[data-effect-id]')?.dataset.effectId)),
+  removeGrant: async (el) => {
+    const id = el.closest('[data-contained-id]').dataset.containedId;
+    const name = el.closest('[data-contained-id]').querySelector('.contained-name')?.textContent ?? 'this ability';
+    const what = type() === 'osr.class' ? 'class' : 'ancestry';
+    const copy = S.grants?.granted.some((a) => a.id === id);
+    const msg = copy ? `Delete **${name}** from ${S.grants.actorName}?`
+      : `Delete **${name}** from this ${what}?${S.grants?.actorId ? ` ${S.grants.actorName} loses their copy.` : ''}`;
+    if (await tavern.ui.confirm(msg, { ok: 'Delete' })) { await guard(tavern.documents.delete(id)); loadGrants(); }
+  },
+  effectCreate: (el, e) => editEffect(null, e),
+  effectEdit: (el, e) => editEffect(el.closest('[data-effect-id]')?.dataset.effectId, e),
   effectDelete: async (el) => {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) runAction('effect-remove', { targetId: S.doc.id, effectId: id });
   },
 };
 
-async function editEffect(effect) {
-  const keys = [
-    ...Object.entries(ABILITY_ABBR).map(([k, l]) => [`abilities.${k}.bonus`, `${l} score`]),
-    ['bonuses.ac', 'AC'], ['bonuses.attack', 'Attack'], ['bonuses.attackMelee', 'Melee attack'], ['bonuses.attackMissile', 'Missile attack'], ['bonuses.magicResist', 'Magic resist'],
-    ...Object.entries(SAVES).flatMap(([k, l]) => [[`bonuses.saves.${k}.always`, `${l} save (always)`], [`bonuses.saves.${k}.optional`, `${l} save (optional)`]]),
-  ];
-  const first = effect?.changes?.[0];
-  const fields = [
-    { type: 'text', key: 'name', label: 'Name', default: effect?.name ?? 'New Effect' },
-    { type: 'select', key: 'key', label: 'Changes', options: keys.map(([value, label]) => ({ value, label })), default: first ? String(first.key).replace(/^data\./, '') : 'bonuses.ac' },
-    { type: 'text', key: 'resource', label: 'or a resource maximum (its identifier)', default: first && String(first.key).includes('bonuses.resource.') ? String(first.key).split('bonuses.resource.')[1] : '' },
-    { type: 'number', key: 'value', label: 'By', default: Number(first?.value) || 1 },
-  ];
-  const r = await tavern.ui.dialog({ title: effect ? 'Edit effect' : 'New effect', fields, buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Save', kind: 'primary' }] });
-  if (r?.button !== 'ok') return;
-  const key = r.values.resource ? `bonuses.resource.${String(r.values.resource).trim().toLowerCase()}` : String(r.values.key);
-  runAction('effect-save', { targetId: S.doc.id, effect: { ...(effect ? { id: effect.id } : {}), name: String(r.values.name || 'Effect'), changes: [{ key: `data.${key}`, mode: 'add', value: Number(r.values.value) || 0 }] } });
+/** Add (no id) or edit one of this document's own effects, in core's effect editor (TM ADR 0130). */
+function editEffect(effectId, e) {
+  const at = e ? { x: e.clientX, y: e.clientY } : undefined;
+  guard(tavern.ui.editEffect(S.doc.id, effectId ?? undefined, at ? { at } : {}));
 }
 
 document.addEventListener('click', (e) => {
@@ -428,13 +498,16 @@ document.addEventListener('click', (e) => {
   if (!fn) return;
   e.preventDefault();
   e.stopPropagation();
-  fn(t);
+  fn(t, e);
 });
 document.addEventListener('input', (e) => { if (e.target.classList?.contains('tag-filter')) { S.tagFilter = e.target.value; applyTagFilter(); } });
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (!el.closest('#sheet') || !ed() || el.classList.contains('tag-filter')) return;
-  if (el.dataset.field === '__name') return guard(tavern.documents.update(S.doc.id, { name: el.value }));
+  if (el.dataset.grantLevel) {
+    const level = Math.max(1, Math.min(99, Math.trunc(Number(el.value)) || 1));
+    return guard(tavern.documents.update(el.dataset.grantLevel, [{ op: 'set', path: 'grantLevel', value: level }])).then(syncGrants);
+  }
   if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
   if (el.dataset.list) {
     const rows = listOf(el.dataset.list);
@@ -498,6 +571,14 @@ document.addEventListener('change', (e) => {
 
 // Drops on a container's Contents tab file the item inside it (spells only in a spellbook).
 tavern.sheet.onDrop(async (dropped) => {
+  // A class or ancestry: abilities it grants (held as templates; on a character, given to them).
+  if (GRANTERS.has(type())) {
+    if (!ed()) return;
+    if (dropped.type !== 'osr.ability') return toast(`Drop abilities on a ${type() === 'osr.class' ? 'class' : 'ancestry'} to grant them.`);
+    if (dropped.embedded && !S.grants?.actorId) { await guard(tavern.documents.adopt(dropped.id)); return; }
+    await copyAbilities([dropped.id], S.doc.id);
+    return syncGrants();
+  }
   if (!ed() || type() !== 'osr.container') return toast('Drop items on a container or a character.');
   if (dropped.type === 'osr.spell' ? d().kind !== 'spellbook' : !PHYSICAL_TYPES.has(dropped.type)) return toast(dropped.type === 'osr.spell' ? 'Spells go only in spellbooks.' : 'Only physical items go in a container.');
   if (dropped.id === S.doc.id) return toast('A container cannot go inside itself.');
@@ -506,4 +587,9 @@ tavern.sheet.onDrop(async (dropped) => {
 });
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
-tavern.sheet.subscribe((doc) => { S.doc = doc; render(); });
+tavern.sheet.subscribe((doc) => {
+  const first = S.doc?.id !== doc.id;
+  S.doc = doc;
+  render();
+  if (first || S.tab === 'grants') loadGrants();
+});

@@ -1,13 +1,13 @@
-// Whiterook's enrichers as Tavern Moot embeds (ADR 0111): the pure parts the rules script uses
+// The Foundry original's enrichers as Tavern Moot embeds (ADR 0111): the pure parts the rules script uses
 // (formula variables, save names, attack bonuses, result bands), kept here so they can be tested.
 import { ABILITIES, SAVES } from './config.js';
 
-/** The `@attack[mode]` modes: Whiterook's flat / bonus / melee / ranged. */
+/** The `@attack[mode]` modes: flat / bonus / melee / ranged. */
 export const ATTACK_MODES = { flat: 'Flat', bonus: 'Attack Bonus', melee: 'Melee', ranged: 'Ranged' };
 
 /**
  * The formula variables an embed's formula may use, for an actor (a character or creature) and the
- * item the text is on (a spell, an ability), as Whiterook resolves them:
+ * item the text is on (a spell, an ability), as the original resolves them:
  * - `@charlevel`: the actor's level;
  * - `@level`: the item's own level if it has one (a spell), else `@charlevel`;
  * - `@casterlevel`: the casting level of the actor's casting system for the item's source (a
@@ -44,7 +44,7 @@ const EMBED = new RegExp(`@${OURS}\\[[^\\]]*\\](?:\\{[^}]*\\})?(?:\\([^)]*\\))?`
 /**
  * Text posted on a card (a spell's description) with the level variables in our embeds baked in.
  * A card's embeds run as its speaker (the character), which no longer knows which spell it was, so
- * `@level` and `@casterlevel` are fixed when the card is posted, as Whiterook re-resolved them from
+ * `@level` and `@casterlevel` are fixed when the card is posted, as the original re-resolved them from
  * the message's flags.
  */
 export function bakeLevels(text, vars) {

@@ -1,7 +1,7 @@
 // Movement rates on Tavern Moot's three movement scales (combat, exploration, overland), by the
 // campaign's movement rules (Home Brew ▸ General). An actor keeps one number, `movement.base`: its
 // B/X base movement, feet per exploration turn (120 unencumbered). Dolmenwood's Speed is a third of
-// it (Speed 40 = 120'), which is how the importer stores a Dolmenwood Speed.
+// it (Speed 40 = 120'), so Speed 40 is stored as base 120.
 //
 // A rate of 0 means the actor has no such mode under these rules, so Tavern Moot doesn't offer it
 // (a mode needs a speed above 0): B/X tokens get Miles per day, Dolmenwood tokens Travel Points; both
