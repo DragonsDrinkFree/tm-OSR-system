@@ -11,7 +11,7 @@ import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
 import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null };
+const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
 const d = () => S.doc.data;
 const ed = () => !!S.doc.editable;
@@ -261,7 +261,7 @@ function contentsTab() {
   const over = (s.capacity ?? 0) > 0 && weight > s.capacity;
   return `<fieldset class="resolution-block container-contents-block" data-drop-target="contents"><legend>Contents</legend>
     <p class="container-summary${over ? ' over-capacity' : ''}">Weight: ${Math.round(weight * 100) / 100}${s.capacity ? ` / ${s.capacity}` : ''}${s.weightReduction ? ` · Reduction ${s.weightReduction}% → ${Math.round(counted * 100) / 100}` : ''}</p>
-    ${kids.map((k) => `<div class="contained-row" data-contained-id="${k.id}">${picture(k.data?.img, k.type, 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(isGM() || k.data?.identified !== false ? k.name : k.data?.unidentifiedName || 'Unknown Item')}</a>
+    ${kids.map((k) => `<div class="contained-row" data-contained-id="${k.id}"${ed() ? ` data-drag-document="${esc(k.id)}"` : ''}>${picture(k.data?.img, k.type, 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(isGM() || k.data?.identified !== false ? k.name : k.data?.unidentifiedName || 'Unknown Item')}</a>
       ${k.type === 'osr.container' ? icon('box-open') : ''}${k.type === 'osr.spell' ? `${icon('sparkles')}<span class="contained-qty"></span><span class="contained-weight"></span>`
         : `<input type="number" class="contained-qty" data-contained-qty value="${k.data?.quantity ?? 1}" min="0" step="1" title="Quantity"${dis(ed())} /><span class="contained-weight" title="Weight">${k.data?.weight ?? 0}</span>`}
       ${ed() ? `<a class="row-remove" data-action="removeContained" title="Delete">${icon('times')}</a>` : ''}</div>`).join('') || '<p class="empty-hint">Empty.</p>'}
@@ -325,6 +325,14 @@ async function loadGrants() {
   if (S.doc?.id !== id) return; // another document opened meanwhile
   S.grants = { actorId, actorName: holder?.name ?? '', granted };
   render();
+  // Opened on a character for the first time: make sure they have what they've reached (a class
+  // that came before the rules granted on arrival). Idempotent: nothing to give, nothing done.
+  if (actorId && ed() && !S.synced.has(id)) {
+    S.synced.add(id);
+    const before = granted.length;
+    await runAction('grants-sync', { actorId });
+    if (S.doc?.id === id) { await loadGrants(); if ((S.grants?.granted.length ?? 0) > before) toast(`${holder.name} was given the abilities they'd reached.`); }
+  }
 }
 
 function grantsTab() {
@@ -337,7 +345,7 @@ function grantsTab() {
   const has = new Set(g.granted.map((a) => a.data?.grantedFrom).filter(Boolean));
   const status = (a) => !g.actorId ? '' : has.has(a.id) ? `<span class="grant-status is-granted" title="${esc(g.actorName)} has it">${icon('check')}</span>` : '<span class="grant-status" title="Not reached yet"></span>';
   const remove = ed() ? `<a class="row-remove" data-action="removeGrant" title="Delete">${icon('times')}</a>` : '';
-  const row = (a) => `<div class="contained-row grant-row" data-contained-id="${esc(a.id)}">${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a>
+  const row = (a) => `<div class="contained-row grant-row" data-contained-id="${esc(a.id)}"${ed() ? ` data-drag-document="${esc(a.id)}"` : ''}>${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a>
     <span class="grant-category">${esc(a.data?.category || '')}</span>
     <input type="number" class="grant-level" data-grant-level="${esc(a.id)}" min="1" max="99" step="1" value="${levelOf(a)}" title="Granted at level"${ed() ? '' : ' disabled'} />${status(a)}${remove}</div>`;
   const head = `<div class="contained-row grant-head"><span class="item-icon"></span><span class="contained-name">Ability</span><span class="grant-category"></span><span class="grant-level">Level</span>${g.actorId ? '<span class="grant-status"></span>' : ''}${ed() ? '<span class="row-remove"></span>' : ''}</div>`;
@@ -571,10 +579,13 @@ document.addEventListener('change', (e) => {
 
 // Drops on a container's Contents tab file the item inside it (spells only in a spellbook).
 tavern.sheet.onDrop(async (dropped) => {
+  // One of its own rows dragged back onto it (TM F43): already here.
+  if ((S.doc.children ?? []).some((k) => k.id === dropped.id)) return;
   // A class or ancestry: abilities it grants (held as templates; on a character, given to them).
   if (GRANTERS.has(type())) {
     if (!ed()) return;
     if (dropped.type !== 'osr.ability') return toast(`Drop abilities on a ${type() === 'osr.class' ? 'class' : 'ancestry'} to grant them.`);
+    if (dropped.archived) { await importArchived(dropped, S.doc.id); return syncGrants(); }
     if (dropped.embedded && !S.grants?.actorId) { await guard(tavern.documents.adopt(dropped.id)); return; }
     await copyAbilities([dropped.id], S.doc.id);
     return syncGrants();
@@ -582,9 +593,14 @@ tavern.sheet.onDrop(async (dropped) => {
   if (!ed() || type() !== 'osr.container') return toast('Drop items on a container or a character.');
   if (dropped.type === 'osr.spell' ? d().kind !== 'spellbook' : !PHYSICAL_TYPES.has(dropped.type)) return toast(dropped.type === 'osr.spell' ? 'Spells go only in spellbooks.' : 'Only physical items go in a container.');
   if (dropped.id === S.doc.id) return toast('A container cannot go inside itself.');
+  if (dropped.archived) return importArchived(dropped, S.doc.id);
   if (dropped.embedded) { await guard(tavern.documents.adopt(dropped.id)); return; }
   guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
 });
+
+/** An archive entry dropped here (TM F42): brought in with what it holds and its flags (effects). */
+const importArchived = (dropped, into) =>
+  guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into }));
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
 tavern.sheet.subscribe((doc) => {

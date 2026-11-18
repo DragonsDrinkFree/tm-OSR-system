@@ -120,6 +120,8 @@ function context() {
     };
   });
 
+  ctx.abilityRows.sort(byAbilityOrder());
+
   const order = Object.keys(REFRESH_PERIODS);
   const periods = new Set([...ctx.resources.map((r) => r.period), ...ctx.abilityRows.filter((a) => a.usesLimited).map((a) => a.uses.period),
     ...Object.values(der.casting ?? {}).filter((c) => c.method.resource !== 'unlimited').flatMap(castingPeriods)].filter(Boolean));
@@ -394,7 +396,7 @@ function abilityRow(a, compact) {
     tail = a.costs.map((c) => `<span class="ability-cost${c.affordable ? '' : ' short'}"${c.missing ? ' title="No such resource"' : ''}>${esc(c.label)} ${c.amount}</span>`).join('')
       + (ed() ? `<span class="ability-controls"><a class="ability-favorite${a.favorite ? ' on' : ''}" data-action="toggleFavorite" title="Favorite">${icon(a.favorite ? 'star' : 'star-o')}</a><a data-action="editItem" title="Edit">${icon('edit')}</a><a data-action="deleteItemConfirm" title="Delete">${icon('times')}</a></span>` : '');
   }
-  return `<li class="ability-item${a.active ? ' is-on' : ''}" data-item-id="${a.id}">${head}${uses}${target}${tail}</li>`;
+  return `<li class="ability-item${a.active ? ' is-on' : ''}" data-item-id="${a.id}"${dragAttr(a.id)} data-drop-target="ability:${esc(a.id)}">${head}${uses}${target}${tail}</li>`;
 }
 
 function itemCard(row, compact) {
@@ -433,13 +435,80 @@ function itemCard(row, compact) {
 
 function weaponFavRow(row) {
   const icn = picture(row.img, row.type, 'ability-icon', 24, row.name);
-  return `<li class="ability-item" data-item-id="${row.id}">${row.canRoll && ed() ? `<a class="ability-use-trigger weapon-attack-trigger" data-action="rollWeapon" title="Attack"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span></a>` : icn}
+  return `<li class="ability-item" data-item-id="${row.id}"${dragAttr(row.id)}>${row.canRoll && ed() ? `<a class="ability-use-trigger weapon-attack-trigger" data-action="rollWeapon" title="Attack"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span></a>` : icn}
     <details class="item-card-detail" data-sync="item-card-fav-${row.id}"><summary class="ability-title item-card-trigger">${esc(row.name)}${row.magic ? icon('sparkles', 'magic-flag') : ''}${row.identified ? '' : icon('question', 'unidentified-flag')}${icon('caret-down', 'caret')}</summary>
       <div class="item-card" popover="manual" data-anchor=".ability-item" data-align="right">${itemCard(row, true)}</div></details></li>`;
 }
 
+// ---- the Abilities tab's layout, kept on the character (flags.osr) so it's theirs everywhere ----
+// abilityOrder: ability ids in the order they're listed (a category's in its own order);
+// abilityColumns: [[category, …], [category, …]], the two columns top to bottom.
+const osrFlags = () => S.doc.base?.flags?.osr ?? S.doc.flags?.osr ?? {};
+const saveOsrFlags = (patch) => guard(tavern.documents.update(S.doc.id, { flags: { osr: { ...osrFlags(), ...patch } } }));
+
+/** Abilities by the character's order (those not placed yet after, by name). */
+function byAbilityOrder() {
+  const at = new Map((osrFlags().abilityOrder ?? []).map((id, i) => [id, i]));
+  return (a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || a.name.localeCompare(b.name);
+}
+
+/** The character's own abilities (not a class's templates), in order. */
+function orderedAbilities() {
+  const granters = new Set(allItems().filter((i) => i.type === 'osr.class' || i.type === 'osr.ancestry').map((i) => i.id));
+  return allItems().filter((i) => i.type === 'osr.ability' && !granters.has(i.parentId)).sort(byAbilityOrder());
+}
+
+/** The categories in two columns: as the character arranged them, new ones on the shorter side. */
+function abilityColumns(groups) {
+  const cols = [[], []];
+  const placed = new Set();
+  (osrFlags().abilityColumns ?? []).slice(0, 2).forEach((names, i) => {
+    for (const n of names ?? []) {
+      const g = groups.find((x) => x.category === n);
+      if (g && !placed.has(n)) { cols[i].push(g); placed.add(n); }
+    }
+  });
+  const size = (c) => c.reduce((n, g) => n + g.entries.length + 1, 0);
+  for (const g of groups) if (!placed.has(g.category)) (size(cols[0]) <= size(cols[1]) ? cols[0] : cols[1]).push(g);
+  return cols;
+}
+
+const UNCATEGORIZED = 'Uncategorized';
+
+/**
+ * An ability dragged onto another (placed before it, in its category) or onto a category (at its
+ * end): reordered, and recategorized if it changed category.
+ */
+async function placeAbility(id, target) {
+  const [kind, ...rest] = String(target).split(':');
+  const key = rest.join(':');
+  const it = itemById(id);
+  if (!it) return;
+  const list = orderedAbilities().map((a) => ({ id: a.id, category: a.data.category || '' }));
+  let category;
+  let beforeId = null;
+  if (kind === 'ability') {
+    const t = list.find((a) => a.id === key);
+    if (!t || t.id === id) return;
+    category = t.category;
+    beforeId = t.id;
+  } else category = key === UNCATEGORIZED ? '' : key;
+  const order = list.filter((a) => a.id !== id);
+  let at = beforeId ? order.findIndex((a) => a.id === beforeId) : -1;
+  if (at < 0) {
+    const last = order.map((a) => a.category).lastIndexOf(category);
+    at = last < 0 ? order.length : last + 1;
+  }
+  order.splice(at, 0, { id, category });
+  await saveOsrFlags({ abilityOrder: order.map((a) => a.id) });
+  if ((it.data.category || '') !== category) await setPath(id, 'category', category);
+}
+
 function categoryGroup(group, compact) {
-  return `<details class="ability-group" data-panel="${group.panel}" data-category="${esc(group.category)}"${group.open ? ' open' : ''}><summary class="block-title"><span>${esc(group.category)}</span>${icon('caret-down', 'caret')}</summary>
+  // On the Abilities tab a category's header drags it (to reorder, or to the other column), and
+  // an ability dropped on it goes to its end.
+  const movable = ed() && group.panel === 'abilities';
+  return `<details class="ability-group" data-panel="${group.panel}" data-category="${esc(group.category)}"${movable ? ` data-drop-target="category:${esc(group.category)}"` : ''}${group.open ? ' open' : ''}><summary class="block-title"${movable ? ` draggable="true" data-cat-drag="${esc(group.category)}" title="Drag to move this category"` : ''}><span>${movable ? '<span class="cat-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(group.category)}</span>${icon('caret-down', 'caret')}</summary>
     <ul class="ability-list">${group.entries.map((e) => (e.kind === 'weapon' ? weaponFavRow(e) : abilityRow(e, compact))).join('')}</ul></details>`;
 }
 
@@ -480,7 +549,9 @@ function abilitiesTab(ctx) {
     ${ed() ? `<details class="res-detail"><summary>${icon('caret-down', 'caret')}</summary><div class="res-menu" popover="manual" data-align="center" data-anchor=".resource-badge"><a data-action="editItem">Edit</a><a data-action="deleteItemConfirm">Delete</a><a data-action="refreshResource">Refresh now</a></div></details>` : ''}</div>`;
   return tab('abilities', `<div class="resources-block"><div class="block-head"><h3 class="block-title">Resource Pools</h3>${ed() ? '<a class="add-inline" data-action="createItem" data-type="osr.resource">+ Resource</a>' : ''}</div>
     <div class="resource-badges">${ctx.resources.map(badge).join('') || '<p class="empty-hint">No resource pools. Drop or add a Resource.</p>'}</div></div>
-    <div class="abilities-block">${ed() ? '<div class="block-head"><span></span><a class="add-inline" data-action="createItem" data-type="osr.ability">+ Ability</a></div>' : ''}${ctx.abilityGroups.map((g) => categoryGroup(g, false)).join('') || '<p class="empty-hint">No abilities.</p>'}</div>`);
+    <div class="abilities-block">${ed() ? '<div class="block-head"><span></span><a class="add-inline" data-action="createItem" data-type="osr.ability">+ Ability</a></div>' : ''}${ctx.abilityGroups.length
+      ? `<div class="ability-columns">${abilityColumns(ctx.abilityGroups).map((col, i) => `<div class="ability-column" data-column="${i}">${col.map((g) => categoryGroup(g, false)).join('')}</div>`).join('')}</div>`
+      : '<p class="empty-hint">No abilities.</p>'}</div>`);
 }
 
 function spellRow(row, sec) {
@@ -532,9 +603,14 @@ function magicTab(ctx) {
   return tab('magic', ctx.magicSections.map(section).join('') || '<p class="empty-hint">No active spellcasting class.</p>');
 }
 
+/** Draggable as its document (TM F43), for those who may change this sheet. */
+const dragAttr = (id) => (ed() ? ` data-drag-document="${esc(id)}"` : '');
+/** Where a drop on a row goes: into its container, else into its column (Readied or Stowed). */
+const rowDropTarget = (row) => row.dropContainer || (row.state === 'readied' ? 'readied' : 'stowed');
+
 function inventoryRow(row) {
   if (row.isSpell) {
-    return `<tr class="inventory-row container-child inventory-spell-row" data-item-id="${row.id}" data-drop-target="${row.dropContainer || 'top'}" style="--depth:${row.depth}"><td class="col-name"><div class="name-cell">
+    return `<tr class="inventory-row container-child inventory-spell-row" data-item-id="${row.id}"${dragAttr(row.id)} data-drop-target="${rowDropTarget(row)}" style="--depth:${row.depth}"><td class="col-name"><div class="name-cell">
       ${picture(row.img, 'osr.spell', 'item-icon', 24)}<a class="item-name" data-action="editItem">${esc(row.name)}</a>${icon('sparkles', 'spell-flag')}
       ${ed() ? `<span class="spell-learning">${row.learning.map((e) => `<span class="learning-entry" data-casting-id="${e.castingId}">${e.canLearn ? `<a class="spell-learn" data-action="learnSpell" title="Learn (${e.chance}%): ${esc(e.name)}">${icon('book-open')}</a>` : ''}${e.learned ? `<span class="spell-learn is-on" title="Learned: ${esc(e.name)}">${icon('book-open-reader')}</span>` : ''}</span>`).join('')}</span>` : ''}
       </div></td><td class="col-qty"></td><td class="col-weight"></td><td class="col-state"></td></tr>`;
@@ -543,7 +619,7 @@ function inventoryRow(row) {
     ${Object.entries(ITEM_STATES).map(([k, l]) => `<a class="state-option${k === row.state ? ' active' : ''}" data-action="setItemState" data-state="${k}">${ITEM_STATE_ICONS[k]} ${l}</a>`).join('')}</div></details>`
     : `<span class="state-icon" title="${esc(row.stateLabel)}">${row.stateIcon}</span>`;
   const icn = picture(row.img, row.type, 'item-icon', 24, row.name);
-  return `<tr class="inventory-row${row.depth ? ' container-child' : ''}${row.isContainer ? ' container-row' : ''}${row.overCapacity ? ' over-capacity' : ''}" data-item-id="${row.id}" data-drop-target="${row.dropContainer || 'top'}" style="--depth:${row.depth}">
+  return `<tr class="inventory-row${row.depth ? ' container-child' : ''}${row.isContainer ? ' container-row' : ''}${row.overCapacity ? ' over-capacity' : ''}" data-item-id="${row.id}"${dragAttr(row.id)} data-drop-target="${rowDropTarget(row)}" style="--depth:${row.depth}">
     <td class="col-name"><div class="name-cell">${row.isContainer ? `<a class="container-toggle" data-action="toggleContainer" title="Show or hide contents">${icon(row.open ? 'caret-down' : 'caret-right')}</a>` : ''}
       ${row.canRoll && ed() ? `<a class="ability-use-trigger weapon-attack-trigger" data-action="rollWeapon" title="Attack"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span></a>` : icn}
       <details class="item-card-detail" data-sync="item-card-${row.id}"><summary class="item-card-trigger"><span class="item-name">${esc(row.name)}</span>${row.magic ? icon('sparkles', 'magic-flag') : ''}${row.identified ? '' : icon('question', 'unidentified-flag')}${icon('caret-down', 'caret')}</summary>
@@ -560,8 +636,8 @@ function inventoryTab(ctx) {
   const add = ed() ? `<a class="add-inline" data-action="newItem" title="Add an item, weapon, armor, ammunition, container, treasure or coins">${icon('plus')} Add</a>` : '';
   return tab('inventory', `<div class="inventory-block"><div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
     <div class="treasure-line"><span>Treasure: ${t.worth} gp${coins ? ` (${coins})` : ''}</span><span title="Treasure still owed as XP">XP owed: ${t.unawardedXp}</span></div>
-    <div class="inventory-columns"><div class="inventory-col" data-drop-target="top"><h4 class="inventory-col-title">Readied</h4>${table(ctx.readiedItems)}</div>
-      <div class="inventory-col" data-drop-target="top"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div></div></div>`);
+    <div class="inventory-columns"><div class="inventory-col" data-drop-target="readied"><h4 class="inventory-col-title">Readied</h4>${table(ctx.readiedItems)}</div>
+      <div class="inventory-col" data-drop-target="stowed"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div></div></div>`);
 }
 
 function detailsTab(ctx) {
@@ -617,6 +693,53 @@ function render() {
     d.addEventListener('toggle', () => { const k = `${d.dataset.panel}:${d.dataset.category}`; if (d.open) S.collapsedCats.delete(k); else S.collapsedCats.add(k); });
   }
 }
+
+// ---------------------------------------------------------------- category drag (layout)
+// Categories aren't documents, so this is the page's own drag, inside the sheet: a header dropped
+// above or below another category, or into a column's empty space.
+let draggingCat = null;
+const clearCatMarks = () => { for (const el of document.querySelectorAll('.cat-drop-before, .cat-drop-after, .cat-drop-end')) el.classList.remove('cat-drop-before', 'cat-drop-after', 'cat-drop-end'); };
+/** Where a category dropped at this point goes: its column, and the category it goes before (null: the end). */
+function catDropSpot(e) {
+  const col = e.target.closest?.('.ability-column');
+  if (!col) return null;
+  const groups = [...col.querySelectorAll(':scope > .ability-group')].filter((g) => g.dataset.category !== draggingCat);
+  const next = groups.find((g) => { const r = g.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) ?? null;
+  return { col, next };
+}
+document.addEventListener('dragstart', (e) => {
+  const h = e.target.closest?.('[data-cat-drag]');
+  if (!h) return;
+  draggingCat = h.dataset.catDrag;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggingCat);
+  h.closest('.ability-group')?.classList.add('is-dragging');
+});
+document.addEventListener('dragover', (e) => {
+  if (draggingCat === null) return;
+  const spot = catDropSpot(e);
+  clearCatMarks();
+  if (!spot) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  if (spot.next) spot.next.classList.add('cat-drop-before'); else spot.col.classList.add('cat-drop-end');
+});
+document.addEventListener('drop', (e) => {
+  if (draggingCat === null) return;
+  const spot = catDropSpot(e);
+  if (!spot) return;
+  e.preventDefault();
+  const cols = [...document.querySelectorAll('.ability-column')].map((c) => [...c.querySelectorAll(':scope > .ability-group')].map((g) => g.dataset.category).filter((n) => n !== draggingCat));
+  const i = Number(spot.col.dataset.column) || 0;
+  const at = spot.next ? cols[i].indexOf(spot.next.dataset.category) : cols[i].length;
+  cols[i].splice(at < 0 ? cols[i].length : at, 0, draggingCat);
+  saveOsrFlags({ abilityColumns: cols });
+});
+document.addEventListener('dragend', () => {
+  draggingCat = null;
+  clearCatMarks();
+  for (const el of document.querySelectorAll('.ability-group.is-dragging')) el.classList.remove('is-dragging');
+});
 
 // ---------------------------------------------------------------- actions
 const itemOf = (el) => itemById(el.closest('[data-item-id]')?.dataset.itemId);
@@ -749,12 +872,7 @@ const ACTIONS = {
     const it = itemOf(el);
     const state = el.dataset.state;
     closeCard(el);
-    if (!it || !state) return;
-    // One armor and one shield at a time: readying one stows any other readied of its type.
-    if (it.type === 'osr.armor' && state === 'readied') {
-      for (const o of allItems().filter((x) => x.type === 'osr.armor' && x.id !== it.id && x.data.state === 'readied' && x.data.armorType === it.data.armorType)) setPath(o.id, 'state', 'carried');
-    }
-    setPath(it.id, 'state', state);
+    if (it && state) setItemState(it, state);
   },
   toggleContainer: (el) => { const id = el.closest('[data-item-id]')?.dataset.itemId; if (!id) return; if (S.collapsedContainers.has(id)) S.collapsedContainers.delete(id); else S.collapsedContainers.add(id); render(); },
   adjustResource: (el) => { const it = itemOf(el); if (it) setPath(it.id, 'value', Math.max(0, Math.min(resourceMax(it), (Number(it.data.value) || 0) + (Number(el.dataset.delta) || 0)))); },
@@ -938,29 +1056,66 @@ document.addEventListener('change', (e) => {
 // Number inputs don't tick on the scroll wheel (the sheet scrolls instead).
 document.addEventListener('wheel', (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'number' && document.activeElement === e.target) e.target.blur(); }, { passive: true });
 
-// Drops: onto a container row (or one of its contents) files the item inside it; anywhere else on the
-// Inventory tab takes it out. Spells go only into spellbooks. Copies come in from directories.
+/** An item's state. One armor and one shield at a time: readying one stows any other readied of its type. */
+function setItemState(it, state) {
+  if (it.type === 'osr.armor' && state === 'readied') {
+    for (const o of allItems().filter((x) => x.type === 'osr.armor' && x.id !== it.id && x.data.state === 'readied' && x.data.armorType === it.data.armorType)) setPath(o.id, 'state', 'carried');
+  }
+  return setPath(it.id, 'state', state);
+}
+
+/** The Inventory columns as drop targets, and the state an item dropped in one takes. */
+const COLUMN_STATES = { readied: 'readied', stowed: 'carried' };
+const NOT_CONTAINERS = new Set(['top', 'ancestry', ...Object.keys(COLUMN_STATES)]);
+
+// Drops (TM F43: the sheet's own rows are dragged too): onto a container row (or one of its
+// contents) files the item inside it; onto the Readied or Stowed column takes it out to the
+// character and readies or stows it; anywhere else takes it out. Spells go only into spellbooks.
+// Copies come in from directories and archives.
 tavern.sheet.onDrop(async (dropped) => {
   if (!ed()) return;
   if (!String(dropped.type).startsWith('osr.') || dropped.type === 'osr.character') return toast('Only OSR items can go on a character.');
   const items = allItems();
-  const targetKey = dropped.target && dropped.target !== 'top' && dropped.target !== 'ancestry' ? dropped.target : '';
+  // An ability of theirs onto another or onto a category: reordered (and recategorized).
+  if (dropped.type === 'osr.ability' && /^(ability|category):/.test(dropped.target ?? '') && items.some((i) => i.id === dropped.id)) {
+    return placeAbility(dropped.id, dropped.target);
+  }
+  const column = COLUMN_STATES[dropped.target] ?? null;
+  // Once it's on the character (not in a container), a column drop readies or stows it.
+  const settle = (id, data) => {
+    if (!column || !PHYSICAL_TYPES.has(dropped.type) || dropped.type === 'osr.spell') return;
+    if ((data?.state ?? 'carried') !== column) return setItemState({ id, type: dropped.type, data: data ?? {} }, column);
+  };
+  const targetKey = dropped.target && !NOT_CONTAINERS.has(dropped.target) ? dropped.target : '';
   const target = targetKey ? items.find((i) => i.id === targetKey) : null;
   if (target && !canHold(dropped, target)) return toast(dropped.type === 'osr.spell' ? 'Spells go only in spellbooks.' : 'That can only go in a container.');
+  // From an archive (TM F42): brought in with what it holds (a class's abilities, a pack's
+  // contents) and its flags (effects), where it was dropped. A class or ancestry's abilities are
+  // granted by the rules as they arrive; the sync here just makes it immediate.
+  if (dropped.archived) {
+    const ids = await guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into: target ? target.id : S.doc.id }));
+    if (Array.isArray(ids) && (dropped.type === 'osr.class' || dropped.type === 'osr.ancestry')) await runAction('grants-sync', { actorId: S.doc.id });
+    if (Array.isArray(ids) && ids[0] && !target) await settle(ids[0], dropped.data);
+    return;
+  }
   const mine = items.find((i) => i.id === dropped.id);
   if (mine) {
     const dest = target ? target.id : S.doc.id;
-    if (mine.parentId === dest) return;
+    if (dest === mine.id) return; // onto its own row
     if (target && wouldCycle(mine.id, target.id, childrenIndex(items))) return toast('A container cannot go inside itself.');
-    return guard(tavern.documents.move(mine.id, dest));
+    if (mine.parentId !== dest) await guard(tavern.documents.move(mine.id, dest));
+    if (!target) await settle(mine.id, mine.data);
+    return;
   }
   if (dropped.embedded) {
     const ok = await guard(tavern.documents.adopt(dropped.id));
     if (ok && target) await guard(tavern.documents.move(dropped.id, target.id));
+    else if (ok) await settle(dropped.id, dropped.data);
     return;
   }
   const id = await guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
   if (typeof id === 'string' && target) await guard(tavern.documents.move(id, target.id));
+  else if (typeof id === 'string') await settle(id, dropped.data);
   if (typeof id === 'string' && (dropped.type === 'osr.class' || dropped.type === 'osr.ancestry')) await grantAbilities(dropped.id, id);
 });
 

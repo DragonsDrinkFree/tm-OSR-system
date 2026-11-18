@@ -39,3 +39,13 @@ details.member-group tr.mg-self td { font-style: italic; }
 /* A retainer's group (Travel): under their employer's, set in. */
 details.member-group.sub-group { margin-left: var(--space-4, 16px); }
 details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
+
+/* Party sheet, Sessions tab: the log of the session being played. */
+#sessions tr.is-active td { color: var(--text-strong); font-weight: 600; }
+.session-log { list-style: none; margin: 0; padding: 0; }
+.session-log li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.session-log li.is-secret { opacity: 0.85; }
+.session-log .log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--font-size-sm, 12px); color: var(--text-muted); }
+.session-log .log-tag { padding: 0 6px; border-radius: 8px; background: var(--bg-raised); border: 1px solid var(--border); }
+.session-log .log-secret { color: var(--warn, var(--accent)); }
+.session-log .log-message p { margin: 2px 0 0; }

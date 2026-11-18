@@ -14,6 +14,7 @@
         <button type="button" role="tab" data-tab="retainers" aria-selected="false">Retainers</button>
         <button type="button" role="tab" data-tab="travel" aria-selected="false">Travel</button>
         <button type="button" role="tab" data-tab="xp" aria-selected="false">XP &amp; Treasure</button>
+        <button type="button" role="tab" data-tab="sessions" aria-selected="false">Sessions</button>
       </nav>
 
       <section id="members" role="tabpanel">
@@ -64,6 +65,16 @@
         <p class="note">Members and their character retainers share the experience. Treasure XP counts treasure they carry marked Gives XP that isn't yet XP Awarded. Awarding adds each share to the character's Awarded XP (distribute it to classes on their sheet) and marks the treasure XP Awarded. Loot share only divides the physical coin.</p>
         <h2>Past awards</h2>
         <ul id="ledger"></ul>
+      </section>
+      <section id="sessions" role="tabpanel" hidden>
+        <table>
+          <thead><tr><th>Session</th><th>Status</th><th>Started</th><th>Finished</th></tr></thead>
+          <tbody id="sessions-body"></tbody>
+        </table>
+        <p class="note">This party's sessions. Click one to open it in the Sessions window, where new ones are made (with this party chosen) and started.</p>
+        <h2 id="log-title">Log</h2>
+        <ul id="session-log" class="session-log"></ul>
+        <p class="note">The latest of what happened in the session being played (Active, else the next in Prep). Experience awarded and level-ups are logged here, beside the GM's notes, pins and chat. The whole log, with its search and tags, is in the Sessions window.</p>
       </section>
       <p id="status" class="note" role="status"></p>
     </main>

@@ -1,5 +1,12 @@
 # OSR
 
+## Themes
+
+**Burnished Bronze** comes in two parts: a document theme for the sheets (the default for OSR
+characters and items) and a UI theme for the rest of the app, in the same bronze and gold on
+charcoal. Pick the UI theme in your appearance settings. A GM can suggest both to everyone in
+the campaign's settings.
+
 ## Embeds in descriptions
 
 Write embeds in any spell, ability or item description, a creature's notes, a character's notes, a
@@ -34,6 +41,25 @@ The Documentation page's **Embeds** tab lists all of them with examples.
   their own character). Targets you can't change are refused, and named.
 - **A save rolled for a token you don't control** (a player saving for the GM's monster) is
   worked out on the server: its row shows the total instead of the dice.
+
+## Dragging
+
+Rows on the sheets can be dragged by anyone who can edit the sheet: inventory items, spells,
+abilities, a container's contents and a class's abilities.
+
+- **Into a container:** drop it on the container's row, or on anything already inside it.
+- **Out of one:** drop it on the **Readied** or **Stowed** column. It lands on the character,
+  readied or stowed by the column. Dropping an item on its own column changes nothing; dropping
+  a readied item on Stowed stows it (and readying armour stows any other armour of its kind).
+- **To another character:** drop it on their sheet and it moves to them (handing over the sword),
+  if you can edit both.
+- **Elsewhere:** into a container's own sheet, or onto an archive, as with anything dragged from
+  Tavern Moot's own windows.
+- **Not allowed:** a container inside itself, or a spell anywhere but a spellbook.
+- **Abilities tab:** categories sit in two columns. Drag a category by its header (⋮⋮) to
+  reorder it or move it to the other column. Drag an ability onto another to put it just above
+  that one (in that category), or onto a category's header or space to put it at the end. Moving
+  an ability to another category changes its Category. The layout is kept on the character.
 
 ## Level variables
 
@@ -132,6 +158,22 @@ speed for it:
 
 Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
 vehicle's speeds are their own sheets' movement; their loads don't slow them yet.
+
+## Sessions
+
+Each party plays its own sessions. The party sheet's **Sessions** tab lists them (click one to
+open it in the Sessions window, where they're made and started) and shows the latest of the log
+of the one being played: its Active session, else the next in Prep.
+
+What OSR logs there, beside the GM's own entries, pins and chat:
+
+- **Experience awarded** (the XP tab, or `@xp`): the total, where it came from and each
+  character's share. Tagged `xp` and `character/<name>`.
+- **Level-ups:** who reached which level in which class, and the hit points gained. Tagged
+  `level-up` and `character/<name>`. A character in no party isn't logged.
+
+With no session in Prep or Active, nothing is logged. The award still happens. The session's
+**Experience** section lists what the party was awarded in it.
 
 ## Riding on a map
 
@@ -281,9 +323,11 @@ A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's i
   (1, the default, is from the start).
 - **Which level counts:** for a class, the character's level in that class. For an ancestry,
   the character's level (their highest active class; a creature's own level).
-- **Taking it:** dropping the class or ancestry onto a character gives them a copy of each
-  ability they've reached, effects included. The copies are the character's own, so uses,
-  rolls and changes are theirs.
+- **Taking it:** dropping the class or ancestry onto a character, from the directory or an
+  archive, gives them a copy of each ability they've reached, effects included. The copies are
+  the character's own, so uses, rolls and changes are theirs. A character who took one before
+  this worked gets theirs the first time someone who can edit them opens that class or ancestry
+  on their sheet.
 - **Levelling:** reaching a level gives its abilities. Falling below it (level drain, or the
   level edited down) takes them away again.
 - **Removing it:** removing the class or ancestry from the character removes the abilities it

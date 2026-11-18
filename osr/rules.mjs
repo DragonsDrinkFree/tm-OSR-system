@@ -514,6 +514,8 @@ tavern.actions.register('levelup', (ctx) => {
   tavern.documents.update(actor.id, [{ op: 'inc', path: 'hp.max', by: gained }, { op: 'inc', path: 'hp.value', by: gained }]);
   tavern.chat.updateCard(messageId, { tone: 'success', rows: [{ label: 'HP gained', value: `+${gained}` }, { label: '', value: `CON ${signed(conMod)}${divisor > 1 ? ` · ÷${divisor} classes` : ''}` }] });
   syncGrants(actor.id); // also on the update's hook; doing it here shows the new abilities at once
+  const party = partyOf(actor.id); // not in one: no session of theirs to log to
+  if (party) logToSession(`**${actor.name}** reached level ${newLevel} as a ${cls.name} (+${gained} HP).`, ['level-up', characterTag(actor.name)], party.id);
   return { gained };
 });
 
@@ -585,8 +587,28 @@ function syncGrants(actorId) {
 
 tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
 
+/** The character (or creature) holding this class or ancestry, if one does. */
+function granterActor(granterId) {
+  const g = granterId ? tavern.documents.get(granterId) : null;
+  return g && GRANTER_TYPES.includes(g.type) && g.parentId ? g.parentId : null;
+}
+
+// However a class or ancestry and its abilities arrive on a character (the sheet's drop, an
+// archive dropped straight on it, a move), grant what's reached as each template arrives.
+tavern.hooks.on('document.created', ({ doc }) => {
+  if (!doc?.parentId) return;
+  try {
+    if (GRANTER_TYPES.includes(doc.type)) { syncGrants(doc.parentId); return; }
+    if (doc.type !== 'osr.ability' || doc.data?.grantedFrom) return; // a copy we made: nothing to do
+    const actorId = granterActor(doc.parentId);
+    if (actorId) syncGrants(actorId);
+  } catch { /* one that can't be written (no rights over it): the class's tab can sync it */ }
+});
+
 tavern.hooks.on('document.updated', ({ doc, previous }) => {
   if (!doc?.parentId) return;
+  // A class or ancestry moved onto a character.
+  if (GRANTER_TYPES.includes(doc.type) && doc.parentId !== previous?.parentId) { syncGrants(doc.parentId); return; }
   // A class's level (or its being active) changed: its abilities, and the ancestry's.
   if (doc.type === 'osr.class') {
     if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active) syncGrants(doc.parentId);
@@ -758,6 +780,31 @@ tavern.actions.register('preview-xp', (ctx) => {
   return { treasure, monster, total: treasure + monster, split: splitXp(treasure + monster, members), members };
 });
 
+// ---- sessions (TM ADR 0141): each party plays its own; what happens goes in its session's log ----
+
+/** A party's session being played: its newest Active one, else its newest in Prep (as core logs). */
+function partySession(partyId) {
+  if (!partyId || !tavern.sessions?.list) return null;
+  return tavern.sessions.list({ partyId, status: 'active' })[0] ?? tavern.sessions.list({ partyId, status: 'prep' })[0] ?? null;
+}
+
+/** The party a character travels with: as a member, or as a member's companion (a retainer). */
+function partyOf(actorId) {
+  for (const p of tavern.documents.list({ type: 'core.party' })) {
+    const party = tavern.documents.get(p.id);
+    if (party?.data?.members?.includes(actorId) || party?.data?.companions?.some((c) => c.actorId === actorId)) return party;
+  }
+  return null;
+}
+
+/** A character as a log tag (`character/Aldo`): a `/` in a name would make a level of its own. */
+const characterTag = (name) => `character/${String(name).replace(/\//g, '-').trim() || 'Unnamed'}`;
+
+/** Log to a party's session (else the active party's). The entry, or null with none open. Never throws. */
+function logToSession(message, tags, partyId) {
+  try { return tavern.sessions?.addLog?.({ message, tags, ...(partyId ? { partyId } : {}) }) ?? null; } catch { return null; }
+}
+
 /**
  * Split XP over a party into each character's Awarded XP: creature XP (`monster`), plus (with
  * `treasure`) the members' unawarded treasure, which is then marked XP Awarded. Logged in the ledger.
@@ -780,7 +827,10 @@ function awardXp(party, monster, { treasure: withTreasure = true, label = '' } =
       if (doc && doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(t.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
     }
   }
-  const entry = { at: Date.now(), session: tavern.sessions?.active?.()?.id ?? null, treasure, monster, total, split, marked, ...(label ? { label } : {}) };
+  // The session log (TM ADR 0141): this party's session being played (Active, else Prep).
+  const logged = logToSession(`**Experience awarded:** ${total} XP${label ? ` for ${label}` : withTreasure ? ` (${treasure} from treasure, ${monster} from creatures)` : ''}. `
+    + split.map((s) => `${s.name} ${s.xp}`).join(' · '), ['xp', ...split.map((s) => characterTag(s.name))], party.id);
+  const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster, total, split, marked, ...(label ? { label } : {}) };
   const key = `ledger.${party.id}`;
   tavern.store.set(key, [...(tavern.store.get(key) ?? []), entry].slice(-100));
   const subtitle = withTreasure ? `${total} XP: ${treasure} from treasure, ${monster} from creatures.` : `${total} XP${label ? ` for ${label}` : ''}.`;

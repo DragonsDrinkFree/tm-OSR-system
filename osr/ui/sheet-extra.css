@@ -70,3 +70,25 @@
 .wr-actor .movement-encumbrance.over-capacity {
   color: var(--wr-failure);
 }
+
+/* ---- Abilities tab: categories in two columns, each a framed, lightly shaded group ---- */
+.wr-actor .ability-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; align-items: start; }
+.wr-actor .ability-column { display: flex; flex-direction: column; gap: 0.6rem; min-height: 3rem; border-radius: 6px; }
+.wr-actor .ability-column .ability-group { margin-bottom: 0; }
+@media (max-width: 540px) { .wr-actor .ability-columns { grid-template-columns: minmax(0, 1fr); } }
+
+/* Every category (Abilities and Favorites): everything in it framed together. */
+.wr-actor .ability-group {
+  padding: 0.35rem 0.5rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--wr-bronze) 35%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wr-bg-raised) 55%, transparent);
+}
+.wr-actor .ability-group:not([open]) { padding-bottom: 0.35rem; }
+
+/* Dragging a category: its grip, where it would land, and the one being moved. */
+.wr-actor .ability-group > summary .cat-grip { color: var(--wr-text-dim); margin-right: 0.35rem; letter-spacing: -2px; cursor: grab; }
+.wr-actor .ability-group > summary .cat-grip:hover { color: var(--wr-gold-bright); }
+.wr-actor .ability-group.is-dragging { opacity: 0.45; }
+.wr-actor .ability-group.cat-drop-before { box-shadow: 0 -3px 0 var(--wr-gold-bright); }
+.wr-actor .ability-column.cat-drop-end { box-shadow: inset 0 -3px 0 var(--wr-gold-bright); }
