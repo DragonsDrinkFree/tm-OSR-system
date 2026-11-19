@@ -8,7 +8,7 @@ import {
 } from './shared/config.js';
 import {
   homebrewOf, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
-  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS,
+  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
@@ -637,8 +637,6 @@ tavern.hooks.on('document.deleted', ({ doc }) => {
   }
 });
 
-// ---- effects: added and edited in core's editor (tavern.ui.editEffect); removed here ----
-tavern.actions.register('effect-remove', (ctx) => ({ removed: tavern.effects.remove(String(ctx.args.targetId), String(ctx.args.effectId)) }));
 
 // ---- refresh: casting, resources and ability uses on a period (the game clock, a sheet's Refresh) ----
 // Counts only what changed (something used, or prepared spells to clear), so time passing with
@@ -861,7 +859,7 @@ tavern.documents.prepare('osr.vehicle', (doc) => {
 tavern.documents.prepare('osr.creature', (doc) => ({
   level: Number(doc.data.level) || 0,
   ac: { value: Number(doc.data.ac) || 0 },
-  saves: creatureSaves(doc.data.saves),
+  saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
   speeds: speedsOf(doc.data.movement, homebrew().movementRules),
 }));
 
@@ -1362,6 +1360,11 @@ tavern.actions.register('combat-creature', (ctx) => {
   const group = String(ctx.args.group ?? '');
   const rows = creatureRoutines(actor, combatBeat(ctx)).find((r) => r.group === group)?.rows ?? [];
   if (!rows.length) throw new Error(`${actor.name} has no such attacks in this phase.`);
+  return rollCreatureRows(actor, rows, ctx);
+});
+
+/** A creature's attack rows rolled, each its own card (to hit, then damage), at the current targets. */
+function rollCreatureRows(actor, rows, ctx) {
   const { targets, refs } = currentTargets(ctx);
   const messages = [];
   for (const row of rows) {
@@ -1386,4 +1389,50 @@ tavern.actions.register('combat-creature', (ctx) => {
     }
   }
   return { messages };
+}
+
+// ---- the creature sheet's buttons (outside combat too) ----
+const creatureOf = (ctx) => {
+  const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
+  if (actor?.type !== 'osr.creature') throw new Error('This is for creatures.');
+  return actor;
+};
+
+/** One attack row (`row`), or every row of a group (`group`), rolled at your targets. */
+tavern.actions.register('creature-attack', (ctx) => {
+  const actor = creatureOf(ctx);
+  const all = (actor.data.attacks ?? []).map((r, i) => ({ ...r, i }));
+  const rows = ctx.args.group != null
+    ? all.filter((r) => String(r.attackGroup ?? '').trim() === String(ctx.args.group))
+    : all.filter((r) => r.i === Number(ctx.args.row));
+  if (!rows.length) return { error: `${actor.name} has no such attack.` };
+  return rollCreatureRows(actor, rows, ctx);
+});
+
+/**
+ * A saving throw (`key`: death, ray, hold, breath, spell): roll the base die, meet or beat its
+ * target (the Creatures table's for its HD, or its own).
+ */
+tavern.actions.register('creature-save', (ctx) => {
+  const actor = creatureOf(ctx);
+  const key = String(ctx.args.key ?? '');
+  const target = Number(actor.derived?.saves?.[key]) || 0;
+  if (!(key in SAVES) || !target) return { error: 'No such save.' };
+  const modifier = Math.trunc(Number(ctx.args.modifier) || 0);
+  const label = SAVES[key];
+  return rolledCard(
+    { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(modifier ? [`Modifier ${signed(modifier)}`] : []) },
+    [{ formula: modifier ? `${die()} + ${modifier}` : die(), label: `${label} save` }],
+    ([r]) => { const ok = r.total >= target; return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }] }; },
+  );
+});
+
+/** Roll the creature's hit points from its HP dice, and set its current and maximum to them. */
+tavern.actions.register('creature-hp', (ctx) => {
+  const actor = creatureOf(ctx);
+  const formula = String(actor.data.hpDice || '1d8').trim();
+  const result = rolledCard({ title: 'Hit points', subtitle: `${actor.name} · ${formula}` }, [{ formula, label: 'Hit points' }]);
+  const hp = Math.max(1, result.totals[0] || 1);
+  tavern.documents.update(actor.id, [{ op: 'set', path: 'hp.value', value: hp }, { op: 'set', path: 'hp.max', value: hp }]);
+  return { hp };
 });

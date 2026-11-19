@@ -489,7 +489,7 @@ const ACTIONS = {
   effectEdit: (el, e) => editEffect(el.closest('[data-effect-id]')?.dataset.effectId, e),
   effectDelete: async (el) => {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
-    if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) runAction('effect-remove', { targetId: S.doc.id, effectId: id });
+    if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
   },
 };
 

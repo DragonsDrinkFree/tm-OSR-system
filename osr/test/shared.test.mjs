@@ -5,6 +5,7 @@ import { carriedWeight, childrenIndex, effectiveWeight, contentsWeight, wouldCyc
 import {
   homebrewOf, accessMaxLevel, castingEntry, computeCasting, spellAvailability, heldSpellSlugs, poolCost, evaluateArithmetic,
   learnChance, lookupScoreRow, parseSlots, compactPrepared, usesLabel, spellUseState, spellPeriod, addProgressionRow,
+  creatureSaveRow, creatureSaveTable,
 } from '../shared/magic.js';
 import { getModifier, getSystemShock } from '../shared/config.js';
 import {
@@ -97,6 +98,13 @@ eq('bake prefixed', bakeLevels('@osr.heal[1d8+@level]{Cure}', vars), '@osr.heal[
 eq('bake none', bakeLevels('', vars), '');
 eq('save keys', ['spell', 'Doom', 'blast', 'Paralysis', 'wands', 'x'].map(saveKey), ['spell', 'death', 'breath', 'hold', 'ray', null]);
 eq('creature saves', creatureSaves([{ label: 'Doom', target: 12 }, { label: 'Spell', target: 15 }]), { death: 12, ray: null, hold: null, breath: null, spell: 15 });
+// Home Brew ▸ Creatures: saves by Hit Dice (B/X Fighter), own saves over them.
+const hbSaves = homebrewOf(null).creatureSaves;
+eq('creature save rows by HD', [0, 0.5, 1, 3, 4, 9, 10, 14, 20].map((hd) => creatureSaveRow(hbSaves, hd).death), [14, 14, 12, 12, 10, 8, 6, 4, 4]);
+eq('creature saves from table', creatureSaves([], creatureSaveRow(hbSaves, 5)), { death: 10, ray: 11, hold: 12, breath: 13, spell: 14 });
+eq('creature own save over table', creatureSaves([{ label: 'Wands', target: 9 }], creatureSaveRow(hbSaves, 5)), { death: 10, ray: 9, hold: 12, breath: 13, spell: 14 });
+eq('save table cleaned and sorted', creatureSaveTable([{ upTo: 6, death: '9' }, { upTo: 2, death: 11 }, { upTo: 6, death: 1 }]).map((r) => [r.upTo, r.death]), [[2, 11], [6, 9]]);
+eq('empty save table is the default', creatureSaveTable([]).length, 6);
 eq('attack bonus', ['flat', 'bonus', 'melee', 'ranged'].map((m) => attackBonus(mage, m).total), [0, 2, 1, 3]);
 eq('attack creature', attackBonus({ type: 'osr.creature', data: { attacks: [{ attackBonus: 1 }, { attackBonus: 3 }] } }, 'melee').total, 3);
 eq('ac', [armorClassOf(mage), armorClassOf({ type: 'osr.creature', data: { ac: 15 } }), armorClassOf(null)], [12, 15, null]);

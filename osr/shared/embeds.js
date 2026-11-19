@@ -68,9 +68,13 @@ export function saveKey(written) {
   return null;
 }
 
-/** A creature's saves, `{ death: 12, … }`, from its list of `{ label, target }` rows. */
-export function creatureSaves(rows) {
-  const out = Object.fromEntries(Object.keys(SAVES).map((k) => [k, null]));
+/**
+ * A creature's saves, `{ death: 12, … }`: the Creatures table's row for its Hit Dice (`tableRow`, from
+ * `creatureSaveRow`), with its own `{ label, target }` rows over those.
+ */
+export function creatureSaves(rows, tableRow = null) {
+  // From the Creatures table's row for its HD (when given), then its own saves over those.
+  const out = Object.fromEntries(Object.keys(SAVES).map((k) => [k, tableRow ? Number(tableRow[k]) || null : null]));
   for (const r of rows ?? []) {
     const key = saveKey(r.label);
     const n = Number(r.target);

@@ -3,8 +3,8 @@
 // for the GM, sized to its content (ADR 0110). The registries live in the package store's `homebrew`
 // area (GM writes, everyone reads), where the sheets and the rules script read them live. Every change
 // saves at once; rows without a key are dropped and keys are slugified, as in the original.
-import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, slugify } from '../shared/config.js';
-import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic } from '../shared/magic.js';
+import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, SAVES, slugify } from '../shared/config.js';
+import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable } from '../shared/magic.js';
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
@@ -19,7 +19,7 @@ const openSections = new Set(['sources']);
 const sectionOpen = (k) => (openSections.has(k) ? ' open' : '');
 const root = () => document.getElementById('sheet');
 
-const TABS = [['general', 'General'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['currency', 'Currency']];
+const TABS = [['general', 'General'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['currency', 'Currency']];
 const row = (registry, index, inner) => `<div class="hb-row" data-registry="${registry}" data-index="${index}">${inner}<a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`;
 const keyLabel = (r) => `<input class="hb-key" type="text" data-key="key" value="${esc(r.key)}" placeholder="Key" /><input class="hb-label" type="text" data-key="label" value="${esc(r.label)}" placeholder="Name" />`;
 const add = (registry, label) => `<button type="button" class="hb-add" data-action="addRow" data-registry="${registry}">${icon('plus')} ${label}</button>`;
@@ -57,6 +57,24 @@ function combat() {
     <p class="hint">${hb.ties === 'together' ? 'Tied sides share each phase: both move, then both shoot, cast and fight.' : 'Tied rolls are rolled again.'} Either way, those with a tie-break (Dolmenwood humans' Decisiveness: an effect adding to Bonuses ▸ Initiative tie-break) act first on a tie.</p></div>
   <p class="hint">These apply to combats made from now on, and show in Campaign settings ▸ Homebrew ▸ Combat, unless the GM has made the rules there the campaign's own.</p></div>`;
 }
+/** Creatures: their saves by Hit Dice. Each row covers HD from the row above's (exclusive) up to its own. */
+function creatures() {
+  const rows = hb.creatureSaves;
+  const range = (r, i) => {
+    const from = i === 0 ? 0 : rows[i - 1].upTo + 1;
+    const last = i === rows.length - 1;
+    if (r.upTo === 0) return 'Under 1 HD';
+    if (last) return `${Math.max(from, 1)}+ HD`;
+    return `${from >= r.upTo ? `${r.upTo}` : `${Math.max(from, 1)}–${r.upTo}`} HD`;
+  };
+  return `<div class="homebrew-settings-body"><p class="hint">What a creature saves at, by its Hit Dice. A creature sheet shows all five saves from this table; a save typed on the sheet is the creature's own and replaces that one. The default is B/X (OSE): monsters save as a Fighter of their Hit Dice, and under 1 HD as a normal human. Fractions round down (½ HD is under 1).</p>
+    <div class="hb-save-table"><div class="hb-save-head"><span>Up to HD</span>${Object.values(SAVES).map((l) => `<span>${esc(l)}</span>`).join('')}<span>Covers</span><span></span></div>
+    ${rows.map((r, i) => `<div class="hb-save-row" data-save-row="${i}"><input type="number" data-save="upTo" value="${r.upTo}" min="0" step="1" />
+      ${Object.keys(SAVES).map((k) => `<input type="number" data-save="${k}" value="${r[k]}" min="1" max="30" step="1" />`).join('')}
+      <span class="hint" title="${r.upTo === 0 ? 'A normal human' : ''}">${esc(range(r, i))}</span><a class="row-remove" data-action="removeSaveRow" title="Delete">${icon('trash')}</a></div>`).join('')}</div>
+    <button type="button" class="hb-add" data-action="addSaveRow">${icon('plus')} Add row</button>
+    <p class="hint">Rows sort by HD as you save. A creature with more Hit Dice than the last row uses the last row.</p></div>`;
+}
 function currency() {
   return `<div class="homebrew-settings-body"><p class="hint">Denominations for item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp.</p>
     <div class="hb-score-header"><span>Key</span><span>Name</span><span>Value (gp)</span><span></span></div>
@@ -93,7 +111,7 @@ const ENCUMBRANCE_HINTS = {
 };
 
 function render() {
-  const bodies = { general, magic, combat, currency };
+  const bodies = { general, magic, combat, creatures, currency };
   // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
@@ -132,6 +150,7 @@ function clean() {
     weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'lb',
     gearAllowance: Math.max(0, Math.round(Number(hb.gearAllowance) || 0)),
     treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
+    creatureSaves: creatureSaveTable(hb.creatureSaves),
   };
 }
 function validCost(v) {
@@ -174,9 +193,20 @@ const ACTIONS = {
     t.rows.push({ min: (last?.min ?? 0) + 1, chance: last?.chance ?? 0, slots: last?.slots ?? '' });
     save(true);
   },
+  addSaveRow: () => {
+    const last = hb.creatureSaves.at(-1) ?? HOMEBREW_DEFAULTS.creatureSaves.at(-1);
+    // The next band up, a little better at each save.
+    hb.creatureSaves = [...hb.creatureSaves, { ...last, upTo: last.upTo + 2, ...Object.fromEntries(Object.keys(SAVES).map((k) => [k, Math.max(2, last[k] - 2)])) }];
+    save(true);
+  },
+  removeSaveRow: (el) => {
+    if (hb.creatureSaves.length <= 1) return toast('The table needs at least one row.');
+    hb.creatureSaves.splice(Number(el.closest('[data-save-row]').dataset.saveRow), 1);
+    save(true);
+  },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -194,6 +224,12 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (!isGM) return;
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
+  if (el.dataset.save) {
+    const r = el.closest('[data-save-row]');
+    hb.creatureSaves[Number(r.dataset.saveRow)][el.dataset.save] = Number(el.value);
+    // HD changes re-sort the rows (and their ranges): show the saved order.
+    return save(el.dataset.save === 'upTo');
+  }
   if (el.dataset.score) {
     const r = el.closest('[data-table]');
     hb.scoreTables[Number(r.dataset.table)].rows[Number(r.dataset.row)][el.dataset.score] = el.type === 'number' ? Number(el.value) : el.value;

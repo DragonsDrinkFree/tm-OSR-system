@@ -92,3 +92,76 @@
 .wr-actor .ability-group.is-dragging { opacity: 0.45; }
 .wr-actor .ability-group.cat-drop-before { box-shadow: 0 -3px 0 var(--wr-gold-bright); }
 .wr-actor .ability-column.cat-drop-end { box-shadow: inset 0 -3px 0 var(--wr-gold-bright); }
+
+/* ---- Creature sheet (creature.html): the character sheet's pieces, arranged as a stat block ---- */
+.wr-creature .creature-header { display: flex; gap: 0.75rem; align-items: flex-start; }
+.wr-creature .creature-header .header-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.wr-creature .creature-header .profile-img { order: -1; flex: none; cursor: default; }
+.wr-creature .creature-header .profile-img[data-action] { cursor: pointer; }
+.wr-creature .cr-identity { font-size: 0.85rem; color: var(--wr-text-dim); font-style: italic; }
+.wr-creature .cr-vitals { display: flex; gap: 0.6rem; align-items: stretch; flex-wrap: wrap; }
+.wr-creature .cr-hp { flex: none; }
+.wr-creature .cr-stats { display: flex; gap: 0.4rem; align-items: stretch; flex-wrap: wrap; flex: 1; }
+.wr-creature .cr-stat {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 3.6rem; padding: 0.25rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--wr-bronze) 45%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--wr-bg-raised) 70%, transparent); color: var(--wr-text); text-decoration: none;
+}
+.wr-creature .cr-stat .stat-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-gold); }
+.wr-creature .cr-stat .stat-value { font-size: 1.2rem; font-weight: bold; color: var(--wr-text); }
+.wr-creature .cr-stat input { width: 4rem; text-align: center; }
+.wr-creature a.cr-roll { cursor: pointer; }
+.wr-creature a.cr-roll:hover { border-color: var(--wr-gold-bright); }
+.wr-creature a.cr-roll:hover .stat-value { color: var(--wr-gold-bright); }
+.wr-creature .cr-stat-controls { display: flex; flex-direction: column; justify-content: center; gap: 0.3rem; }
+.wr-creature .cr-stat-controls a { cursor: pointer; color: var(--wr-bronze); }
+.wr-creature .cr-stat-controls a:hover { color: var(--wr-gold-bright); }
+.wr-creature .cr-speeds { margin: 0; }
+
+.wr-creature .saves-bar { margin: 0.5rem 0; }
+.wr-creature .saves-bar .cr-save-edit-link { cursor: pointer; justify-content: center; align-items: center; flex: 0 0 2.25rem; min-width: 0; color: var(--wr-bronze); }
+.wr-creature .saves-bar .cr-save-edit-link:hover { color: var(--wr-gold-bright); }
+.wr-creature .cr-saves-edit { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.5rem 0; }
+.wr-creature .cr-save-edit { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-gold); }
+.wr-creature .cr-save-edit input[type="number"] { width: 4rem; text-align: center; }
+.wr-creature .cr-saves-edit .hint { flex-basis: 100%; margin: 0; }
+/* A save of its own (not the Creatures table's): a small mark under the number. */
+.wr-creature .save.is-own .save-value { text-decoration: underline dotted var(--wr-gold-bright); text-underline-offset: 3px; }
+
+.wr-creature .cr-combat { display: flex; flex-direction: column; gap: 0.6rem; }
+.wr-creature .ability-group > summary .add-inline { margin-left: auto; margin-right: 0.4rem; }
+.wr-creature .cr-attack-line { font-size: 0.8rem; color: var(--wr-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr-creature .cr-routine { display: flex; align-items: center; justify-content: space-between; margin: 0.4rem 0 0.1rem; font-size: 0.75rem; color: var(--wr-gold); text-transform: uppercase; letter-spacing: 0.05em; }
+.wr-creature .cr-row-controls { margin-left: auto; display: flex; gap: 0.4rem; flex: none; }
+.wr-creature .cr-row-controls a { cursor: pointer; color: var(--wr-bronze); }
+.wr-creature .cr-row-controls a:hover { color: var(--wr-gold-bright); }
+.wr-creature .cr-edit-row { align-items: flex-start; }
+.wr-creature .cr-edit-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.35rem; }
+.wr-creature .cr-edit-stack { flex: 1; display: flex; flex-direction: column; gap: 0.35rem; }
+.wr-creature .cr-edit-stack textarea, .wr-creature .cr-md-edit { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.wr-creature .cr-special { align-items: flex-start; }
+.wr-creature .cr-special-body { flex: 1; min-width: 0; }
+.wr-creature .cr-md { font-size: 0.85rem; }
+.wr-creature .cr-md p { margin: 0.2rem 0; }
+
+.wr-creature .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.4rem 0.6rem; margin-top: 0.3rem; }
+.wr-creature .cr-field { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--wr-gold); }
+.wr-creature .cr-field input, .wr-creature .cr-field select { font-size: 0.85rem; }
+.wr-creature .cr-wide { grid-column: 1 / -1; }
+.wr-creature .cr-check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(--wr-text); }
+.wr-creature .cr-held { margin-top: 0.3rem; }
+.wr-creature .cr-held .contained-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+.wr-creature .cr-held .contained-name { flex: 1; cursor: pointer; }
+.wr-creature .cr-held .row-remove { cursor: pointer; }
+.wr-creature .cr-qty { color: var(--wr-text-dim); font-size: 0.8rem; }
+.wr-creature .tab { padding-top: 0.4rem; }
+.wr-creature .tab > .ability-group + .ability-group { margin-top: 0.6rem; }
+
+/* ---- Home Brew ▸ Creatures: saves by Hit Dice ---- */
+.hb-save-table { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.4rem 0; }
+.hb-save-head, .hb-save-row { display: grid; grid-template-columns: 4.5rem repeat(5, 3.6rem) minmax(7rem, 1fr) 1.5rem; gap: 0.35rem; align-items: center; }
+.hb-save-head span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wr-gold); text-align: center; }
+.hb-save-head span:nth-last-child(2) { text-align: left; }
+.hb-save-row input { width: 100%; box-sizing: border-box; text-align: center; }
+.hb-save-row .hint { margin: 0; white-space: nowrap; }
+.hb-save-row .row-remove { cursor: pointer; }

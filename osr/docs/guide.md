@@ -300,6 +300,27 @@ Click an ability's name on the character sheet (STR, DEX…), choose a modifier 
 - **Dolmenwood:** d6 + the ability modifier + the modifier; 4 or more succeeds. A natural 6
   always succeeds, a natural 1 always fails.
 
+## The creature sheet
+
+A creature's sheet is its stat block: hit points, level, AC, morale and XP across the top, its
+movement under them, and four tabs.
+
+- **Combat:** its saves (click one to roll it), its attacks and its special abilities.
+  - **Saves:** all five, from **Home Brew ▸ Creatures** by its Hit Dice (by default B/X: a
+    Fighter of its HD, under 1 HD a normal human). The pencil gives it its own: a number typed
+    replaces that save (it's underlined on the bar), and clearing it goes back to the table.
+    Creatures made before keep the saves they had.
+  - **Attacks** roll at your targets, to hit and then damage, with Apply buttons, the same cards
+    as the combat toolbar. Attacks given the same **Routine** (Melee, Ranged…) are listed together,
+    and **All** rolls the routine at once, as one combat action does.
+  - **Morale** in the header rolls 2d6 against it. The dice beside the stats rolls its hit points
+    from its HP dice and sets both current and maximum.
+  - The pencils edit in place: the stats, the saves, each attack and each special ability.
+- **Details:** what it is, how it's met, its movement and riding, and what it carries (drop items
+  on it).
+- **Notes:** behaviour, notes, and GM notes (GMs only).
+- **Effects:** core's effect editor, as on characters.
+
 ## Hit points for placed creatures
 
 A creature or vehicle that isn't unique rolls its own hit points from its **Hit Dice** (`3d8`,

@@ -554,6 +554,7 @@
       },
       "defaultFor": [
         "osr.character",
+        "osr.creature",
         "osr.class",
         "osr.ancestry",
         "osr.ability",
@@ -614,6 +615,25 @@
       "minSize": {
         "width": 520,
         "height": 520
+      },
+      "header": "full"
+    },
+    {
+      "id": "creature",
+      "kind": "sheet",
+      "label": "OSR Creature",
+      "types": [
+        "osr.creature"
+      ],
+      "entry": "ui/creature.html",
+      "drops": true,
+      "size": {
+        "width": 600,
+        "height": 760
+      },
+      "minSize": {
+        "width": 480,
+        "height": 420
       },
       "header": "full"
     },

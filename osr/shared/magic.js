@@ -56,6 +56,17 @@ export const HOMEBREW_DEFAULTS = {
   gearAllowance: 0,
   /** Basic encumbrance: treasure (coins) from which a character counts as carrying treasure. */
   treasureLoad: 800,
+  // Creatures save by Hit Dice (Home Brew ▸ Creatures): each row covers HD up to `upTo` (under 1 HD
+  // counts as 0, a normal human); above the last row, the last. B/X (OSE) monsters save as a
+  // Fighter of their HD.
+  creatureSaves: [
+    { upTo: 0, death: 14, ray: 15, hold: 16, breath: 17, spell: 18 },
+    { upTo: 3, death: 12, ray: 13, hold: 14, breath: 15, spell: 16 },
+    { upTo: 6, death: 10, ray: 11, hold: 12, breath: 13, spell: 14 },
+    { upTo: 9, death: 8, ray: 9, hold: 10, breath: 10, spell: 12 },
+    { upTo: 12, death: 6, ray: 7, hold: 8, breath: 8, spell: 10 },
+    { upTo: 14, death: 4, ray: 5, hold: 6, breath: 5, spell: 8 },
+  ],
   // Denominations (the Home Brew Currency menu) with a value in gp, so treasure can be totalled for XP.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
@@ -84,7 +95,26 @@ export function homebrewOf(stored) {
     weightUnit: s.weightUnit === 'cn' ? 'cn' : HOMEBREW_DEFAULTS.weightUnit,
     gearAllowance: nonNegative(s.gearAllowance, HOMEBREW_DEFAULTS.gearAllowance),
     treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
+    creatureSaves: creatureSaveTable(s.creatureSaves),
   };
+}
+
+const SAVE_KEYS = ['death', 'ray', 'hold', 'breath', 'spell'];
+/** The Creatures save table, cleaned: whole numbers, sorted by HD, none repeated; empty: the default. */
+export function creatureSaveTable(rows) {
+  if (!Array.isArray(rows) || !rows.length) return JSON.parse(JSON.stringify(HOMEBREW_DEFAULTS.creatureSaves));
+  const seen = new Set();
+  return rows
+    .map((r) => Object.fromEntries([['upTo', Math.max(0, Math.trunc(Number(r?.upTo)) || 0)], ...SAVE_KEYS.map((k) => [k, Math.min(30, Math.max(1, Math.trunc(Number(r?.[k])) || 20))])]))
+    .sort((a, b) => a.upTo - b.upTo)
+    .filter((r) => (seen.has(r.upTo) ? false : seen.add(r.upTo)));
+}
+
+/** The Creatures table's row for a Hit Dice (fractions round down: ½ HD saves as 0). */
+export function creatureSaveRow(table, hd) {
+  const rows = creatureSaveTable(table);
+  const n = Math.max(0, Math.floor(Number(hd) || 0));
+  return rows.find((r) => r.upTo >= n) ?? rows.at(-1);
 }
 
 /** Value of one unit of a denomination, in gp (unknown denominations count as 1). */
