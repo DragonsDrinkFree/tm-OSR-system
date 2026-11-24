@@ -1,0 +1,136 @@
+// The character builder (ui/builder.html, the rules' builder-* actions): what Home Brew, the GM's
+// settings and a player's draft hold, cleaned, and the arithmetic of a draft. The rules roll and
+// write; pages only read these.
+//
+// - Home Brew `abilityMethods`: the ways to roll ability scores ({ key, label, formula, assign }).
+//   `assign`: the six rolls are placed on the abilities as the player likes; else down the line.
+// - The store's `builder` area (GM writes): which methods are on now, the linked archives, the
+//   classes and ancestries on offer, hit points, the rerolls a new allowance comes with, and each
+//   player's allowance.
+// - The store's `drafts` area (rules write): each player's character in the making, by their key.
+import { ABILITIES } from './config.js';
+
+export const ABILITY_KEYS = Object.keys(ABILITIES);
+
+export const ABILITY_METHOD_DEFAULTS = [
+  { key: '3d6-line', label: '3d6 down the line', formula: '3d6', assign: false },
+  { key: '3d6-assign', label: '3d6, assign as desired', formula: '3d6', assign: true },
+  { key: '4d6-line', label: '4d6 drop lowest, down the line', formula: '4d6kh3', assign: false },
+  { key: '4d6-assign', label: '4d6 drop lowest, assign as desired', formula: '4d6kh3', assign: true },
+];
+
+/** A dice formula a score can be rolled with: dice, keep/drop, plus or minus a number. */
+export const validScoreFormula = (f) => /^\s*\d*d\d+((kh|kl|dh|dl|k)\d*)?(\s*[+-]\s*\d+)?\s*$/i.test(String(f ?? ''));
+
+/** Home Brew's methods, cleaned: keyed, labelled, a formula each; empty or missing: the defaults. */
+export function abilityMethodsOf(rows) {
+  if (!Array.isArray(rows)) return JSON.parse(JSON.stringify(ABILITY_METHOD_DEFAULTS));
+  const seen = new Set();
+  return rows
+    .map((r) => ({ key: String(r?.key ?? '').trim(), label: String(r?.label ?? '').trim(), formula: String(r?.formula ?? '').trim(), assign: !!r?.assign }))
+    .filter((r) => r.key && !seen.has(r.key) && seen.add(r.key))
+    .map((r) => ({ ...r, label: r.label || r.key, formula: validScoreFormula(r.formula) ? r.formula : '3d6' }));
+}
+
+export const REROLL_KINDS = {
+  full: { label: 'Reroll all', hint: 'Roll a new set; the old one is gone.' },
+  choose: { label: 'Roll a second set', hint: 'Roll a new set, then keep whichever of the two you like.' },
+  single: { label: 'Reroll one score', hint: 'Roll one score again; the new roll stands.' },
+};
+export const HP_RULES = {
+  roll: 'Roll the class Hit Die + CON modifier',
+  max: 'Maximum: the Hit Die\'s highest + CON modifier',
+};
+
+const count = (v) => Math.max(0, Math.min(99, Math.trunc(Number(v)) || 0));
+const rerollsOf = (r) => Object.fromEntries(Object.keys(REROLL_KINDS).map((k) => [k, count(r?.[k])]));
+
+/** One option (a class or ancestry in a linked archive): `${archive}/${entry}`. */
+export const optionKey = (archive, entry) => `${archive}/${entry}`;
+
+/** The GM's builder settings, cleaned. */
+export function builderConfigOf(stored) {
+  const s = stored && typeof stored === 'object' ? stored : {};
+  const options = {};
+  for (const [k, o] of Object.entries(s.options ?? {})) {
+    if (!o || typeof o !== 'object' || !o.archive || !o.entry) continue;
+    if (o.type !== 'osr.class' && o.type !== 'osr.ancestry') continue;
+    options[k] = { archive: String(o.archive), entry: String(o.entry), type: o.type, name: String(o.name ?? o.entry), hitDice: String(o.hitDice ?? ''), enabled: o.enabled !== false };
+  }
+  const allowances = {};
+  for (const [user, a] of Object.entries(s.allowances ?? {})) {
+    if (!a || typeof a !== 'object') continue;
+    // `used` counts every allowance spent, made or thrown away; `discarded`, those thrown away.
+    allowances[user] = { name: String(a.name ?? ''), count: count(a.count), used: count(a.used), discarded: count(a.discarded), rerolls: rerollsOf(a.rerolls) };
+  }
+  return {
+    methods: Object.fromEntries(Object.entries(s.methods ?? {}).map(([k, v]) => [k, !!v])),
+    archives: Array.isArray(s.archives) ? s.archives.filter((a) => typeof a === 'string') : [],
+    options,
+    hp: { rule: s.hp?.rule in HP_RULES ? s.hp.rule : 'roll', minimum: Math.max(1, Math.trunc(Number(s.hp?.minimum)) || 1) },
+    rerolls: rerollsOf(s.rerolls),
+    allowances,
+  };
+}
+
+/** The methods a player may use now: Home Brew's, those the GM switched on (none switched on: none). */
+export const methodsOnOffer = (methods, config) => methods.filter((m) => config.methods[m.key]);
+
+/** How many characters a player may still make. */
+export const allowanceLeft = (config, user) => {
+  const a = config.allowances[user];
+  return a ? Math.max(0, a.count - a.used) : 0;
+};
+
+/** The class and ancestry options a player may pick, by type, in name order. */
+export function optionsOnOffer(config, type) {
+  return Object.entries(config.options)
+    .filter(([, o]) => o.type === type && o.enabled && config.archives.includes(o.archive))
+    .map(([key, o]) => ({ key, ...o }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * A draft's scores by ability: down the line, the kept set in order; assigned, each ability's chosen
+ * roll (null until every ability has one).
+ */
+export function scoresOf(draft) {
+  const set = draft?.sets?.[draft.kept ?? 0];
+  if (!set) return null;
+  if (!draft.assign) return Object.fromEntries(ABILITY_KEYS.map((k, i) => [k, set[i]?.total ?? null]));
+  const a = draft.assignment ?? {};
+  if (!isAssignment(a, set.length)) return null;
+  return Object.fromEntries(ABILITY_KEYS.map((k) => [k, set[a[k]].total]));
+}
+
+/** Does `a` put each of the rolls (0..n-1) on exactly one ability? */
+export function isAssignment(a, n = 6) {
+  if (!a || typeof a !== 'object') return false;
+  const used = ABILITY_KEYS.map((k) => a[k]);
+  return used.every((i) => Number.isInteger(i) && i >= 0 && i < n) && new Set(used).size === ABILITY_KEYS.length;
+}
+
+/** The Hit Die a class rolls ("d8", "1d8", "d6+1"), as a formula; blank: d6. */
+export function hitDieFormula(hitDice) {
+  const s = String(hitDice ?? '').trim().toLowerCase();
+  const m = /^(\d*)d(\d+)\s*([+-]\s*\d+)?/.exec(s);
+  if (!m) return '1d6';
+  return `1d${m[2]}${m[3] ? m[3].replace(/\s+/g, '') : ''}`;
+}
+
+/** The highest a Hit Die formula can roll ("1d8+1": 9). */
+export function hitDieMax(formula) {
+  const m = /^1d(\d+)([+-]\d+)?$/.exec(formula);
+  return m ? Number(m[1]) + (Number(m[2]) || 0) : 6;
+}
+
+/** Where a draft is: which step the player is on. */
+export function draftStep(draft) {
+  if (!draft) return 'start';
+  if (draft.pending) return 'choose';
+  if (!scoresOf(draft)) return draft.assign ? 'assign' : 'scores';
+  if (!draft.ancestry) return 'ancestry';
+  if (!draft.class) return 'class';
+  if (!draft.hp) return 'hp';
+  return 'name';
+}

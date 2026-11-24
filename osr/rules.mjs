@@ -18,6 +18,10 @@ import {
   ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
   reactionBand, moraleResult,
 } from './shared/embeds.js';
+import {
+  REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
+  hitDieFormula, hitDieMax, draftStep,
+} from './shared/builder.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
 
@@ -1430,4 +1434,230 @@ tavern.actions.register('creature-hp', (ctx) => {
   const hp = Math.max(1, result.totals[0] || 1);
   tavern.documents.update(actor.id, [{ op: 'set', path: 'hp.value', value: hp }, { op: 'set', path: 'hp.max', value: hp }]);
   return { hp };
+});
+
+// ---- The character builder (ui/builder.html; TM feedback round 15) ----
+// A player with an allowance from the GM rolls ability scores by one of the methods the GM switched
+// on, uses the rerolls their allowance came with, places the scores (when the method assigns), picks
+// an ancestry and a class the GM offers from linked archives, and rolls hit points. Every roll is
+// the server's, on a card in chat; the draft lives in the store's `drafts` area, which only these
+// actions write, so a page can't change a roll. Making the character uses up one allowance.
+const builderConfig = () => builderConfigOf(tavern.store.get('builder'));
+const allDrafts = () => { const d = tavern.store.get('drafts'); return d && typeof d === 'object' ? d : {}; };
+function saveDraft(user, draft) {
+  const all = allDrafts();
+  if (draft) all[user] = draft; else delete all[user];
+  tavern.store.set('drafts', all);
+}
+/** The asking player's draft, or an error to give back. */
+function myDraft(ctx) {
+  const draft = allDrafts()[ctx.user.id];
+  return draft ? { draft } : { error: 'Start a character first.' };
+}
+const BUILDER_LABELS = ABILITY_KEYS.map((k) => ABILITY_ABBR[k]);
+
+/** Six scores, rolled on a card in chat: labelled by ability down the line, numbered when assigned. */
+function rollScoreSet(ctx, draft, subtitle) {
+  const labels = draft.assign ? BUILDER_LABELS.map((_, i) => `Roll ${i + 1}`) : BUILDER_LABELS;
+  const { totals } = rolledCard({ title: `${ctx.user.name}: ability scores`, subtitle: `${draft.methodLabel}${subtitle ? ` · ${subtitle}` : ''}` },
+    labels.map((label) => ({ formula: draft.formula, label })));
+  return totals.map((total) => ({ total }));
+}
+const lockedByHp = (draft) => (draft.hp ? { error: 'Hit points are rolled, so the scores and class are set. The GM can throw the draft away to start over.' } : null);
+
+tavern.actions.register('builder-start', (ctx) => {
+  const config = builderConfig();
+  const user = ctx.user;
+  if (allDrafts()[user.id]) return { error: 'You already have a character in the making.' };
+  if (user.role !== 'gm' && allowanceLeft(config, user.id) < 1) return { error: 'You have no character allowance. Ask the GM for one.' };
+  const method = methodsOnOffer(homebrew().abilityMethods, config).find((m) => m.key === ctx.args.method);
+  if (!method) return { error: "That way of rolling isn't on offer now." };
+  const rerolls = user.role === 'gm' ? config.rerolls : (config.allowances[user.id]?.rerolls ?? config.rerolls);
+  const draft = {
+    method: method.key, methodLabel: method.label, formula: method.formula, assign: method.assign,
+    sets: [], kept: 0, pending: false, assignment: {}, rerolls: { ...rerolls }, ancestry: null, class: null, hp: null,
+  };
+  draft.sets = [rollScoreSet(ctx, draft)];
+  saveDraft(user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-reroll', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const locked = lockedByHp(draft);
+  if (locked) return locked;
+  const kind = String(ctx.args.kind);
+  if (!(kind in REROLL_KINDS)) return { error: 'No such reroll.' };
+  if (draft.pending) return { error: 'Keep one of the two sets first.' };
+  if (!(draft.rerolls[kind] > 0)) return { error: 'No rerolls of that kind left.' };
+  const set = draft.sets[draft.kept];
+  if (kind === 'single') {
+    const i = Math.trunc(Number(ctx.args.index));
+    if (!(i >= 0 && i < set.length)) return { error: 'Pick a score to roll again.' };
+    const label = `${draft.assign ? `Roll ${i + 1}` : BUILDER_LABELS[i]} (was ${set[i].total})`;
+    const { totals } = rolledCard({ title: `${ctx.user.name}: reroll a score`, subtitle: draft.methodLabel }, [{ formula: draft.formula, label }]);
+    set[i] = { total: totals[0] };
+  } else {
+    const fresh = rollScoreSet(ctx, draft, REROLL_KINDS[kind].label);
+    if (kind === 'full') { draft.sets = [fresh]; draft.kept = 0; draft.assignment = {}; }
+    else { draft.sets = [set, fresh]; draft.kept = 0; draft.pending = true; }
+  }
+  draft.rerolls[kind] -= 1;
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-keep', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  if (!draft.pending) return { error: "There's no second set to choose from." };
+  const i = Number(ctx.args.set) === 1 ? 1 : 0;
+  draft.sets = [draft.sets[i]];
+  draft.kept = 0;
+  draft.pending = false;
+  if (i === 1) draft.assignment = {};
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-assign', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const locked = lockedByHp(draft);
+  if (locked) return locked;
+  if (!draft.assign) return { error: 'These scores go down the line.' };
+  // Rolls may still be waiting to be placed; the scores count once all six are.
+  const n = draft.sets[draft.kept].length;
+  const a = {};
+  for (const k of ABILITY_KEYS) {
+    const v = ctx.args.assignment?.[k];
+    if (v === undefined || v === null || v === '') continue;
+    const i = Math.trunc(Number(v));
+    if (!(i >= 0 && i < n)) return { error: 'No such roll.' };
+    a[k] = i;
+  }
+  if (new Set(Object.values(a)).size !== Object.keys(a).length) return { error: 'Place each roll on one ability.' };
+  draft.assignment = a;
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-pick', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const kind = ctx.args.kind === 'class' ? 'class' : 'ancestry';
+  if (kind === 'class') { const locked = lockedByHp(draft); if (locked) return locked; }
+  const option = optionsOnOffer(builderConfig(), kind === 'class' ? 'osr.class' : 'osr.ancestry').find((o) => o.key === ctx.args.key);
+  if (!option) return { error: `That ${kind} isn't on offer.` };
+  draft[kind] = option.key;
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-hp', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  if (draft.hp) return { error: 'Hit points are already rolled.' };
+  const scores = scoresOf(draft);
+  const config = builderConfig();
+  const cls = draft.class ? config.options[draft.class] : null;
+  if (!scores || !cls) return { error: 'Settle the scores and pick a class first.' };
+  const die = hitDieFormula(cls.hitDice);
+  const mod = getModifier(scores.con);
+  const rolled = config.hp.rule === 'max' ? hitDieMax(die)
+    : rolledCard({ title: `${ctx.user.name}: hit points`, subtitle: `${cls.name} · ${die}, CON ${signed(mod)}` }, [{ formula: die, label: 'Hit Die' }]).totals[0];
+  draft.hp = { die, rolled, mod, total: Math.max(config.hp.minimum, rolled + mod), rule: config.hp.rule };
+  saveDraft(ctx.user.id, draft);
+  return { ok: true, hp: draft.hp.total };
+});
+
+/**
+ * Make the character, owned by the player as if they'd made it, though they may not make actors
+ * themselves (TM F47: `owners`, with documents.write:osr.character). A GM's needs no owner.
+ */
+function makeOwnedCharacter(user, name, data) {
+  const id = tavern.documents.create({ type: 'osr.character', name, data, ...(user.role === 'gm' ? {} : { owners: [user.id] }) });
+  return { id };
+}
+
+/**
+ * The chosen ancestry and class come in as the player, so they must be able to browse each one's
+ * archive (TM F48 declined: an archive's Permissions say who reads it). Checked before anything is
+ * made, so a shut archive leaves the draft as it was. The GM's settings warn about it too.
+ */
+function unreadableChoices(config, draft) {
+  const shut = [];
+  for (const key of [draft.ancestry, draft.class]) {
+    const o = config.options[key];
+    let access = null;
+    try { access = tavern.archives.accessOf(o.archive); } catch { access = null; }
+    if (!access || access === 'none') shut.push(o.name);
+  }
+  return shut;
+}
+
+tavern.actions.register('builder-finish', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const name = String(ctx.args.name ?? '').trim();
+  if (!name) return { error: 'Give the character a name.' };
+  if (draftStep(draft) !== 'name') return { error: 'Finish the steps first.' };
+  const config = builderConfig();
+  const user = ctx.user;
+  if (user.role !== 'gm' && allowanceLeft(config, user.id) < 1) return { error: 'You have no character allowance left.' };
+  const shut = unreadableChoices(config, draft);
+  if (shut.length) return { error: `${shut.join(' and ')} ${shut.length > 1 ? 'come' : 'comes'} from an archive you can't browse. Ask the GM to open it to players (Permissions… in the Archives list). Your draft is kept.` };
+  const scores = scoresOf(draft);
+  const data = {
+    abilities: Object.fromEntries(ABILITY_KEYS.map((k) => [k, { value: scores[k], bonus: 0 }])),
+    hp: { value: draft.hp.total, max: draft.hp.total },
+  };
+  const made = makeOwnedCharacter(user, name, data);
+  if (made.error) return made;
+  // The ancestry and class, with their abilities (the grant hooks copy those reached at level 1).
+  const imported = [];
+  for (const key of [draft.ancestry, draft.class]) {
+    const o = config.options[key];
+    try { imported.push(...tavern.archives.import({ archive: o.archive, entry: o.entry }, { into: made.id })); }
+    catch (e) { tavern.chat.post(`Couldn't bring in ${o.name}: ${e?.message ?? e}. The GM can add it to ${name}.`); }
+  }
+  for (const id of imported) {
+    const d = tavern.documents.get(id);
+    if (d?.type === 'osr.class') tavern.documents.update(id, [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }]);
+  }
+  syncGrants(made.id);
+  if (user.role !== 'gm') spendAllowance(user.id);
+  saveDraft(user.id, null);
+  const anc = config.options[draft.ancestry]?.name ?? '';
+  const cls = config.options[draft.class]?.name ?? '';
+  tavern.chat.card({ title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
+    rows: [{ label: '', value: ABILITY_KEYS.map((k) => `${ABILITY_ABBR[k]} ${scores[k]}`).join(' · ') }, { label: 'Hit points', value: String(draft.hp.total) }] });
+  return { ok: true, id: made.id };
+});
+
+/** One of a player's allowance is spent: a character made, or one thrown away (`discarded`). */
+function spendAllowance(userId, discarded = false) {
+  const allowances = tavern.store.get('builder.allowances') ?? {};
+  const a = allowances[userId];
+  if (!a) return;
+  const next = { ...a, used: (Number(a.used) || 0) + 1 };
+  if (discarded) next.discarded = (Number(a.discarded) || 0) + 1;
+  tavern.store.set('builder.allowances', { ...allowances, [userId]: next });
+}
+
+/**
+ * Throw a character in the making away: its rolls, rerolls and picks. A player may throw away
+ * their own, a GM anyone's. Either way it spends the allowance it was rolled on, as making it
+ * would have: no fresh rolls without the GM giving another (+1). A GM's own drafts use none.
+ */
+tavern.actions.register('builder-discard', (ctx) => {
+  const target = String(ctx.args.user ?? ctx.user.id);
+  if (target !== ctx.user.id && ctx.user.role !== 'gm') return { error: "Only a GM can throw away someone else's character." };
+  const draft = allDrafts()[target];
+  if (!draft) return { error: 'There is no character in the making to throw away.' };
+  const ownGm = target === ctx.user.id && ctx.user.role === 'gm';
+  if (!ownGm) spendAllowance(target, true);
+  saveDraft(target, null);
+  return { ok: true };
 });

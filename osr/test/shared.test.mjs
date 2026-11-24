@@ -14,6 +14,7 @@ import {
 import { speedsOf, speedsLine } from '../shared/movement.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
+import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft } from '../shared/builder.js';
 
 let failures = 0;
 const eq = (label, got, want) => {
@@ -232,6 +233,18 @@ eq('slots with a class refresh table', [tiered.slotsMax.slice(0, 2), tiered.leve
 const prog = { slots: [], known: [], uses: [[1, 1, 1]], refresh: [['day', 'level']], pool: [], maxLevel: [] };
 addProgressionRow(prog, 1);
 eq('new level row copies uses and refresh', [prog.uses, prog.refresh], [[[1, 1, 1], [1, 1, 1]], [['day', 'level'], ['day', 'level']]]);
+
+// ---- character builder ----
+eq('builder: four default methods', abilityMethodsOf(undefined).map((m) => [m.key, m.formula, m.assign]),
+  [['3d6-line', '3d6', false], ['3d6-assign', '3d6', true], ['4d6-line', '4d6kh3', false], ['4d6-assign', '4d6kh3', true]]);
+eq('builder: methods cleaned', abilityMethodsOf([{ key: 'x', formula: 'bad' }, { key: 'x' }, { label: 'no key' }]), [{ key: 'x', label: 'x', formula: '3d6', assign: false }]);
+eq('builder: hit die formula', ['d8', '1d6', 'd6+1', '2d4', '', 'junk'].map(hitDieFormula), ['1d8', '1d6', '1d6+1', '1d4', '1d6', '1d6']);
+eq('builder: hit die max', ['1d8', '1d6+1'].map(hitDieMax), [8, 7]);
+const bcfg = builderConfigOf({ archives: ['a'], options: { 'a/1': { archive: 'a', entry: '1', type: 'osr.class', name: 'Thief' }, 'a/2': { archive: 'a', entry: '2', type: 'osr.class', name: 'Cleric', enabled: false }, 'b/3': { archive: 'b', entry: '3', type: 'osr.class', name: 'Bard' }, 'a/4': { archive: 'a', entry: '4', type: 'osr.spell', name: 'Nope' } }, allowances: { p: { count: 2, used: 1 } } });
+eq('builder: offered classes (linked, switched on)', optionsOnOffer(bcfg, 'osr.class').map((o) => o.name), ['Thief']);
+eq('builder: allowance left', [allowanceLeft(bcfg, 'p'), allowanceLeft(bcfg, 'q')], [1, 0]);
+eq('builder: assignment', [isAssignment({ str: 0, dex: 1, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0, dex: 0, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0 })], [true, false, false]);
+eq('builder: scores down the line', scoresOf({ assign: false, kept: 0, sets: [[3, 4, 5, 6, 7, 8].map((total) => ({ total }))] }), { str: 3, dex: 4, con: 5, int: 6, wis: 7, cha: 8 });
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

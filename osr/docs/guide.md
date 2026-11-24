@@ -377,6 +377,65 @@ A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's i
 - **Later edits:** changing the class in the directory doesn't change characters who already
   have it.
 
+## The Character Builder
+
+Players make new characters with the **Character Builder** widget (the menu bar's **Widgets**
+menu), with the GM's say-so: each new character uses one of the player's **allowance**. The
+allowance doesn't cap how many characters a player has; it only means they need the GM's leave
+to make one.
+
+**For the player,** in steps:
+
+1. **Ability scores:** pick one of the ways to roll the GM has opened and roll. The rolls are
+   made in chat, for everyone to see. Down the line, they go to STR, DEX, CON, INT, WIS, CHA in
+   order. Otherwise the rolls wait above six empty boxes, one per ability:
+   - **Drag a roll onto an ability** to place it.
+   - **Drag one ability's roll onto another's** to swap them.
+   - **Drag it back up to the rolls** to take it off.
+
+   The scores count once all six are placed. Rerolls, as many as the allowance came with:
+   - **Reroll all:** a new set, and the old one is gone.
+   - **Roll a second set:** keep whichever of the two you like.
+   - **Reroll one score:** click the score first; the new roll stands.
+2. **Ancestry** and 3. **Class:** from those the GM offers.
+4. **Hit points:** the class's Hit Die plus the CON modifier, or the most it rolls, as the GM
+   chooses (with a minimum). Rolling them settles the scores and class.
+5. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
+   from the archive, and their level 1 abilities.
+
+A character in the making is kept, rolls and all, until it's made. Closing the widget doesn't
+throw it away, and new rolls come only from rerolls.
+
+**Throwing it away:** **Throw this character away**, under the steps, discards it. That uses up
+the allowance it was rolled on, as making it would have, so starting again needs the GM to give
+another.
+
+**For the GM,** on the widget's **Settings** tab:
+
+- **Ways to roll:** which of Home Brew ▸ Characters' methods players may use now. The defaults
+  are 3d6 down the line, 3d6 assigned, and 4d6 drop the lowest either way. Home Brew can add
+  others (a formula, and whether the scores are assigned).
+- **Archives:** link the archives classes and ancestries come from, then tick those on offer.
+  The builder offers players only those. **Read the archives again** picks up changes.
+  - **Players must be able to browse a linked archive** (its **Permissions…** in the Archives
+    list, Observer or more). The chosen class and ancestry are brought in as the player, so they
+    can't come from an archive only GMs see.
+  - **The builder checks:** a linked archive some players can't browse is flagged, naming them,
+    on Settings and at the top of the widget. After changing its Permissions, use **Read the
+    archives and permissions again**. A player who picks from a shut archive is told so at
+    **Create character**, and nothing is made.
+  - Browsing also lets players look through the archive themselves. Keep house-only and NPC-only
+    classes in a separate archive the builder isn't given.
+- **Hit points:** rolled or maximum, and a minimum.
+- **Rerolls:** what a new allowance comes with, as a count of each kind.
+- **Players:** each player's allowance (**+1** gives one more), how many they've used (and how
+  many of those were thrown away), their rerolls, and the character they're making.
+  - **The bin** throws that character away. Like the player doing it, it uses up the allowance.
+  - **To let them start over,** give **+1** as well.
+  - **Your own** characters in the making use no allowance.
+
+**Not yet:** starting gear and gold come in a later step.
+
 ## Prime Requisite
 
 A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the XP each class gains

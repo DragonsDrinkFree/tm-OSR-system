@@ -1,0 +1,394 @@
+// The Character Builder widget (tavern.json `widgets`): players make new characters with an
+// allowance from the GM. They roll ability scores by a method the GM has switched on (Home Brew ▸
+// Characters lists them), use their rerolls, place the scores, pick an ancestry and a class the GM
+// offers, and roll hit points. Every roll and pick goes through the rules' builder-* actions, which
+// keep the draft in the store's `drafts` area; this page only shows it and asks.
+//
+// The GM's Settings tab: which methods are on now, the archives classes and ancestries come from
+// (and which of those are offered), hit points, the rerolls a new allowance comes with, and each
+// player's allowance and draft. It writes the store's `builder` area.
+import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
+import { homebrewOf } from '../shared/magic.js';
+import {
+  ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
+  draftStep, hitDieFormula,
+} from '../shared/builder.js';
+import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
+
+const S = {
+  viewer: null, isGM: false, tab: 'build', hb: homebrewOf(null), stored: {}, config: builderConfigOf(null), drafts: {},
+  archives: [], members: [], loadingLists: false, shut: {},
+  method: null, pick: null, assignment: null, name: '',
+};
+const root = () => document.getElementById('sheet');
+const myDraft = () => (S.viewer ? S.drafts[S.viewer.id] ?? null : null);
+const mod = (score) => signed(getModifier(score));
+
+// ---------------------------------------------------------------- the player's builder
+function scoreChip(total, { i, selectable, selected } = {}) {
+  return `<button type="button" class="bld-roll${selected ? ' is-picked' : ''}"${selectable ? ` data-action="pickScore" data-index="${i}"` : ' disabled'} title="${selectable ? 'Pick this score to roll again' : ''}"><span class="bld-roll-total">${total}</span><span class="bld-roll-mod">${mod(total)}</span></button>`;
+}
+
+function setView(set, draft, selectable) {
+  if (draft.assign) {
+    return `<div class="bld-rolls">${set.map((r, i) => `<div class="bld-roll-slot"><span class="bld-roll-label">Roll ${i + 1}</span>${scoreChip(r.total, { i, selectable, selected: S.pick === i })}</div>`).join('')}</div>`;
+  }
+  return `<div class="bld-rolls">${set.map((r, i) => `<div class="bld-roll-slot"><span class="bld-roll-label">${ABILITY_ABBR[ABILITY_KEYS[i]]}</span>${scoreChip(r.total, { i, selectable, selected: S.pick === i })}</div>`).join('')}</div>`;
+}
+
+/**
+ * A roll to place: dragged from the pool to an ability's box, between boxes (they swap), or back to
+ * the pool. With a single reroll left, clicking it picks it to roll again.
+ */
+function rollTile(set, i, draft, from) {
+  const locked = !!draft.hp;
+  const pickable = !locked && draft.rerolls?.single > 0;
+  const tip = locked ? '' : `Drag onto an ability${from ? ', onto another to swap, or back to the rolls' : ''}${pickable ? '; click to pick it to roll again' : ''}`;
+  return `<div class="bld-roll${locked ? '' : ' bld-drag'}${S.pick === i ? ' is-picked' : ''}"${locked ? '' : ' draggable="true"'} data-roll="${i}" data-from="${from ?? 'pool'}"${pickable ? ` data-action="pickScore" data-index="${i}" role="button" tabindex="0"` : ''} title="${tip}"><span class="bld-roll-total">${set[i].total}</span><span class="bld-roll-mod">${mod(set[i].total)}</span></div>`;
+}
+
+/** Placing assigned rolls: the rolls not yet placed wait in a pool above six boxes, one per ability. */
+function assignView(draft) {
+  const set = draft.sets[draft.kept];
+  const a = S.assignment ?? { ...draft.assignment };
+  S.assignment = a;
+  const placed = new Set(ABILITY_KEYS.map((k) => a[k]).filter(Number.isInteger));
+  const waiting = set.map((_, i) => (placed.has(i) ? '' : rollTile(set, i, draft))).join('');
+  const boxes = ABILITY_KEYS.map((k) => `<div class="bld-box${Number.isInteger(a[k]) ? ' is-filled' : ''}" data-drop="${k}"><span class="bld-roll-label" title="${esc(ABILITIES[k])}">${ABILITY_ABBR[k]}</span>${Number.isInteger(a[k]) ? rollTile(set, a[k], draft, k) : '<span class="bld-empty"></span>'}</div>`).join('');
+  const hint = draft.hp ? '' : `<p class="hint">Drag each roll onto an ability. Drag one onto another ability to swap them, or back up to the rolls to take it off.</p>`;
+  return `<div class="bld-pool" data-drop="pool">${waiting || '<span class="hint">All placed.</span>'}</div><div class="bld-boxes">${boxes}</div>${hint}`;
+}
+
+/** A roll dropped: on an ability (taking its place; one it had goes where the dragged one came from), or back in the pool. */
+function placeRoll(drag, target) {
+  const a = { ...S.assignment };
+  const { roll, from } = drag;
+  if (target === from) return;
+  if (target === 'pool') delete a[from];
+  else {
+    const had = a[target];
+    a[target] = roll;
+    if (from !== 'pool') { if (Number.isInteger(had)) a[from] = had; else delete a[from]; }
+  }
+  S.assignment = a;
+  render();
+  return runAction('builder-assign', { assignment: a });
+}
+
+function rerollBar(draft) {
+  if (draft.hp) return '';
+  const r = draft.rerolls ?? {};
+  const any = Object.values(r).some((n) => n > 0);
+  if (!any) return '<p class="hint">No rerolls left.</p>';
+  const btn = (kind) => (r[kind] > 0 ? `<button type="button" data-action="reroll" data-kind="${kind}" title="${esc(REROLL_KINDS[kind].hint)}"${kind === 'single' && S.pick === null ? ' disabled' : ''}>${esc(REROLL_KINDS[kind].label)} <span class="bld-count">${r[kind]}</span></button>` : '');
+  return `<div class="bld-rerolls">${btn('full')}${btn('choose')}${btn('single')}</div>${r.single > 0 ? '<p class="hint">To roll one score again, click it first.</p>' : ''}`;
+}
+
+function scoresSection(draft) {
+  let body;
+  if (draft.pending) {
+    body = `<p class="hint">Keep one of the two sets; the other is gone.</p><div class="bld-choose">${draft.sets.map((set, i) => `<div class="bld-set"><h4>${i === 0 ? 'First set' : 'New set'}</h4>${setView(set, draft, false)}<button type="button" class="bld-primary" data-action="keep" data-set="${i}">Keep this set</button></div>`).join('')}</div>`;
+  } else {
+    const set = draft.sets[draft.kept];
+    body = draft.assign ? assignView(draft) + rerollBar(draft) : setView(set, draft, !draft.hp && draft.rerolls?.single > 0) + rerollBar(draft);
+  }
+  const scores = scoresOf(draft);
+  return section(1, 'Ability scores', esc(draft.methodLabel), body, !!scores && !draft.pending);
+}
+
+function optionList(type, chosen, locked) {
+  const list = optionsOnOffer(S.config, type);
+  if (!list.length) return `<p class="hint">The GM hasn't offered any ${type === 'osr.class' ? 'classes' : 'ancestries'} yet.</p>`;
+  return `<div class="bld-options">${list.map((o) => `<button type="button" class="bld-option${o.key === chosen ? ' is-chosen' : ''}" data-action="pick" data-kind="${type === 'osr.class' ? 'class' : 'ancestry'}" data-key="${esc(o.key)}"${locked ? ' disabled' : ''}><span class="bld-option-name">${esc(o.name)}</span>${type === 'osr.class' ? `<span class="bld-option-meta">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}</button>`).join('')}</div>`;
+}
+
+function section(n, title, meta, body, done, disabled = false) {
+  return `<section class="bld-step${done ? ' is-done' : ''}${disabled ? ' is-waiting' : ''}"><header class="bld-step-head"><span class="bld-step-n">${done ? '✓' : n}</span><h3>${esc(title)}</h3>${meta ? `<span class="bld-step-meta">${meta}</span>` : ''}</header><div class="bld-step-body">${body}</div></section>`;
+}
+
+function buildView() {
+  const me = S.viewer?.id;
+  if (!me) return '<p class="hint">Loading…</p>';
+  const draft = myDraft();
+  const left = allowanceLeft(S.config, me);
+  const allowance = S.isGM ? '<p class="hint">As GM you can build without an allowance.</p>'
+    : `<p class="bld-allowance">${left ? `You may make <strong>${left}</strong> new character${left === 1 ? '' : 's'}.` : 'You have no character allowance. Ask the GM for one.'}</p>`;
+  if (!draft) {
+    if (!S.isGM && !left) return allowance;
+    const methods = methodsOnOffer(S.hb.abilityMethods, S.config);
+    if (!methods.length) return `${allowance}<p class="hint">The GM hasn't opened a way of rolling ability scores yet.</p>`;
+    if (!methods.some((m) => m.key === S.method)) S.method = methods[0].key;
+    const rerolls = S.isGM ? S.config.rerolls : (S.config.allowances[me]?.rerolls ?? S.config.rerolls);
+    const offered = Object.entries(rerolls).filter(([, n]) => n > 0).map(([k, n]) => `${n} × ${REROLL_KINDS[k].label.toLowerCase()}`);
+    return `${allowance}${section(1, 'Ability scores', '', `<div class="bld-methods">${methods.map((m) => `<label class="bld-method"><input type="radio" name="method" value="${esc(m.key)}"${m.key === S.method ? ' checked' : ''} /><span><b>${esc(m.label)}</b><span class="hint">${esc(m.formula)} · ${m.assign ? 'place them as you like' : 'STR, DEX, CON, INT, WIS, CHA in order'}</span></span></label>`).join('')}</div>
+      <p class="hint">Rerolls: ${offered.length ? esc(offered.join(', ')) : 'none'}. The rolls are made in chat, for everyone to see, and stay with this character until it's made.</p>
+      <p class="bld-actions"><button type="button" class="bld-primary" data-action="start">${icon('dice-d20')} Roll ability scores</button></p>`, false)}`;
+  }
+  const step = draftStep(draft);
+  const scoresDone = !['choose', 'assign', 'scores'].includes(step);
+  const cls = draft.class ? S.config.options[draft.class] : null;
+  const hp = draft.hp;
+  const hpBody = hp ? `<p class="bld-hp"><strong>${hp.total}</strong> <span class="hint">${hp.rule === 'max' ? `the most a ${esc(hp.die.replace(/^1/, ''))} rolls (${hp.rolled})` : `${esc(hp.die.replace(/^1/, ''))} rolled ${hp.rolled}`}, CON ${signed(hp.mod)}${hp.total > hp.rolled + hp.mod ? ', raised to the minimum' : ''}</span></p>`
+    : `<p class="hint">${esc(HP_RULES[S.config.hp.rule])}${S.config.hp.minimum > 1 ? `, at least ${S.config.hp.minimum}` : ''}. Rolling sets the scores and class.</p><p class="bld-actions"><button type="button" class="bld-primary" data-action="hp"${scoresDone && cls ? '' : ' disabled'}>${S.config.hp.rule === 'max' ? 'Take hit points' : `${icon('dice-d20')} Roll hit points`}</button></p>`;
+  const nameBody = `<div class="bld-name"><input type="text" data-name value="${esc(S.name)}" placeholder="The character's name" maxlength="200" /><button type="button" class="bld-primary" data-action="finish"${step === 'name' ? '' : ' disabled'}>Create character</button></div>
+    <p class="hint">${S.isGM ? '' : 'Uses one of your allowance. '}The character is yours, with the ancestry and class brought in from the archive and their level 1 abilities.</p>`;
+  return `${allowance}<div class="bld-steps">
+    ${scoresSection(draft)}
+    ${section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone), !!draft.ancestry, !scoresDone)}
+    ${section(3, 'Class', cls ? esc(cls.name) : '', optionList('osr.class', draft.class, !scoresDone || !!hp), !!draft.class, !scoresDone)}
+    ${section(4, 'Hit points', '', hpBody, !!hp, !(scoresDone && cls))}
+    ${section(5, 'Name', '', nameBody, false, step !== 'name')}</div>
+    <p class="bld-discard"><a data-action="discardMine" title="Throw this character away${S.isGM ? '' : ': it uses up one of your allowance'}">${icon('trash')} Throw this character away</a></p>`;
+}
+
+// ---------------------------------------------------------------- the GM's settings
+function settingsView() {
+  const c = S.config;
+  const methods = S.hb.abilityMethods;
+  const methodRows = methods.length ? methods.map((m) => `<label class="bld-check"><input type="checkbox" data-method="${esc(m.key)}"${c.methods[m.key] ? ' checked' : ''} /><b>${esc(m.label)}</b><span class="hint">${esc(m.formula)}${m.assign ? ', assign' : ', down the line'}</span></label>`).join('')
+    : '<p class="hint">Home Brew ▸ Characters has none.</p>';
+  const archiveRows = S.archives.length ? S.archives.map((a) => `<label class="bld-check"><input type="checkbox" data-archive="${esc(a.id)}"${c.archives.includes(a.id) ? ' checked' : ''} /><b>${esc(a.name)}</b><span class="hint">${a.source === 'campaign' ? 'campaign' : esc(a.source.replace(/^package:/, ''))} · ${a.count} entries</span></label>${shutWarning(a.id)}`).join('')
+    : '<p class="hint">No archives.</p>';
+  const optionRows = (type) => {
+    const list = Object.entries(c.options).filter(([, o]) => o.type === type && c.archives.includes(o.archive)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+    if (!list.length) return `<p class="hint">None in the linked archives.</p>`;
+    return list.map(([k, o]) => `<label class="bld-check"><input type="checkbox" data-option="${esc(k)}"${o.enabled ? ' checked' : ''} /><b>${esc(o.name)}</b>${type === 'osr.class' ? `<span class="hint">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}<span class="hint">${esc(archiveName(o.archive))}</span></label>`).join('');
+  };
+  const SHORT = { full: 'All', choose: 'Set', single: 'One' };
+  const rr = (prefix, r, short = false) => Object.keys(REROLL_KINDS).map((k) => `<label class="bld-num" title="${esc(`${REROLL_KINDS[k].label}: ${REROLL_KINDS[k].hint}`)}"><span>${esc(short ? SHORT[k] : REROLL_KINDS[k].label)}</span><input type="number" min="0" max="99" step="1" value="${r[k]}" data-${prefix}="${k}" /></label>`).join('');
+  const players = S.members.filter((m) => m.role !== 'gm');
+  const playerRows = players.length ? players.map((m) => {
+    const a = c.allowances[m.id] ?? { count: 0, used: 0, rerolls: c.rerolls };
+    const d = S.drafts[m.id];
+    const status = d ? draftLabel(d) : '';
+    return `<tr data-member="${esc(m.id)}" data-name="${esc(m.name)}"><td class="bld-player">${esc(m.name)}</td>
+      <td><input type="number" min="0" max="99" step="1" value="${a.count}" data-allow="count" title="Characters they may make in all" /></td><td class="num" title="${a.used - a.discarded} made, ${a.discarded} thrown away">${a.used}${a.discarded ? `<span class="hint"> (${a.discarded} thrown away)</span>` : ''}</td><td class="num"><b>${Math.max(0, a.count - a.used)}</b></td>
+      <td><div class="bld-rr">${rr('allow-reroll', a.rerolls, true)}</div></td>
+      <td class="bld-draft">${status ? `${esc(status)} <a data-action="discard" title="Throw away their character in the making: rolls, rerolls and picks. It uses up the allowance; +1 gives them another.">${icon('trash')}</a>` : '<span class="hint">—</span>'}</td>
+      <td><button type="button" data-action="grant" title="Let them make one more">+1</button></td></tr>`;
+  }).join('') : '<tr><td colspan="7"><p class="hint">No players.</p></td></tr>';
+  return `<div class="bld-settings">
+    <section class="bld-panel"><h3>Ways to roll</h3><p class="hint">Switch on the ways players may roll ability scores now. Home Brew ▸ Characters lists them.</p>${methodRows}</section>
+    <section class="bld-panel"><h3>Archives</h3><p class="hint">Where classes and ancestries come from. The builder offers players only the ones you tick below. Players need to be able to browse a linked archive (its <b>Permissions…</b> in the Archives list) for the chosen class and ancestry to come onto their new character.</p>${archiveRows}
+      <p class="bld-actions"><button type="button" data-action="refreshLists"${S.loadingLists ? ' disabled' : ''}>${S.loadingLists ? 'Reading the archives…' : '↻ Read the archives and permissions again'}</button></p></section>
+    <section class="bld-panel bld-two"><div><h3>Ancestries offered</h3>${optionRows('osr.ancestry')}</div><div><h3>Classes offered</h3>${optionRows('osr.class')}</div></section>
+    <section class="bld-panel"><h3>Hit points</h3><div class="bld-row"><select data-hp="rule">${options(HP_RULES, c.hp.rule)}</select><label class="bld-num"><span>At least</span><input type="number" min="1" max="99" step="1" value="${c.hp.minimum}" data-hp="minimum" /></label></div></section>
+    <section class="bld-panel"><h3>Rerolls</h3><p class="hint">What a new allowance comes with; change each player's below. A draft keeps what its allowance had when its scores were rolled.</p><div class="bld-rr">${rr('reroll', c.rerolls)}</div></section>
+    <section class="bld-panel"><h3>Players</h3><p class="hint">An allowance is how many new characters a player may make with the builder; each one made uses one. It doesn't cap how many characters they have.</p>
+      <div class="bld-table-wrap"><table class="bld-players"><thead><tr><th>Player</th><th>Allowance</th><th class="num">Used</th><th class="num">Left</th><th title="Reroll all · Roll a second set · Reroll one score">Rerolls</th><th>Draft</th><th></th></tr></thead><tbody>${playerRows}</tbody></table></div></section>
+  </div>`;
+}
+const archiveName = (id) => S.archives.find((a) => a.id === id)?.name ?? id;
+const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+/** Under a linked archive: the players who can't browse it, so can't have its classes and ancestries. */
+function shutWarning(archive) {
+  const shut = S.config.archives.includes(archive) ? S.shut[archive] : null;
+  if (!shut?.length) return '';
+  return `<p class="bld-warn">⚠ ${esc(names(shut))} can't browse this archive, so can't take its classes or ancestries. Open it to them with <b>Permissions…</b> in the Archives list (Observer or more).</p>`;
+}
+/** A line for the top of the GM's view when any linked archive is shut to a player. */
+function shutBanner() {
+  const archives = S.config.archives.filter((a) => S.shut[a]?.length);
+  if (!S.isGM || !archives.length) return '';
+  return `<p class="bld-warn">⚠ Some players can't browse ${esc(names(archives.map(archiveName)))}, so can't take ${archives.length > 1 ? 'their' : 'its'} classes and ancestries.${S.tab === 'settings' ? '' : ' See <a data-action="tab" data-tab="settings">Settings</a>.'}</p>`;
+}
+function draftLabel(d) {
+  const step = draftStep(d);
+  const scores = scoresOf(d);
+  const s = scores ? ABILITY_KEYS.map((k) => scores[k]).join('/') : 'rolling';
+  return `${s}${d.ancestry ? ` · ${S.config.options[d.ancestry]?.name ?? '?'}` : ''}${d.class ? ` ${S.config.options[d.class]?.name ?? '?'}` : ''}${d.hp ? ` · ${d.hp.total} hp` : ''}${step === 'name' ? ' · ready' : ''}`;
+}
+
+// ---------------------------------------------------------------- page
+function render() {
+  const tabs = S.isGM ? `<nav class="bld-tabs">${[['build', 'Build'], ['settings', 'Settings']].map(([id, l]) => `<a class="item${S.tab === id ? ' active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>` : '';
+  root().innerHTML = `<header class="bld-head"><h2>Character Builder</h2>${tabs}</header>${shutBanner()}${S.isGM && S.tab === 'settings' ? settingsView() : buildView()}`;
+  root().removeAttribute('aria-busy');
+}
+
+// GM writes, a part of the `builder` area at a time (the rules write `builder.allowances` too).
+const write = (part, value) => guard(tavern.store.set(`builder.${part}`, JSON.parse(JSON.stringify(value))));
+
+async function loadArchives() {
+  if (!S.isGM) return;
+  try { S.archives = await tavern.archives.list(); } catch { S.archives = []; }
+  render();
+}
+async function loadMembers() {
+  if (!S.isGM) return;
+  try { S.members = (await tavern.members.list({ limit: 100 })).members ?? []; } catch { S.members = []; }
+  render();
+}
+
+/**
+ * Which players can't browse each linked archive (TM archives.accessOf). The chosen class and
+ * ancestry come in as the player, so a shut archive keeps them from making the character.
+ */
+let checking = 0;
+async function checkAccess() {
+  if (!S.isGM || !tavern.archives.accessOf) return;
+  const run = ++checking;
+  if (!S.members.length) await loadMembers();
+  const players = S.members.filter((m) => m.role !== 'gm');
+  const shut = {};
+  for (const archive of S.config.archives) {
+    const out = [];
+    for (const m of players) {
+      let access = null;
+      try { access = await tavern.archives.accessOf(archive, m.id); } catch { access = null; }
+      if (!access || access === 'none') out.push(m.name);
+    }
+    if (out.length) shut[archive] = out;
+  }
+  if (run !== checking) return; // a newer check is under way
+  S.shut = shut;
+  render();
+}
+
+/** Read the classes and ancestries in the linked archives into the offer, keeping what was switched off. */
+async function refreshLists() {
+  S.loadingLists = true; render();
+  checkAccess();
+  const next = {};
+  try {
+    for (const archive of S.config.archives) {
+      for (const type of ['osr.ancestry', 'osr.class']) {
+        const { entries } = await tavern.archives.search({ archive, type, limit: 200 });
+        for (const e of entries) {
+          const key = optionKey(archive, e.id);
+          const before = S.config.options[key];
+          let hitDice = before?.hitDice ?? '';
+          if (type === 'osr.class') {
+            const full = await tavern.archives.get({ archive, entry: e.id }).catch(() => null);
+            hitDice = String(full?.data?.hitDice ?? hitDice);
+          }
+          next[key] = { archive, entry: e.id, type, name: e.name, hitDice, enabled: before ? before.enabled : true };
+        }
+      }
+    }
+    await write('options', next);
+  } catch (e) { toast(`Couldn't read the archives: ${e?.message ?? e}`); }
+  S.loadingLists = false; render();
+}
+
+const ACTIONS = {
+  tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'settings') { loadArchives(); loadMembers().then(checkAccess); } },
+  start: () => runAction('builder-start', { method: S.method }),
+  reroll: (el) => { const args = { kind: el.dataset.kind }; if (el.dataset.kind === 'single') args.index = S.pick; S.pick = null; S.assignment = null; return runAction('builder-reroll', args); },
+  pickScore: (el) => { const i = Number(el.dataset.index); S.pick = S.pick === i ? null : i; render(); },
+  keep: (el) => { S.assignment = null; return runAction('builder-keep', { set: Number(el.dataset.set) }); },
+  pick: (el) => runAction('builder-pick', { kind: el.dataset.kind, key: el.dataset.key }),
+  hp: () => runAction('builder-hp', {}),
+  finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; toast('Character made.'); } },
+  refreshLists,
+  grant: (el) => {
+    const tr = el.closest('[data-member]');
+    const all = S.config.allowances;
+    const a = all[tr.dataset.member] ?? { name: tr.dataset.name, count: 0, used: 0, rerolls: S.config.rerolls };
+    return write('allowances', { ...all, [tr.dataset.member]: { ...a, name: tr.dataset.name, count: a.count + 1 } });
+  },
+  discard: async (el) => {
+    const tr = el.closest('[data-member]');
+    if (!(await tavern.ui.confirm(`Throw away ${tr.dataset.name}'s character in the making? Its rolls and rerolls are gone, and it uses up the allowance it was rolled on. Give them another with **+1** if they should start again.`, { ok: 'Throw away' }))) return;
+    return runAction('builder-discard', { user: tr.dataset.member });
+  },
+  discardMine: async () => {
+    const text = S.isGM ? 'Throw this character away? Its rolls are gone.'
+      : `Throw this character away? Its rolls are gone, and it uses up one of your allowance${allowanceLeft(S.config, S.viewer.id) > 1 ? '' : ": you'll need the GM for another"}.`;
+    if (!(await tavern.ui.confirm(text, { ok: 'Throw away' }))) return;
+    S.name = ''; S.assignment = null; S.pick = null;
+    return runAction('builder-discard', {});
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-action]');
+  if (!t || !ACTIONS[t.dataset.action] || t.disabled) return;
+  e.preventDefault();
+  ACTIONS[t.dataset.action](t);
+});
+// Dragging rolls onto abilities (HTML5 drag and drop, within the page).
+let drag = null;
+document.addEventListener('dragstart', (e) => {
+  const t = e.target.closest?.('[data-roll][draggable="true"]');
+  if (!t) return;
+  drag = { roll: Number(t.dataset.roll), from: t.dataset.from };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', t.dataset.roll);
+  requestAnimationFrame(() => t.classList.add('is-dragging'));
+});
+document.addEventListener('dragover', (e) => {
+  const zone = drag && e.target.closest?.('[data-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  for (const z of document.querySelectorAll('[data-drop].is-over')) if (z !== zone) z.classList.remove('is-over');
+  zone.classList.add('is-over');
+});
+document.addEventListener('dragleave', (e) => {
+  const zone = e.target.closest?.('[data-drop]');
+  if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('is-over');
+});
+document.addEventListener('drop', (e) => {
+  const zone = drag && e.target.closest?.('[data-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  const d = drag;
+  drag = null;
+  placeRoll(d, zone.dataset.drop);
+});
+document.addEventListener('dragend', () => {
+  drag = null;
+  for (const z of document.querySelectorAll('.is-over, .is-dragging')) z.classList.remove('is-over', 'is-dragging');
+});
+document.addEventListener('input', (e) => { if (e.target.matches('[data-name]')) S.name = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-name]')) ACTIONS.finish(); });
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  const c = S.config;
+  if (el.name === 'method') { S.method = el.value; return; }
+  if (!S.isGM) return;
+  if (el.dataset.method) return write('methods', { ...c.methods, [el.dataset.method]: el.checked });
+  if (el.dataset.archive) {
+    const archives = el.checked ? [...new Set([...c.archives, el.dataset.archive])] : c.archives.filter((a) => a !== el.dataset.archive);
+    // Unlinked: its offers go; linked: read it.
+    const opts = Object.fromEntries(Object.entries(c.options).filter(([, o]) => archives.includes(o.archive)));
+    return Promise.all([write('archives', archives), write('options', opts)]).then(() => { S.config = builderConfigOf({ ...S.stored, archives, options: opts }); checkAccess(); if (el.checked) refreshLists(); });
+  }
+  if (el.dataset.option) return write('options', { ...c.options, [el.dataset.option]: { ...c.options[el.dataset.option], enabled: el.checked } });
+  if (el.dataset.hp) return write('hp', { ...c.hp, [el.dataset.hp]: el.dataset.hp === 'rule' ? el.value : Number(el.value) });
+  if (el.dataset.reroll) return write('rerolls', { ...c.rerolls, [el.dataset.reroll]: Number(el.value) });
+  const tr = el.closest('[data-member]');
+  if (tr && (el.dataset.allow || el.dataset.allowReroll)) {
+    const all = c.allowances;
+    const a = { name: tr.dataset.name, count: 0, used: 0, rerolls: { ...c.rerolls }, ...all[tr.dataset.member] };
+    if (el.dataset.allow) a.count = Math.max(0, Math.trunc(Number(el.value)) || 0);
+    else a.rerolls = { ...a.rerolls, [el.dataset.allowReroll]: Math.max(0, Math.trunc(Number(el.value)) || 0) };
+    return write('allowances', { ...all, [tr.dataset.member]: { ...a, name: tr.dataset.name } });
+  }
+});
+
+tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
+tavern.store.subscribe('builder', (v) => {
+  const before = S.config.archives.join('|');
+  S.stored = v && typeof v === 'object' ? v : {};
+  S.config = builderConfigOf(S.stored);
+  render();
+  // Linked archives changed (here or in another GM's window): check who can browse them.
+  if (S.config.archives.join('|') !== before) checkAccess();
+});
+tavern.store.subscribe('drafts', (v) => {
+  const before = JSON.stringify(myDraft()?.assignment ?? null);
+  S.drafts = v && typeof v === 'object' ? v : {};
+  // A new set (or a new draft) starts the placing afresh.
+  if (JSON.stringify(myDraft()?.assignment ?? null) !== before || !myDraft()) S.assignment = null;
+  render();
+});
+tavern.viewer.get().then((v) => {
+  S.viewer = v;
+  S.isGM = v?.role === 'gm';
+  render();
+  loadArchives(); // names for the warning
+  checkAccess();
+}).catch(() => render());
+render();

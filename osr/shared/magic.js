@@ -6,6 +6,7 @@
 // Code branches on a Casting Method's dial values (acquisition / preparation / resource), never on its
 // key or label, so GM-defined methods behave like the shipped presets.
 import { SPELL_LEVELS, SPELL_PERIODS, slugify } from './config.js';
+import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -67,6 +68,9 @@ export const HOMEBREW_DEFAULTS = {
     { upTo: 12, death: 6, ray: 7, hold: 8, breath: 8, spell: 10 },
     { upTo: 14, death: 4, ray: 5, hold: 6, breath: 5, spell: 8 },
   ],
+  // Ways to roll ability scores (Home Brew ▸ Characters), for the character builder; the GM switches
+  // on which may be used now on the builder itself.
+  abilityMethods: ABILITY_METHOD_DEFAULTS,
   // Denominations (the Home Brew Currency menu) with a value in gp, so treasure can be totalled for XP.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
@@ -96,6 +100,7 @@ export function homebrewOf(stored) {
     gearAllowance: nonNegative(s.gearAllowance, HOMEBREW_DEFAULTS.gearAllowance),
     treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
     creatureSaves: creatureSaveTable(s.creatureSaves),
+    abilityMethods: abilityMethodsOf(s.abilityMethods),
   };
 }
 

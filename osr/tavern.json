@@ -703,6 +703,14 @@
     "ledger": {
       "read": "everyone",
       "write": "rules"
+    },
+    "builder": {
+      "read": "everyone",
+      "write": "gm"
+    },
+    "drafts": {
+      "read": "everyone",
+      "write": "rules"
     }
   },
   "ui": [
@@ -796,6 +804,14 @@
       "kind": "session",
       "label": "Experience",
       "entry": "ui/session.html"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "builder",
+      "label": "Character Builder",
+      "description": "Players make new characters with an allowance from the GM: roll ability scores, pick an ancestry and class, roll hit points.",
+      "full": "ui/builder.html"
     }
   ],
   "documentTypes": [

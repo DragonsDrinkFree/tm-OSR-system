@@ -8,6 +8,7 @@ import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable } 
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
+import { validScoreFormula } from '../shared/builder.js';
 import { esc, icon, options, toast, guard } from './lib.js';
 
 let hb = homebrewOf(null);
@@ -19,7 +20,7 @@ const openSections = new Set(['sources']);
 const sectionOpen = (k) => (openSections.has(k) ? ' open' : '');
 const root = () => document.getElementById('sheet');
 
-const TABS = [['general', 'General'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['currency', 'Currency']];
+const TABS = [['general', 'General'], ['characters', 'Characters'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['currency', 'Currency']];
 const row = (registry, index, inner) => `<div class="hb-row" data-registry="${registry}" data-index="${index}">${inner}<a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`;
 const keyLabel = (r) => `<input class="hb-key" type="text" data-key="key" value="${esc(r.key)}" placeholder="Key" /><input class="hb-label" type="text" data-key="label" value="${esc(r.label)}" placeholder="Name" />`;
 const add = (registry, label) => `<button type="button" class="hb-add" data-action="addRow" data-registry="${registry}">${icon('plus')} ${label}</button>`;
@@ -75,6 +76,13 @@ function creatures() {
     <button type="button" class="hb-add" data-action="addSaveRow">${icon('plus')} Add row</button>
     <p class="hint">Rows sort by HD as you save. A creature with more Hit Dice than the last row uses the last row.</p></div>`;
 }
+/** Characters: the ways to roll ability scores the character builder offers. */
+function characters() {
+  return `<div class="homebrew-settings-body"><p class="hint">Ways to roll ability scores for new characters. The GM switches on which may be used now on the Character Builder widget; players pick one of those. Each rolls six scores with its formula (<code>3d6</code>; <code>4d6kh3</code> keeps the highest three, dropping the lowest). Down the line, they go to STR, DEX, CON, INT, WIS, CHA in order; <b>Assign</b> lets the player place them.</p>
+    <div class="hb-score-header hb-method-head"><span>Key</span><span>Name</span><span>Formula</span><span>Assign</span><span></span></div>
+    ${hb.abilityMethods.map((m, i) => `<div class="hb-row hb-ability-method" data-registry="abilityMethods" data-index="${i}">${keyLabel(m)}<input class="hb-formula" type="text" data-key="formula" value="${esc(m.formula)}" placeholder="3d6" /><input type="checkbox" data-key="assign" title="Assign as desired (else down the line)"${m.assign ? ' checked' : ''} /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
+    ${add('abilityMethods', 'Add method')}</div>`;
+}
 function currency() {
   return `<div class="homebrew-settings-body"><p class="hint">Denominations for item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp.</p>
     <div class="hb-score-header"><span>Key</span><span>Name</span><span>Value (gp)</span><span></span></div>
@@ -111,7 +119,7 @@ const ENCUMBRANCE_HINTS = {
 };
 
 function render() {
-  const bodies = { general, magic, combat, creatures, currency };
+  const bodies = { general, characters, magic, combat, creatures, currency };
   // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
@@ -151,7 +159,14 @@ function clean() {
     gearAllowance: Math.max(0, Math.round(Number(hb.gearAllowance) || 0)),
     treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
     creatureSaves: creatureSaveTable(hb.creatureSaves),
+    abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
   };
+}
+function validFormula(v) {
+  const f = String(v ?? '').trim();
+  if (validScoreFormula(f)) return f;
+  if (f) toast(`"${f}" isn't a dice formula; using 3d6.`);
+  return '3d6';
 }
 function validCost(v) {
   const cost = String(v ?? '').trim();
@@ -180,6 +195,7 @@ const BLANK = {
   methods: () => ({ key: '', label: '', acquisition: 'all', preparation: 'none', resource: 'slots', cost: '', period: 'day', customLabel: '' }),
   scoreTables: () => ({ key: '', label: '', rows: [{ min: 1, chance: 0, slots: '' }] }),
   currencies: () => ({ key: '', label: '', value: 1 }),
+  abilityMethods: () => ({ key: '', label: '', formula: '3d6', assign: false }),
 };
 
 const ACTIONS = {
@@ -206,7 +222,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -237,7 +253,7 @@ document.addEventListener('change', (e) => {
   }
   const r = el.closest('[data-registry]');
   if (!r || !el.dataset.key) return;
-  hb[r.dataset.registry][Number(r.dataset.index)][el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value;
+  hb[r.dataset.registry][Number(r.dataset.index)][el.dataset.key] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
   // Keys slugify on save, so show the saved form once a key changes; Refresh and Spends change what the method shows.
   save(['key', 'period', 'resource'].includes(el.dataset.key));
 });

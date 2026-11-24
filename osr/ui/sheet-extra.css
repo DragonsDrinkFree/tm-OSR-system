@@ -198,3 +198,120 @@
 /* A small ^ under the needle, pointing up at the load. */
 .wr-actor .enc-pointer { position: absolute; top: 0; z-index: 1; width: 0; height: 0; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid var(--wr-gold-bright); pointer-events: none; }
 .wr-actor .enc-bar.over-capacity .enc-pointer { left: auto !important; right: 0; margin-left: 0; border-bottom-color: var(--wr-failure); }
+
+/* ---- Home Brew ▸ Characters: ability score methods, a row each (key, name, formula, assign) ---- */
+/* (.hb-score-header.hb-method-head: homebrew.html's own <style> sets .hb-score-header's grid after this file.) */
+.wr-homebrew .hb-score-header.hb-method-head,
+.wr-homebrew .hb-row.hb-ability-method { display: grid; grid-template-columns: 8rem minmax(0, 1fr) 6rem 3rem 1.5rem; gap: 0.4rem; align-items: center; }
+.wr-homebrew .hb-row.hb-ability-method .hb-key { flex: none; min-width: 0; }
+.wr-homebrew .hb-row.hb-ability-method input[type="checkbox"] { justify-self: center; }
+.wr-homebrew .hb-score-header.hb-method-head span:nth-child(4) { text-align: center; }
+
+/* ---- The Character Builder widget (ui/builder.html): a column of numbered steps for the player,
+   panels of settings for the GM; the character sheet's bronze and gold. ---- */
+.wr-builder .wr-root { overflow-y: auto; gap: 0.6rem; }
+.wr-builder input, .wr-builder select { background: var(--wr-bg-raised); }
+.wr-builder .bld-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--wr-bronze); padding-bottom: 0.35rem; }
+.wr-builder .bld-head h2 { margin: 0; font-size: 1.15rem; color: var(--wr-gold); letter-spacing: 0.03em; }
+.wr-builder .bld-tabs { display: flex; gap: 1rem; }
+.wr-builder .bld-tabs .item { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; color: var(--wr-text-dim); padding-bottom: 0.2rem; border-bottom: 2px solid transparent; }
+.wr-builder .bld-tabs .item.active { color: var(--wr-gold); border-bottom-color: var(--wr-gold); }
+.wr-builder .bld-allowance { margin: 0; }
+.wr-builder .bld-allowance strong { color: var(--wr-gold-bright); }
+.wr-builder h3 { margin: 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--wr-gold); font-weight: normal; }
+.wr-builder h4 { margin: 0.2rem 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-text-dim); font-weight: normal; }
+.wr-builder .bld-primary { border-color: var(--wr-gold); color: var(--wr-gold); }
+.wr-builder button:disabled { opacity: 0.45; cursor: default; }
+.wr-builder .bld-actions { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0; }
+
+/* Steps: a numbered badge, framed and lightly shaded like the Abilities tab's groups. */
+.wr-builder .bld-steps { display: flex; flex-direction: column; gap: 0.5rem; }
+.wr-builder .bld-step { border: 1px solid color-mix(in srgb, var(--wr-bronze) 55%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--wr-bg-raised) 55%, transparent); padding: 0.45rem 0.6rem 0.55rem; }
+.wr-builder .bld-step.is-waiting { opacity: 0.55; }
+.wr-builder .bld-step-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem; }
+.wr-builder .bld-step-n { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid var(--wr-bronze); font-size: 0.75rem; color: var(--wr-gold); flex: none; }
+.wr-builder .bld-step.is-done .bld-step-n { background: var(--wr-gold); color: var(--wr-bg); border-color: var(--wr-gold); }
+.wr-builder .bld-step-meta { margin-left: auto; color: var(--wr-text-dim); font-size: 0.8rem; }
+
+/* Methods to roll with. */
+.wr-builder .bld-methods { display: flex; flex-direction: column; gap: 0.3rem; }
+.wr-builder .bld-method { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 0.4rem; border-radius: 4px; cursor: pointer; }
+.wr-builder .bld-method:hover { background: color-mix(in srgb, var(--wr-gold) 8%, transparent); }
+.wr-builder .bld-method > span { display: flex; flex-direction: column; }
+.wr-builder .bld-method .hint { margin: 0; font-style: normal; }
+
+/* Rolled scores: a chip each, its modifier underneath. */
+.wr-builder .bld-rolls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; }
+.wr-builder .bld-roll-slot { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+.wr-builder .bld-roll-label { font-size: 0.7rem; letter-spacing: 0.05em; color: var(--wr-gold); text-transform: uppercase; }
+.wr-builder .bld-roll { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 4rem; padding: 0.3rem 0 0.2rem; border: 1px solid var(--wr-bronze); border-radius: 5px; background: var(--wr-bg); }
+.wr-builder .bld-roll:disabled { opacity: 1; cursor: default; }
+.wr-builder .bld-roll.is-picked { border-color: var(--wr-gold-bright); box-shadow: 0 0 6px color-mix(in srgb, var(--wr-gold-bright) 60%, transparent); }
+.wr-builder .bld-roll-total { font-size: 1.35rem; font-weight: bold; line-height: 1.1; }
+.wr-builder .bld-roll-mod { font-size: 0.72rem; color: var(--wr-text-dim); }
+.wr-builder .bld-rerolls { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.wr-builder .bld-count { display: inline-block; min-width: 1.1rem; margin-left: 0.2rem; padding: 0 0.3rem; border-radius: 0.6rem; background: color-mix(in srgb, var(--wr-gold) 25%, transparent); font-size: 0.75rem; }
+.wr-builder .bld-choose { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; }
+.wr-builder .bld-set { display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch; padding: 0.4rem; border: 1px dashed color-mix(in srgb, var(--wr-bronze) 70%, transparent); border-radius: 5px; }
+.wr-builder .bld-set .bld-rolls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wr-builder .bld-sub { margin-top: 0.6rem; }
+.wr-builder .bld-assign { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 0.3rem 0.8rem; }
+.wr-builder .bld-assign-row { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 2rem; align-items: center; gap: 0.35rem; }
+.wr-builder .bld-ability { color: var(--wr-gold); letter-spacing: 0.05em; }
+.wr-builder .bld-assign-mod { color: var(--wr-text-dim); font-size: 0.8rem; text-align: right; }
+
+/* Ancestries and classes to pick. */
+.wr-builder .bld-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.4rem; }
+.wr-builder .bld-option { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.4rem 0.5rem; text-align: left; border-color: color-mix(in srgb, var(--wr-bronze) 70%, transparent); background: var(--wr-bg); }
+.wr-builder .bld-option.is-chosen { border-color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 16%, var(--wr-bg)); }
+.wr-builder .bld-option-name { font-weight: bold; }
+.wr-builder .bld-option-meta { font-size: 0.75rem; color: var(--wr-text-dim); }
+.wr-builder .bld-hp { margin: 0; }
+.wr-builder .bld-hp strong { font-size: 1.4rem; color: var(--wr-gold-bright); margin-right: 0.3rem; }
+.wr-builder .bld-name { display: flex; gap: 0.5rem; }
+.wr-builder .bld-name input { flex: 1; min-width: 0; }
+
+/* GM settings. */
+.wr-builder .bld-settings { display: flex; flex-direction: column; gap: 0.6rem; }
+.wr-builder .bld-panel { border: 1px solid color-mix(in srgb, var(--wr-bronze) 55%, transparent); border-radius: 5px; padding: 0.5rem 0.6rem; background: color-mix(in srgb, var(--wr-bg-raised) 55%, transparent); }
+.wr-builder .bld-panel > .hint { margin-top: 0.15rem; }
+.wr-builder .bld-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.8rem; }
+.wr-builder .bld-check { display: flex; align-items: baseline; gap: 0.45rem; padding: 0.15rem 0; }
+.wr-builder .bld-check .hint { margin: 0; font-style: normal; }
+.wr-builder .bld-row { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.wr-builder .bld-num { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--wr-text-dim); }
+.wr-builder .bld-num input { width: 3.2rem; }
+.wr-builder .bld-rr { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
+.wr-builder .bld-table-wrap { overflow-x: auto; }
+.wr-builder .bld-players { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.wr-builder .bld-players th { text-align: left; font-weight: normal; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-gold); border-bottom: 1px solid var(--wr-bronze); padding: 0.2rem 0.35rem; }
+.wr-builder .bld-players td { padding: 0.3rem 0.35rem; border-bottom: 1px solid color-mix(in srgb, var(--wr-bronze) 30%, transparent); vertical-align: middle; }
+.wr-builder .bld-players .num { text-align: center; }
+.wr-builder .bld-players td > input[type="number"] { width: 3.2rem; }
+.wr-builder .bld-players .bld-rr { flex-wrap: nowrap; gap: 0.5rem; }
+.wr-builder .bld-players .bld-num span { font-size: 0.7rem; }
+.wr-builder .bld-players .bld-num input { width: 2.8rem; }
+.wr-builder .bld-draft { font-size: 0.78rem; color: var(--wr-text-dim); }
+@media (max-width: 520px) {
+  .wr-builder .bld-rolls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wr-builder .bld-two, .wr-builder .bld-choose { grid-template-columns: minmax(0, 1fr); }
+}
+.wr-builder .bld-option.is-chosen:disabled { opacity: 1; }
+.wr-builder .bld-warn { margin: 0.15rem 0 0.35rem 1.6rem; padding: 0.3rem 0.5rem; border-left: 3px solid var(--wr-failure); background: color-mix(in srgb, var(--wr-failure) 12%, transparent); border-radius: 0 4px 4px 0; font-size: 0.82rem; }
+.wr-builder .bld-head + .bld-warn { margin-left: 0; }
+.wr-builder .bld-warn a { text-decoration: underline; }
+.wr-builder .bld-discard { margin: 0.2rem 0 0; text-align: right; font-size: 0.8rem; color: var(--wr-text-dim); }
+.wr-builder .bld-discard a:hover { color: var(--wr-failure); }
+
+/* Placing assigned rolls: the rolls waiting in a pool, dragged into a box per ability. */
+.wr-builder .bld-pool { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-height: 3.6rem; padding: 0.35rem 0.45rem; border: 1px dashed color-mix(in srgb, var(--wr-bronze) 70%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--wr-bg) 60%, transparent); }
+.wr-builder .bld-pool .bld-roll { width: 3.4rem; }
+.wr-builder .bld-pool .hint { margin: 0 auto; }
+.wr-builder .bld-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.5rem; }
+.wr-builder .bld-box { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.25rem 0.2rem 0.35rem; border-radius: 5px; }
+.wr-builder .bld-empty { display: block; width: 100%; max-width: 4rem; height: 3.05rem; border: 1px dashed color-mix(in srgb, var(--wr-bronze) 80%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--wr-bg) 70%, transparent); }
+.wr-builder [data-drop].is-over { background: color-mix(in srgb, var(--wr-gold) 14%, transparent); outline: 1px solid var(--wr-gold-bright); }
+.wr-builder .bld-drag { cursor: grab; user-select: none; }
+.wr-builder .bld-drag:active { cursor: grabbing; }
+.wr-builder .bld-drag.is-dragging { opacity: 0.35; }
+@media (max-width: 520px) { .wr-builder .bld-boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
