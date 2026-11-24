@@ -315,3 +315,62 @@
 .wr-builder .bld-drag:active { cursor: grabbing; }
 .wr-builder .bld-drag.is-dragging { opacity: 0.35; }
 @media (max-width: 520px) { .wr-builder .bld-boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Starting choices: a row per step (where it's from, what it does), its results or picks as chips. */
+.wr-builder .bld-equip { display: flex; align-items: baseline; gap: 0.9rem; margin-bottom: 0.4rem; }
+.wr-builder .bld-choice { padding: 0.35rem 0 0.45rem; border-top: 1px solid color-mix(in srgb, var(--wr-bronze) 25%, transparent); }
+.wr-builder .bld-choice:first-child { border-top: 0; }
+.wr-builder .bld-choice-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.45rem; }
+.wr-builder .bld-choice-head .hint { margin: 0; font-style: normal; }
+.wr-builder .bld-src { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--wr-gold); border: 1px solid color-mix(in srgb, var(--wr-gold) 50%, transparent); border-radius: 3px; padding: 0 0.3rem; }
+.wr-builder .bld-got { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+.wr-builder .bld-item { display: inline-block; padding: 0.15rem 0.5rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 70%, transparent); border-radius: 0.8rem; background: var(--wr-bg); font-size: 0.85rem; }
+.wr-builder .bld-item.is-text { border-style: dashed; color: var(--wr-text-dim); }
+.wr-builder .bld-pickable { cursor: pointer; }
+.wr-builder .bld-pickable.is-chosen { border-color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 18%, var(--wr-bg)); color: var(--wr-gold-bright); }
+.wr-builder .bld-choice.is-done .bld-item { border-color: color-mix(in srgb, var(--wr-gold) 60%, transparent); }
+
+/* GM: the ⚙ beside each offered option, its recipe panel, and the step editor rows. */
+.wr-builder .bld-gear { margin-left: auto; padding: 0 0.3rem; border-radius: 3px; color: var(--wr-text-dim); font-size: 0.85rem; }
+.wr-builder .bld-gear:hover, .wr-builder .bld-gear.is-open { color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 12%, transparent); }
+.wr-builder .bld-recipe { border-color: var(--wr-gold); }
+.wr-builder .bld-recipe-head { display: flex; align-items: center; gap: 0.6rem; }
+.wr-builder .bld-recipe-head > a { margin-left: auto; color: var(--wr-text-dim); }
+.wr-builder .bld-recipe-head button { font-size: 0.78rem; }
+.wr-builder .bld-recipe-head button + a { margin-left: 0; }
+.wr-builder .bld-recipe-head h3 + button { margin-left: auto; }
+.wr-builder .row-remove { color: var(--wr-bronze); cursor: pointer; }
+.wr-builder .bld-step-note { margin: -0.1rem 0 0.2rem; }
+.wr-builder .row-remove:hover { color: var(--wr-failure); }
+
+/* ---- The starting-choices step editor (ui/steps-editor.js): on a class's or ancestry's sheet and the builder's settings. ---- */
+.wr .step-edits { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.3rem; }
+.wr .step-edit { display: grid; grid-template-columns: 11rem minmax(6rem, 1fr) minmax(8rem, 1.3fr) auto auto auto auto 1.2rem; gap: 0.35rem; align-items: center; }
+.wr .step-edit input[type="text"], .wr .step-edit select { min-width: 0; width: 100%; }
+.wr .step-table { display: flex; align-items: center; gap: 0.35rem; min-width: 0; width: 100%; text-align: left; overflow: hidden; }
+.wr .step-table span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr .step-table small { color: var(--wr-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.wr .step-table.is-empty span { color: var(--wr-text-dim); font-style: italic; }
+.wr .step-table.is-missing span { color: var(--wr-failure); }
+.wr .step-num { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; color: var(--wr-text-dim); white-space: nowrap; }
+.wr .step-num input { width: 2.8rem; }
+.wr .step-tick { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.78rem; color: var(--wr-text-dim); white-space: nowrap; }
+.wr .step-remove { color: var(--wr-bronze); cursor: pointer; }
+.wr .step-remove:hover { color: var(--wr-failure); }
+.wr .step-actions { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0; }
+.wr .creation-tab { display: flex; flex-direction: column; gap: 0.3rem; }
+.wr .creation-tab > .hint { margin: 0; }
+@media (max-width: 680px) { .wr .step-edit { grid-template-columns: 1fr 1fr; } }
+
+/* ---- The table search window (ui/steps-editor.js pickTable) ---- */
+.wr-modal .table-pick { display: flex; flex-direction: column; gap: 0.4rem; min-height: 16rem; }
+.wr-modal .table-pick .lookup-search { width: 100%; background: var(--wr-bg-raised); color: var(--wr-text); border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 3px; }
+.wr-modal .table-pick .lookup-list { display: flex; flex-direction: column; max-height: 55vh; overflow-y: auto; }
+.wr-modal .table-pick .lookup-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.4rem; border-radius: 3px; color: var(--wr-text); cursor: pointer; }
+.wr-modal .table-pick .lookup-row:hover { background: color-mix(in srgb, var(--wr-gold) 12%, transparent); }
+.wr-modal .table-pick .lookup-row.is-current { color: var(--wr-gold-bright); }
+.wr-modal .table-pick .lookup-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.wr-modal .table-pick .lookup-tags { font-size: 0.68rem; color: var(--wr-text-dim); }
+
+/* ---- Spellcasting from an ability: the system's name says where it comes from (ui/character.js) ---- */
+.wr-actor .magic-class-head .mc-from { font-size: 0.75rem; color: var(--wr-text-dim); font-style: italic; }

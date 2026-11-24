@@ -144,7 +144,15 @@ export function lookupScoreRow(table, score) {
   return match;
 }
 
-// ---- a class's casting systems ----
+// ---- casting systems ----
+// A casting system lives on a class, or on an ability (an ancestry's gift, a GM's grant, a one-time
+// power). The document it's on is its holder: it keeps the system's spent slots and spells, and
+// gives its level. A class's level is its own; an ability's comes from `levelFrom`.
+
+/** Where a system on an ability takes its level from. */
+export const LEVEL_FROM = { character: "The character's level", class: "A class's level", fixed: 'A fixed level' };
+/** Can a document hold casting systems? */
+export const CASTING_HOLDERS = ['osr.class', 'osr.ability'];
 
 /** A casting system with every field present (stored entries may be partial). */
 export function castingEntry(entry = {}) {
@@ -152,6 +160,10 @@ export function castingEntry(entry = {}) {
   const arr = (v) => (Array.isArray(v) ? v : []);
   return {
     name: e.name ?? '', method: e.method ?? '', source: e.source ?? '', levelOffset: Number(e.levelOffset) || 0,
+    // On an ability only: what its level is (see LEVEL_FROM), the class named (blank: the highest), a
+    // fixed level, and how many casting levels its tables have.
+    levelFrom: e.levelFrom in LEVEL_FROM ? e.levelFrom : 'character', levelClass: String(e.levelClass ?? ''),
+    fixedLevel: Math.max(1, Math.trunc(Number(e.fixedLevel)) || 1), rows: Math.max(1, Math.min(40, Math.trunc(Number(e.rows)) || 1)),
     access: { default: e.access?.default ?? 'full', defaultMaxLevel: Number(e.access?.defaultMaxLevel) || 1, tags: arr(e.access?.tags) },
     bonus: { ability: e.bonus?.ability ?? '', table: e.bonus?.table ?? '' },
     learn: { ability: e.learn?.ability ?? 'int', table: e.learn?.table ?? '' },
@@ -163,15 +175,34 @@ export function castingEntry(entry = {}) {
   };
 }
 
-/** A class's castings map, every entry filled in. */
-export function castingsOf(cls) {
-  const raw = cls?.data?.castings && typeof cls.data.castings === 'object' ? cls.data.castings : {};
+/** A holder's castings map (a class's or an ability's), every entry filled in. */
+export function castingsOf(holder) {
+  const raw = holder?.data?.castings && typeof holder.data.castings === 'object' ? holder.data.castings : {};
   return Object.fromEntries(Object.entries(raw).map(([id, e]) => [id, castingEntry(e)]));
 }
 
-/** Casting level and the progression row at it, for one system of a class at `classLevel`. */
-export function castingRow(entry, classLevel) {
-  const castingLevel = Math.max(0, classLevel + entry.levelOffset);
+/** The key of one system on a character (`derived.casting`): its holder's id and its own. */
+export const castingKey = (holderId, id) => `${holderId}:${id}`;
+
+/**
+ * The level a system's casting level counts from: a class's level; on an ability, the character's
+ * level, a class's (named, else the highest), or a fixed one. `classes` are the character's active
+ * classes; `charLevel` its level.
+ */
+export function baseLevelOf(holder, entry, { classes = [], charLevel = 0 } = {}) {
+  if (holder?.type !== 'osr.ability') return Number(holder?.data?.level) || 0;
+  if (entry.levelFrom === 'fixed') return entry.fixedLevel;
+  if (entry.levelFrom === 'class') {
+    const want = entry.levelClass.trim().toLowerCase();
+    const levels = classes.filter((c) => !want || c.name.trim().toLowerCase() === want).map((c) => Number(c.data?.level) || 0);
+    return levels.length ? Math.max(...levels) : 0;
+  }
+  return charLevel;
+}
+
+/** Casting level and the progression row at it, for one system at `baseLevel` (its class's level, say). */
+export function castingRow(entry, baseLevel) {
+  const castingLevel = Math.max(0, baseLevel + entry.levelOffset);
   const at = castingLevel - 1;
   const p = entry.progression;
   return {
@@ -188,13 +219,14 @@ export const isPreparing = (method) => method?.preparation === 'prepare' && meth
 /**
  * One casting system's numbers for a character: its method, slot maxima (progression plus ability
  * bonus slots, only at levels that already have slots), pool maximum, known counts and the highest
- * castable level. Null when the system's method no longer exists.
+ * castable level. Null when the system's method no longer exists. `holder` is the class or ability
+ * it's on; `ctx` (`classes`, `charLevel`) gives an ability's level (baseLevelOf).
  */
-export function computeCasting(abilities, cls, id, hb) {
-  const entry = castingsOf(cls)[id];
+export function computeCasting(abilities, holder, id, hb, ctx = {}) {
+  const entry = castingsOf(holder)[id];
   const method = hb.methods.find((m) => m.key === entry?.method);
   if (!entry || !method) return null;
-  const level = Number(cls.data?.level) || 0;
+  const level = baseLevelOf(holder, entry, ctx);
   const { castingLevel, row } = castingRow(entry, level);
   const slotsMax = SPELL_LEVELS.map((_, i) => (method.resource === 'slots' ? Number(row.slots[i]) || 0 : 0));
   if (method.resource === 'slots' && entry.bonus.ability && entry.bonus.table) {
@@ -215,7 +247,8 @@ export function computeCasting(abilities, cls, id, hb) {
     : method.resource === 'perSpell' ? usesMax.reduce((top, u, i) => (u ? i + 1 : top), 0)
       : Number(row.maxLevel) || 0;
   return {
-    id, classId: cls.id, className: cls.name, classLevel: level, name: entry.name || method.label, method, source: entry.source,
+    id, key: castingKey(holder.id, id), holderId: holder.id, holderName: holder.name, holderType: holder.type ?? 'osr.class', baseLevel: level,
+    name: entry.name || method.label, method, source: entry.source,
     castingLevel, slotsMax, poolMax, knownMax, usesMax, levelPeriods, maxSpellLevel,
   };
 }

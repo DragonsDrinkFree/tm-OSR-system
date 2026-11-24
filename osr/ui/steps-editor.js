@@ -1,0 +1,145 @@
+// The starting-choices step editor (shared/builder.js recipes), for the pages that edit one: a
+// class's or ancestry's sheet (its own steps, `data.creation`) and the Character Builder's settings
+// (the campaign's steps, and this campaign's versions of a class's). Each row is a step: what it
+// does, its label, its table, how many, no repeats, kit, and the level it's for. The page owns where
+// the recipe is kept; this draws it and works out the changed recipe.
+//
+// A step's table is picked in a search window (`pickTable`), not a list: a built-up world can have
+// far too many tables to scroll through. It asks core for tables by part of their name, in the
+// campaign and in every archive the viewer may browse.
+import { STEP_KINDS, recipeOf, stepOf, blankStep, archiveLink } from '../shared/builder.js';
+import { esc, icon, options, modal } from './lib.js';
+
+const SHOWN = 50;
+
+// ---- the names of the tables steps use (looked up once each, then kept)
+const names = new Map();
+const looking = new Set();
+let named = () => {};
+/** What to call when table names have been looked up (the page's render). */
+export const onTableNames = (fn) => { named = fn; };
+
+async function lookUp(refs) {
+  const todo = refs.filter((r) => r && !names.has(r) && !looking.has(r));
+  if (!todo.length) return;
+  todo.forEach((r) => looking.add(r));
+  await loadArchiveNames();
+  await Promise.all(todo.map(async (ref) => {
+    try {
+      const a = archiveLink(ref);
+      const doc = a ? await tavern.archives.get({ archive: a.archive, entry: a.entry }) : await tavern.documents.get(ref);
+      names.set(ref, doc?.name ? { name: doc.name, where: a ? archiveName(a.archive) : null } : { missing: true });
+    } catch { names.set(ref, { missing: true }); }
+    looking.delete(ref);
+  }));
+  named();
+}
+
+let archiveNames = null;
+async function loadArchiveNames() {
+  if (archiveNames) return archiveNames;
+  archiveNames = new Map();
+  try { for (const a of await tavern.archives.list()) archiveNames.set(a.id, a.name); } catch { /* none */ }
+  return archiveNames;
+}
+const archiveName = (id) => archiveNames?.get(id) ?? 'an archive';
+
+function tableButton(ref, editable) {
+  const n = ref ? names.get(ref) : null;
+  const label = !ref ? 'Choose a table…' : n?.missing ? `Missing: ${ref}` : n ? n.name : 'Reading…';
+  const title = !ref ? 'Choose the table it uses' : n?.missing ? "This table can't be found or read" : n?.where ? `In ${n.where}` : 'In this campaign';
+  return `<button type="button" class="step-table${ref ? '' : ' is-empty'}${n?.missing ? ' is-missing' : ''}" data-action="pickTable" title="${esc(title)}"${editable ? '' : ' disabled'}>${icon('search')}<span>${esc(label)}</span>${n?.where ? `<small>${esc(n.where)}</small>` : ''}</button>`;
+}
+
+/**
+ * The editor for one recipe. `scope` names it for the page's handlers (rows carry `data-scope` and
+ * `data-index`, fields `data-sf`, buttons `data-action="addStep"` / `"removeStep"` / `"pickTable"`).
+ */
+export function stepsEditor(scope, recipe, { editable = true } = {}) {
+  const off = editable ? '' : ' disabled';
+  const steps = recipeOf(recipe).steps;
+  lookUp(steps.map((st) => st.table));
+  const rows = steps.map((st, i) => `<div class="step-edit" data-scope="${esc(scope)}" data-index="${i}">
+    <select data-sf="kind" title="What the step does"${off}>${options(STEP_KINDS, st.kind)}</select>
+    <input type="text" data-sf="label" value="${esc(st.label)}" placeholder="Label (Armour, Starting spell…)"${off} />
+    ${tableButton(st.table, editable)}
+    <label class="step-num" title="${st.kind === 'roll' ? 'How many times to roll' : 'How many may be chosen, at most'}"><span>${st.kind === 'roll' ? '×' : 'Up to'}</span><input type="number" min="1" max="20" step="1" data-sf="${st.kind === 'roll' ? 'times' : 'count'}" value="${st.kind === 'roll' ? st.times : st.count}"${off} /></label>
+    ${st.kind === 'roll' ? `<label class="step-tick" title="Roll again when the same thing comes up"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
+    <label class="step-tick" title="Part of the starting kit: skipped when the character buys equipment instead"><input type="checkbox" data-sf="kit"${st.kit ? ' checked' : ''}${off} />Kit</label>
+    <label class="step-num" title="The level it's for: 1 is when the character is made (later levels are for levelling up)"><span>Lvl</span><input type="number" min="1" max="20" step="1" data-sf="level" value="${st.level}"${off} /></label>
+    ${editable ? `<a class="step-remove" data-action="removeStep" title="Delete">${icon('trash')}</a>` : '<span></span>'}</div>`).join('');
+  return `<div class="step-edits">${rows || '<p class="hint">No steps.</p>'}</div>${editable ? `<p class="step-actions"><button type="button" data-action="addStep" data-scope="${esc(scope)}">${icon('plus')} Add step</button></p>` : ''}`;
+}
+
+/**
+ * The table search window. Typing asks core for tables with that in their name, in the campaign
+ * and every archive the viewer may browse; clicking one calls `onPick(ref)` with its reference
+ * (its id, or `archive:<archive>/<entry>`) and closes.
+ */
+export function pickTable(onPick, { current = '' } = {}) {
+  let found = { campaign: [], archived: [], more: false };
+  let asked = 0;
+  let state = 'reading';
+  const row = (ref, name, where) => `<a class="lookup-row${ref === current ? ' is-current' : ''}" data-action="pick" data-ref="${esc(ref)}"><span class="lookup-info"><span class="lookup-name">${esc(name)}</span><span class="lookup-tags">${esc(where)}</span></span>${ref === current ? icon('check') : ''}</a>`;
+  const list = () => {
+    if (state === 'reading' && !found.campaign.length && !found.archived.length) return '<p class="hint">Searching…</p>';
+    const rows = [...found.campaign.map((t) => row(t.id, t.name, 'This campaign')), ...found.archived.map((e) => row(`archive:${e.archive}/${e.id}`, e.name, archiveName(e.archive)))];
+    if (!rows.length) return '<p class="hint">No tables match.</p>';
+    return rows.join('') + (found.more ? '<p class="hint">More match than are shown: type more of the name.</p>' : '');
+  };
+  const m = modal({
+    title: 'Choose a table',
+    body: () => `<div class="lookup-body table-pick"><div class="lookup-head"><input type="search" class="lookup-search" autocomplete="off" placeholder="Search tables by name" /></div><div class="lookup-list"></div></div>`,
+    onRender: (box) => {
+      const input = box.querySelector('.lookup-search');
+      const out = box.querySelector('.lookup-list');
+      const draw = () => { out.innerHTML = list(); };
+      let timer = 0;
+      const search = async () => {
+        const name = input.value.trim();
+        const n = ++asked;
+        state = 'reading'; draw();
+        await loadArchiveNames();
+        const filter = { type: 'core.table', ...(name ? { name } : {}) };
+        const [campaign, archived] = await Promise.all([
+          tavern.documents.list(filter).then((l) => l ?? []).catch(() => []),
+          tavern.archives.search({ ...filter, limit: SHOWN }).catch(() => ({ entries: [], total: 0 })),
+        ]);
+        if (n !== asked) return; // a newer search is on its way
+        const byName = (a, b) => a.name.localeCompare(b.name);
+        found = {
+          campaign: [...campaign].sort(byName).slice(0, SHOWN),
+          archived: [...(archived.entries ?? [])].sort(byName),
+          more: campaign.length > SHOWN || (archived.total ?? 0) > (archived.entries ?? []).length,
+        };
+        state = 'done'; draw();
+      };
+      input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
+      input.focus();
+      search();
+    },
+    onAction: (action, el, { close }) => {
+      if (action !== 'pick') return;
+      close();
+      onPick(el.dataset.ref);
+    },
+  });
+  return m;
+}
+
+/** Where a field's step is: its scope and index, read before the page draws again. */
+export const stepAt = (el) => { const row = el.closest('[data-scope]'); return { scope: row.dataset.scope, index: Number(row.dataset.index) }; };
+
+/** The recipe with one of its steps' fields changed, from the field's element. */
+export function changeStep(recipe, el) {
+  const { index } = stepAt(el);
+  const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
+  return withField(recipe, index, el.dataset.sf, v);
+}
+/** The recipe with step `index`'s `field` set to `value`. */
+export const withField = (recipe, index, field, value) => ({ steps: recipeOf(recipe).steps.map((st, j) => (j === index ? stepOf({ ...st, [field]: value }) : st)) });
+export const withStep = (recipe) => ({ steps: [...recipeOf(recipe).steps, blankStep('roll')] });
+export const withoutStep = (recipe, el) => {
+  const { index } = stepAt(el);
+  return { steps: recipeOf(recipe).steps.filter((_, j) => j !== index) };
+};

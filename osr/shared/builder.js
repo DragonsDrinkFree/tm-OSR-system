@@ -70,6 +70,10 @@ export function builderConfigOf(stored) {
     hp: { rule: s.hp?.rule in HP_RULES ? s.hp.rule : 'roll', minimum: Math.max(1, Math.trunc(Number(s.hp?.minimum)) || 1) },
     rerolls: rerollsOf(s.rerolls),
     allowances,
+    // Starting choices: the campaign's own steps, the GM's recipes for classes and ancestries (by option key), and equipment.
+    steps: recipeOf(Array.isArray(s.steps) ? { steps: s.steps } : s.steps),
+    recipes: Object.fromEntries(Object.entries(s.recipes ?? {}).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => [k, recipeOf(r)])),
+    equipment: s.equipment in EQUIPMENT_MODES ? s.equipment : 'kit',
   };
 }
 
@@ -124,13 +128,83 @@ export function hitDieMax(formula) {
   return m ? Number(m[1]) + (Number(m[2]) || 0) : 6;
 }
 
+// ---- Starting choices: steps that use core tables ----
+// A recipe is a list of steps, from three places: the campaign (everyone), the ancestry and the
+// class. A class's or ancestry's own recipe is its `data.creation`, so it travels with it; the GM
+// may replace it for this campaign (`builder.recipes[optionKey]`). Steps carry a level: the
+// builder runs level 1's (later levels are for levelling up).
+//
+// - roll    roll a table `times` times; `unique` rolls again on a repeat. Document lines come up
+//           as things the character gets; text lines are noted for the GM.
+// - choose  choose up to `count` of a table's document lines.
+//
+// `kit` marks a step as part of the starting kit: it's skipped when the character buys their
+// equipment instead (the campaign's `equipment`: kit, buy, or the player's choice).
+// A table is a campaign table's id, or an archived one's link (`archive:<archive>/<entry>`).
+export const STEP_KINDS = { roll: 'Roll on a table', choose: 'Choose from a table' };
+export const EQUIPMENT_MODES = { kit: 'Starting kit (the kit steps)', buy: 'Buy with starting gold', choice: "Player's choice" };
+const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const stepId = () => `s${Math.random().toString(36).slice(2, 9)}`;
+
+/** One step, cleaned; null if it isn't one. */
+export function stepOf(raw) {
+  if (!raw || typeof raw !== 'object' || !(raw.kind in STEP_KINDS)) return null;
+  return {
+    id: /^[\w-]{1,40}$/.test(String(raw.id ?? '')) ? String(raw.id) : stepId(),
+    kind: raw.kind,
+    label: String(raw.label ?? '').trim().slice(0, 80),
+    table: String(raw.table ?? '').trim().slice(0, 200),
+    times: clampInt(raw.times, 1, 20, 1),
+    count: clampInt(raw.count, 1, 20, 1),
+    unique: !!raw.unique,
+    kit: !!raw.kit,
+    level: clampInt(raw.level, 1, 20, 1),
+  };
+}
+
+/** A recipe, cleaned: `{ steps }` (at most 30); anything else: none. */
+export function recipeOf(raw) {
+  const steps = Array.isArray(raw?.steps) ? raw.steps.map(stepOf).filter(Boolean).slice(0, 30) : [];
+  const seen = new Set();
+  return { steps: steps.filter((s) => !seen.has(s.id) && seen.add(s.id)) };
+}
+export const blankStep = (kind = 'roll') => stepOf({ kind });
+
+/** An archived table's link split up: `archive:pkg.osr.kits/fighter-armour` → { archive, entry }; else null. */
+export function archiveLink(ref) {
+  const m = /^archive:(.+)\/([^/]+)$/.exec(String(ref ?? ''));
+  return m ? { archive: m[1], entry: m[2] } : null;
+}
+
+/** How the character gets equipment: the campaign's mode, or (player's choice) what the player chose. */
+export const equipmentOf = (config, draft) => (config.equipment === 'choice' ? draft?.equipment ?? null : config.equipment);
+
+/**
+ * The level 1 steps a draft runs, in order: the campaign's, the ancestry's, the class's. Each
+ * recipe is the GM's for this campaign if there is one, else the option's own. Each step is
+ * keyed by where it's from (`class:<id>`).
+ */
+export function creationSteps(config, { ancestry, class: cls, ancestryRecipe, classRecipe }) {
+  const pick = (key, own) => (key && config.recipes[key] ? config.recipes[key] : recipeOf(own));
+  const parts = [['campaign', config.steps], ['ancestry', pick(ancestry, ancestryRecipe)], ['class', pick(cls, classRecipe)]];
+  return parts.flatMap(([source, r]) => r.steps.filter((s) => s.level === 1).map((s) => ({ ...s, source, key: `${source}:${s.id}` })));
+}
+
+/** The steps a draft still has to do: kit steps are skipped when buying; none until the equipment choice is made. */
+export function stepsToDo(config, draft) {
+  const mode = equipmentOf(config, draft);
+  return (draft?.steps ?? []).filter((s) => !(s.kit && mode === 'buy') && !draft.results?.[s.key]);
+}
+
 /** Where a draft is: which step the player is on. */
-export function draftStep(draft) {
+export function draftStep(draft, config = null) {
   if (!draft) return 'start';
   if (draft.pending) return 'choose';
   if (!scoresOf(draft)) return draft.assign ? 'assign' : 'scores';
   if (!draft.ancestry) return 'ancestry';
   if (!draft.class) return 'class';
   if (!draft.hp) return 'hp';
+  if (config && config.equipment === 'choice' && !draft.equipment && (draft.steps ?? []).some((s) => s.kit)) return 'choices';
+  if (config && stepsToDo(config, draft).length) return 'choices';
   return 'name';
 }

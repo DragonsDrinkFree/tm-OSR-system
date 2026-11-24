@@ -2408,6 +2408,13 @@
           "label": "Effects apply",
           "default": true,
           "hint": "Its effects apply to whoever holds it"
+        },
+        {
+          "key": "creation",
+          "type": "json",
+          "label": "Character creation",
+          "max": 20000,
+          "hint": "What the Character Builder has a new character roll or choose for this (steps that use tables)"
         }
       ],
       "equipped": {
@@ -2416,6 +2423,9 @@
       "effectsTab": false,
       "contains": [
         "osr.ability"
+      ],
+      "refs": [
+        "creation.steps[].table"
       ]
     },
     {
@@ -2443,6 +2453,13 @@
           "label": "Effects apply",
           "default": true,
           "hint": "Its effects apply to whoever holds it"
+        },
+        {
+          "key": "creation",
+          "type": "json",
+          "label": "Character creation",
+          "max": 20000,
+          "hint": "What the Character Builder has a new character roll or choose for this (steps that use tables)"
         }
       ],
       "equipped": {
@@ -2451,6 +2468,9 @@
       "effectsTab": false,
       "contains": [
         "osr.ability"
+      ],
+      "refs": [
+        "creation.steps[].table"
       ]
     },
     {
@@ -2733,6 +2753,13 @@
             }
           ],
           "default": "all"
+        },
+        {
+          "key": "castings",
+          "type": "json",
+          "label": "Spellcasting systems",
+          "max": 20000,
+          "hint": "Spellcasting it gives whoever holds it (an ancestry's gift, a GM's grant)"
         },
         {
           "key": "effectsOn",

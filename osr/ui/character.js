@@ -233,7 +233,7 @@ function buildInventory(ctx, items) {
 }
 
 // ---------------------------------------------------------------- magic (#prepareMagic)
-const castingOf = (summary) => castingsOf(itemById(summary.classId))[summary.id] ?? castingEntry({});
+const castingOf = (summary) => castingsOf(itemById(summary.holderId))[summary.id] ?? castingEntry({});
 function learningEntries(spell, items) {
   const held = heldBookIds(items).has(spell.parentId);
   const slug = spellSlug(spell);
@@ -241,7 +241,7 @@ function learningEntries(spell, items) {
     .filter(([, s, e]) => canAccess(e, spell) && (Number(spell.data.level) || 1) <= s.maxSpellLevel)
     .map(([castingId, s, e]) => {
       const learned = e.learned.includes(slug);
-      const blocked = e.failedLearn.some((f) => f.slug === slug && f.level === s.classLevel);
+      const blocked = e.failedLearn.some((f) => f.slug === slug && f.level === s.baseLevel);
       return { castingId, name: s.name, chance: learnChance(D().abilities, e, S.hb), learned, retryBlocked: !learned && blocked, canLearn: !learned && revealed(spell) && held && !blocked };
     });
 }
@@ -281,7 +281,7 @@ function prepareMagic(items) {
       const slug = spellSlug(spell);
       const cost = isPool ? poolCost(method, lvl) : null;
       const learned = isBook && e.learned.includes(slug);
-      const blocked = e.failedLearn.some((f) => f.slug === slug && f.level === summary.classLevel);
+      const blocked = e.failedLearn.some((f) => f.slug === slug && f.level === summary.baseLevel);
       let canCast = status.available && rev && !isPrepare;
       const uses = isPerSpell ? spellUseState(summary, e, spell) : null;
       if (canCast && isPool) canCast = cost <= summary.poolMax - e.pool.used;
@@ -326,10 +326,14 @@ function prepareMagic(items) {
       };
     }).filter(Boolean);
     const poolLeft = Math.max(0, summary.poolMax - e.pool.used);
-    const cls = itemById(summary.classId);
+    const holder = itemById(summary.holderId);
+    const isAbility = summary.holderType === 'osr.ability';
     return {
-      classId: summary.classId, castingId, name: summary.name, className: summary.className, methodName: method.label,
-      sourceName: sourceLabels.get(e.source) ?? e.source ?? '', img: cls?.data.img, castingLevel: summary.castingLevel,
+      holderId: summary.holderId, castingId, name: summary.name, holderName: summary.holderName, methodName: method.label,
+      holderType: summary.holderType, holderLabel: isAbility ? 'Ability' : 'Class',
+      // An ability given by a class or ancestry says which (Fairy Glamours · Elf).
+      grantedBy: isAbility ? itemById(holder?.data.grantedBy)?.name ?? '' : '',
+      sourceName: sourceLabels.get(e.source) ?? e.source ?? '', img: holder?.data.img, castingLevel: summary.castingLevel,
       isPool, isUnlimited, usesSlots, isPerSpell, isGranted, isPrepare, isKnown, isBook, isBookList,
       pool: isPool ? { max: summary.poolMax, used: e.pool.used, left: poolLeft, pct: summary.poolMax > 0 ? Math.round((poolLeft / summary.poolMax) * 100) : 0 } : null,
       groups, prepared,
@@ -591,16 +595,17 @@ function magicTab(ctx) {
         ${sec.usesSlots ? `${pips(g.pips)}<span class="slg-count">${g.left} / ${g.max}</span>${ed() ? `<a class="res-step" data-action="adjustSlot" data-level="${g.level}" data-delta="1" title="Spend">&minus;</a><a class="res-step" data-action="adjustSlot" data-level="${g.level}" data-delta="-1" title="Restore">+</a>` : ''}` : ''}
         ${sec.isKnown ? `<span class="slg-known" title="Known">${icon('star')} ${g.knownCount} / ${g.knownMax}</span>` : ''}</div>${spellList(g, sec)}</div>`).join('') || '<p class="empty-hint">No castable levels yet.</p>';
     }
-    return `<div class="magic-class" data-class-id="${sec.classId}" data-casting-id="${sec.castingId}"><header class="magic-class-head">
-      <details class="mc-detail"><summary title="${esc(sec.className)}">${picture(sec.img, 'osr.class', 'mc-img', 28)}${icon('caret-down', 'caret')}</summary>
+    return `<div class="magic-class" data-holder-id="${sec.holderId}" data-casting-id="${sec.castingId}"><header class="magic-class-head">
+      <details class="mc-detail"><summary title="${esc(sec.holderName)}">${picture(sec.img, sec.holderType, 'mc-img', 28)}${icon('caret-down', 'caret')}</summary>
         <div class="stat-menu" popover="manual" data-anchor=".magic-class-head" data-align="left">
-          <div class="source-row"><span class="source-label">Class</span><span class="source-value">${esc(sec.className)}</span></div>
+          <div class="source-row"><span class="source-label">${sec.holderLabel}</span><span class="source-value">${esc(sec.holderName)}</span></div>
+          ${sec.grantedBy ? `<div class="source-row"><span class="source-label">From</span><span class="source-value">${esc(sec.grantedBy)}</span></div>` : ''}
           <div class="source-row"><span class="source-label">Method</span><span class="source-value">${esc(sec.methodName)}</span></div>
           <div class="source-row"><span class="source-label">Source</span><span class="source-value">${esc(sec.sourceName || '—')}</span></div>
           ${sec.isBook ? `<a class="stat-menu-link" data-action="openLearnedSpells">${icon('book-open-reader')} Learned spells</a>` : ''}</div></details>
-      <span class="mc-name">${esc(sec.name)}</span><span class="mc-meta">Casting Level ${sec.castingLevel}</span></header>${body}</div>`;
+      <span class="mc-name">${esc(sec.name)}</span>${sec.holderType === 'osr.ability' ? `<span class="mc-from" title="The ability it comes from">${esc([sec.holderName, sec.grantedBy].filter(Boolean).join(' · '))}</span>` : ''}<span class="mc-meta">Casting Level ${sec.castingLevel}</span></header>${body}</div>`;
   };
-  return tab('magic', ctx.magicSections.map(section).join('') || '<p class="empty-hint">No active spellcasting class.</p>');
+  return tab('magic', ctx.magicSections.map(section).join('') || '<p class="empty-hint">No spellcasting class or ability.</p>');
 }
 
 /** Draggable as its document (TM F43), for those who may change this sheet. */
@@ -773,7 +778,7 @@ const itemOf = (el) => itemById(el.closest('[data-item-id]')?.dataset.itemId);
 const summaryOf = (el) => D().casting?.[el.closest('[data-casting-id]')?.dataset.castingId] ?? null;
 const closeCard = (el) => { const d = el.closest('details'); if (d && d.querySelector(':scope > [popover]')) d.open = false; };
 const resourceMax = (r) => (Number(r.data.max) || 0) + (D().resourceBonuses?.[normalizeSlug(r.data.identifier || r.name)]?.value ?? 0);
-const writeCastings = (classId, castings) => guard(tavern.documents.update(classId, { data: { castings } }));
+const writeCastings = (holderId, castings) => guard(tavern.documents.update(holderId, { data: { castings } }));
 
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); },
@@ -905,25 +910,25 @@ const ACTIONS = {
   adjustResource: (el) => { const it = itemOf(el); if (it) setPath(it.id, 'value', Math.max(0, Math.min(resourceMax(it), (Number(it.data.value) || 0) + (Number(el.dataset.delta) || 0)))); },
   refreshResource: (el) => { closeCard(el); const it = itemOf(el); if (it) setPath(it.id, 'value', resourceMax(it)); },
   refreshPeriod: (el) => runAction('refresh', { period: el.dataset.period }),
-  castSpell: (el) => { const it = itemOf(el); const s = summaryOf(el); if (it && s) runAction('cast', { itemId: it.id, castingId: s.id }); },
+  castSpell: (el) => { const it = itemOf(el); const s = summaryOf(el); if (it && s) runAction('cast', { itemId: it.id, castingId: s.key }); },
   learnSpell: (el) => { const it = itemOf(el); const castingId = el.closest('[data-casting-id]')?.dataset.castingId; if (it && castingId) runAction('learn', { itemId: it.id, castingId }); },
   prepareSpell: (el) => { const it = itemOf(el); const s = summaryOf(el); if (it && s) prepareInto(s, it); },
   unprepareSpell: (el) => {
     const it = itemOf(el);
     const s = summaryOf(el);
     if (!it || !s) return;
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     const slug = spellSlug(it);
     const lvl = Number(it.data.level) || 1;
     for (let i = e.prepared.length - 1; i >= 0; i--) { const p = e.prepared[i]; if (p.slug === slug && p.slotLevel === lvl && !p.used) { e.prepared.splice(i, 1); break; } }
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
   toggleKnown: (el) => {
     const it = itemOf(el);
     const s = summaryOf(el);
     if (!it || !s || s.method.acquisition !== 'known') return;
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     const slug = spellSlug(it);
     const lvl = Number(it.data.level) || 1;
@@ -934,53 +939,53 @@ const ACTIONS = {
       if (count >= (s.knownMax[lvl - 1] ?? 0)) return toast(`No more level ${lvl} spells can be known.`);
       e.knownSpells.push(slug);
     }
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
   // Granted systems: each grant of a spell adds a copy (and its uses).
   grantSpell: (el) => {
     const it = itemOf(el);
     const s = summaryOf(el);
     if (!it || !s || s.method.acquisition !== 'granted') return;
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     const slug = spellSlug(it);
     if (Number(el.dataset.delta) > 0) e.knownSpells.push(slug);
     else { const at = e.knownSpells.lastIndexOf(slug); if (at >= 0) e.knownSpells.splice(at, 1); }
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
   // Per-spell systems: spend or restore one use by hand (a fairy noble's regrant, a GM's ruling).
   adjustSpellUse: (el) => {
     const it = itemOf(el);
     const s = summaryOf(el);
     if (!it || !s || s.method.resource !== 'perSpell') return;
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     const u = spellUseState(s, e, it);
     const used = Math.max(0, Math.min(u.max, u.used + (Number(el.dataset.delta) || 0)));
     e.spellUses = { ...e.spellUses, [u.slug]: { used, level: u.level, at: s.castingLevel } };
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
   adjustSlot: (el) => {
     const s = summaryOf(el);
     if (!s) return;
     const lvl = Number(el.dataset.level);
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     const used = SPELL_LEVELS.map((_, i) => Number(e.slotsUsed[i]) || 0);
     used[lvl - 1] = Math.max(0, Math.min(s.slotsMax[lvl - 1] ?? 0, used[lvl - 1] + (Number(el.dataset.delta) || 0)));
     e.slotsUsed = used;
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
   adjustPool: (el) => {
     const s = summaryOf(el);
     if (!s) return;
-    const castings = castingsOf(itemById(s.classId));
+    const castings = castingsOf(itemById(s.holderId));
     const e = castings[s.id];
     e.pool.used = Math.max(0, Math.min(s.poolMax, e.pool.used + (Number(el.dataset.delta) || 0)));
-    writeCastings(s.classId, castings);
+    writeCastings(s.holderId, castings);
   },
-  openPrepareLookup: (el) => { const s = summaryOf(el); const lvl = Number(el.dataset.level); if (s && lvl) openPrepareLookup(s.id, lvl); },
-  openLearnedSpells: (el) => { closeCard(el); const s = summaryOf(el); if (s) openLearnedSpells(s.id); },
+  openPrepareLookup: (el) => { const s = summaryOf(el); const lvl = Number(el.dataset.level); if (s && lvl) openPrepareLookup(s.key, lvl); },
+  openLearnedSpells: (el) => { closeCard(el); const s = summaryOf(el); if (s) openLearnedSpells(s.key); },
   effectCreate: (el, e) => editEffect(null, e),
   effectEdit: (el, e) => editEffect(el.closest('[data-effect-id]')?.dataset.effectId, e),
   effectDelete: async (el) => {
@@ -994,13 +999,13 @@ function prepareInto(summary, spell) {
   if (!isPreparing(summary.method)) return false;
   if (!revealed(spell)) return false;
   const items = allItems();
-  const castings = castingsOf(itemById(summary.classId));
+  const castings = castingsOf(itemById(summary.holderId));
   const e = castings[summary.id];
   if (!spellAvailability(summary, e, spell, heldSpellSlugs(items)).available) { toast(`${spell.name} isn't available to prepare.`); return false; }
   const lvl = Number(spell.data.level) || 1;
   if (emptySlotCount(summary, e, lvl) < 1) { toast(`No empty level ${lvl} slot for ${spell.name}.`); return false; }
   e.prepared.push({ spellId: spell.id, slug: spellSlug(spell), slotLevel: lvl, used: false });
-  writeCastings(summary.classId, castings);
+  writeCastings(summary.holderId, castings);
   return true;
 }
 

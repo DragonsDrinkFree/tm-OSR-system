@@ -20,7 +20,7 @@ import {
 } from './shared/embeds.js';
 import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
-  hitDieFormula, hitDieMax, draftStep,
+  hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, archiveLink, equipmentOf, EQUIPMENT_MODES,
 } from './shared/builder.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
@@ -85,11 +85,16 @@ tavern.documents.prepare('osr.character', (doc) => {
   out.classNames = classes.map((c) => `${c.name} ${Number(c.data.level) || 0}`).join(' / ');
   const rowOf = (c) => (c.data.levels ?? [])[(Number(c.data.level) || 0) - 1] ?? null;
 
+  // Casting systems: each active class's, then each of the character's own abilities' (an
+  // ancestry's gift, a GM's grant; not the templates a class or ancestry holds). Keyed by holder and
+  // system, so two holders' systems never clash.
   out.casting = {};
-  for (const cls of classes) {
-    for (const id of Object.keys(castingsOf(cls))) {
-      const summary = computeCasting(out.abilities, cls, id, hb);
-      if (summary) out.casting[id] = summary;
+  const abilityHolders = held.filter((i) => i.type === 'osr.ability' && i.parentId === doc.id && i.data?.castings && Object.keys(i.data.castings).length);
+  const levelCtx = { classes, charLevel: out.level || Number(d.level) || 1 };
+  for (const holder of [...classes, ...abilityHolders]) {
+    for (const id of Object.keys(castingsOf(holder))) {
+      const summary = computeCasting(out.abilities, holder, id, hb, levelCtx);
+      if (summary) out.casting[summary.key] = summary;
     }
   }
 
@@ -410,12 +415,12 @@ function castingContext(ctx) {
   const spell = heldDoc(ctx.args.itemId);
   const summary = actor.derived.casting?.[ctx.args.castingId];
   if (spell.type !== 'osr.spell' || !summary) throw new Error('That spell or casting system is gone.');
-  const cls = heldDoc(summary.classId);
-  const castings = castingsOf(cls);
+  const holder = heldDoc(summary.holderId);
+  const castings = castingsOf(holder);
   const entry = castings[summary.id];
-  return { actor, spell, summary, cls, castings, entry };
+  return { actor, spell, summary, holder, castings, entry };
 }
-const saveCastings = (cls, castings) => tavern.documents.update(cls.id, { data: { castings } });
+const saveCastings = (holder, castings) => tavern.documents.update(holder.id, { data: { castings } });
 
 /** The character's spellbooks and spells, as plain docs, for availability checks. */
 function booksAndSpells(actorId) {
@@ -423,7 +428,7 @@ function booksAndSpells(actorId) {
 }
 
 function castAction(ctx) {
-  const { actor, spell, summary, cls, castings, entry } = castingContext(ctx);
+  const { actor, spell, summary, holder, castings, entry } = castingContext(ctx);
   const s = spell.data;
   const level = Number(s.level) || 1;
   if (!s.identified && ctx.user.role !== 'gm') return { error: 'Unidentified spells cannot be cast.' };
@@ -462,12 +467,12 @@ function castAction(ctx) {
     footer = `Level ${level}: ${max - used - 1}/${max} left`;
   }
   castings[summary.id] = entry;
-  if (method.resource !== 'unlimited') saveCastings(cls, castings);
+  if (method.resource !== 'unlimited') saveCastings(holder, castings);
   const time = s.castingTimeValue > 0 ? `Casting time: ${s.castingTimeValue} ${s.castingTimeUnit}` : '';
   const undeclared = undeclaredNote(actor.id);
   return tavern.chat.card({
     // Its description's embeds become buttons on the card; @level / @casterlevel are this spell's and this casting's.
-    title: spell.name, subtitle: `Level ${level} · ${cls.name}`,
+    title: spell.name, subtitle: `Level ${level} · ${holder.name}`,
     text: bakeLevels(s.description, { ...formulaVars(actor, spell), level, casterlevel: summary.castingLevel || formulaVars(actor, spell).casterlevel }) || undefined,
     rows: [...footerRows([time, footer].filter(Boolean)), ...(undeclared ? [{ label: 'Combat', value: undeclared, tone: 'warning' }] : [])],
     // Who the caster targeted, for its embeds (@save, @attack) whoever presses them (a GM rolling the saves).
@@ -477,24 +482,24 @@ function castAction(ctx) {
 tavern.actions.register('cast', castAction);
 
 tavern.actions.register('learn', (ctx) => {
-  const { actor, spell, summary, cls, castings, entry } = castingContext(ctx);
+  const { actor, spell, summary, holder, castings, entry } = castingContext(ctx);
   if (summary.method.acquisition !== 'book') return { error: 'This casting system does not learn from books.' };
   if (!spell.data.identified && ctx.user.role !== 'gm') return { error: 'Identify the spell first.' };
   const slug = spellSlug(spell);
   if (entry.learned.includes(slug)) return { error: 'Already learned.' };
   const books = heldBookIds(booksAndSpells(actor.id));
   if (!books.has(spell.parentId)) return { error: `${spell.name} must be in a spellbook you carry.` };
-  const level = Number(cls.data.level) || 0;
+  const level = summary.baseLevel;
   if (entry.failedLearn.some((f) => f.slug === slug && f.level === level)) return { error: `You can try ${spell.name} again at your next level.` };
   const chance = learnChance(actor.derived.abilities, entry, homebrew());
   const name = spell.data.identified ? spell.name : spell.data.unidentifiedName || 'Unknown Spell';
-  const { messageId } = tavern.chat.card({ title: `Learn ${name}`, subtitle: `${cls.name} · ${chance}% chance` });
+  const { messageId } = tavern.chat.card({ title: `Learn ${name}`, subtitle: `${holder.name} · ${chance}% chance` });
   const roll = tavern.rolls.onCard(messageId, { formula: '1d100', label: 'Learn' });
   const ok = roll.total <= chance;
   entry.failedLearn = entry.failedLearn.filter((f) => f.slug !== slug);
   if (ok) entry.learned = [...entry.learned, slug]; else entry.failedLearn.push({ slug, level });
   castings[summary.id] = entry;
-  saveCastings(cls, castings);
+  saveCastings(holder, castings);
   tavern.chat.updateCard(messageId, { tone: ok ? 'success' : 'danger', rows: [{ label: `≤ ${chance}`, value: ok ? 'Learned' : 'Failed', tone: ok ? 'success' : 'danger' }] });
   return { ok };
 });
@@ -651,17 +656,17 @@ function refreshActor(actorId, period) {
   const derived = actor.derived ?? {};
   let changed = 0;
   // Casting systems on this period regain slots and pool; preparing methods also clear their prepared list.
-  const byClass = new Map();
+  const byHolder = new Map();
   for (const s of Object.values(derived.casting ?? {})) {
     if (s.method.resource === 'perSpell') {
       // Each spell's uses come back on its own period (its level's allowance at the caster's level now).
-      const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
+      const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
       const e = castingEntry(castings[s.id]);
       let reset = false;
       for (const [slug, st] of Object.entries(e.spellUses)) {
         if ((Number(st?.used) || 0) > 0 && s.usesMax?.[(Number(st.level) || 1) - 1]?.period === period) { e.spellUses[slug] = { ...st, used: 0 }; reset = true; }
       }
-      if (reset) { castings[s.id] = e; byClass.set(s.classId, castings); }
+      if (reset) { castings[s.id] = e; byHolder.set(s.holderId, castings); }
       continue;
     }
     if (s.method.resource === 'unlimited') continue;
@@ -670,7 +675,7 @@ function refreshActor(actorId, period) {
       if (s.method.resource !== 'slots') continue;
       const levels = new Set((s.levelPeriods ?? []).map((p, i) => (p === period ? i + 1 : 0)).filter(Boolean));
       if (!levels.size) continue;
-      const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
+      const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
       const e = castingEntry(castings[s.id]);
       const spent = [...levels].some((l) => (Number(e.slotsUsed[l - 1]) || 0) > 0);
       const prepared = isPreparing(s.method) && e.prepared.some((x) => levels.has(x.slotLevel));
@@ -678,20 +683,20 @@ function refreshActor(actorId, period) {
       e.slotsUsed = e.slotsUsed.map((n, i) => (levels.has(i + 1) ? 0 : n));
       if (isPreparing(s.method)) e.prepared = e.prepared.filter((x) => !levels.has(x.slotLevel));
       castings[s.id] = e;
-      byClass.set(s.classId, castings);
+      byHolder.set(s.holderId, castings);
       continue;
     }
     if (s.method.period !== period) continue;
-    const castings = byClass.get(s.classId) ?? castingsOf(tavern.documents.get(s.classId));
+    const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
     const e = castingEntry(castings[s.id]);
     if (!(e.slotsUsed?.some((n) => n > 0) || e.pool?.used > 0 || (isPreparing(s.method) && e.prepared?.length))) continue;
     e.slotsUsed = [];
     e.pool.used = 0;
     if (isPreparing(s.method)) e.prepared = [];
     castings[s.id] = e;
-    byClass.set(s.classId, castings);
+    byHolder.set(s.holderId, castings);
   }
-  for (const [id, castings] of byClass) { tavern.documents.update(id, { data: { castings } }); changed++; }
+  for (const [id, castings] of byHolder) { tavern.documents.update(id, { data: { castings } }); changed++; }
   for (const doc of heldDocs(actorId, 'osr.resource')) {
     if (doc.data.period !== period) continue;
     const slug = normalizeSlug(doc.data.identifier || doc.name);
@@ -1232,8 +1237,8 @@ function castOptions(actor, gm = false) {
   const spells = docs.filter((d) => d.type === 'osr.spell');
   const best = new Map();
   for (const [castingId, summary] of Object.entries(actor.derived?.casting ?? {})) {
-    const cls = tavern.documents.get(summary.classId);
-    const entry = cls ? castingsOf(cls)[summary.id] : null;
+    const holder = tavern.documents.get(summary.holderId);
+    const entry = holder ? castingsOf(holder)[summary.id] : null;
     if (!entry) continue;
     for (const spell of spells) {
       const b = castBlock(summary, entry, spell, held, gm);
@@ -1463,7 +1468,7 @@ function rollScoreSet(ctx, draft, subtitle) {
     labels.map((label) => ({ formula: draft.formula, label })));
   return totals.map((total) => ({ total }));
 }
-const lockedByHp = (draft) => (draft.hp ? { error: 'Hit points are rolled, so the scores and class are set. The GM can throw the draft away to start over.' } : null);
+const lockedByHp = (draft) => (draft.hp ? { error: 'Hit points are rolled, so the scores, ancestry and class are set.' } : null);
 
 tavern.actions.register('builder-start', (ctx) => {
   const config = builderConfig();
@@ -1547,7 +1552,8 @@ tavern.actions.register('builder-pick', (ctx) => {
   const { draft, error } = myDraft(ctx);
   if (error) return { error };
   const kind = ctx.args.kind === 'class' ? 'class' : 'ancestry';
-  if (kind === 'class') { const locked = lockedByHp(draft); if (locked) return locked; }
+  const locked = lockedByHp(draft);
+  if (locked) return locked;
   const option = optionsOnOffer(builderConfig(), kind === 'class' ? 'osr.class' : 'osr.ancestry').find((o) => o.key === ctx.args.key);
   if (!option) return { error: `That ${kind} isn't on offer.` };
   draft[kind] = option.key;
@@ -1568,9 +1574,151 @@ tavern.actions.register('builder-hp', (ctx) => {
   const rolled = config.hp.rule === 'max' ? hitDieMax(die)
     : rolledCard({ title: `${ctx.user.name}: hit points`, subtitle: `${cls.name} · ${die}, CON ${signed(mod)}` }, [{ formula: die, label: 'Hit Die' }]).totals[0];
   draft.hp = { die, rolled, mod, total: Math.max(config.hp.minimum, rolled + mod), rule: config.hp.rule };
+  // The starting choices are taken now, from the campaign, the ancestry and the class, so later
+  // edits to them don't shift a draft under way.
+  draft.steps = creationSteps(config, {
+    ancestry: draft.ancestry, class: draft.class,
+    ancestryRecipe: ownRecipe(config.options[draft.ancestry]), classRecipe: ownRecipe(cls),
+  });
+  draft.results = {};
   saveDraft(ctx.user.id, draft);
   return { ok: true, hp: draft.hp.total };
 });
+
+/** A class's or ancestry's own starting choices (`data.creation`), read from its archive entry. */
+function ownRecipe(option) {
+  if (!option) return null;
+  try { return tavern.archives.get({ archive: option.archive, entry: option.entry })?.data?.creation ?? null; } catch { return null; }
+}
+
+/** A table, as the member may read it: a campaign table by id, or an archived one by its link. */
+function readTable(ref) {
+  const a = archiveLink(ref);
+  try { return a ? tavern.archives.get(a) : tavern.documents.get(ref); } catch { return null; }
+}
+/** A linked document's name (a campaign document, or an archive entry). */
+function linkedName(link) {
+  const a = archiveLink(link);
+  try { return (a ? tavern.archives.get(a) : tavern.documents.get(link))?.name ?? ''; } catch { return ''; }
+}
+const stepTitle = (step) => step.label || (step.kind === 'roll' ? 'Roll' : 'Choose');
+
+/**
+ * Roll a step's table its number of times, in chat; on a repeat a unique step rolls again (a few
+ * tries). A campaign table or an archived one (TM F49); each line's count comes back (F50).
+ */
+function rollStep(step) {
+  const lines = [];
+  const seen = new Set();
+  for (let i = 0; i < step.times; i++) {
+    let got = [];
+    for (let tries = 0; tries < (step.unique ? 8 : 1); tries++) {
+      const r = tavern.tables.roll(step.table);
+      if (!r.lines) return { error: `${stepTitle(step)}: the table's roll is hidden from you, so it can't be used. Ask the GM to change the table's visibility.` };
+      // What came up: documents and text, not the tables rolled on the way (their lines come too).
+      got = r.lines.filter((l) => l.link?.type !== 'core.table').map((l) => ({
+        link: l.link?.id ?? null, name: l.link?.name ?? '', type: l.link?.type ?? '', text: l.text ?? '', ...(Number.isFinite(l.count) ? { count: l.count } : {}),
+      }));
+      const sig = got.map((l) => l.link ?? l.text).join('|');
+      if (!step.unique || !seen.has(sig)) { seen.add(sig); break; }
+    }
+    lines.push(...got);
+  }
+  return { lines };
+}
+
+/**
+ * A table line's link as something to copy: in an archived table, a plain id is an entry of the
+ * same archive (as core finds it, TM F49), so it becomes that entry's `archive:` link.
+ */
+function lineLink(tableRef, link) {
+  const a = archiveLink(tableRef);
+  return a && !archiveLink(link) ? `archive:${a.archive}/${link}` : link;
+}
+/** The document lines a choose step offers: each line's link (once), with its count as written. */
+function tableChoices(step) {
+  const table = readTable(step.table);
+  if (!table || table.type !== 'core.table') return null;
+  const rows = Array.isArray(table.data?.rows) ? table.data.rows : [];
+  const out = new Map();
+  for (const r of rows) if (r.type === 'document' && r.link && !out.has(lineLink(step.table, r.link))) out.set(lineLink(step.table, r.link), r.count ?? null);
+  return out;
+}
+/** A line's count as written ("20", "3d6"), as a number: dice are rolled, unseen. Missing: none. */
+function countOf(written) {
+  if (written === null || written === undefined || String(written).trim() === '') return undefined;
+  const n = Number(written);
+  if (Number.isFinite(n)) return Math.max(0, Math.trunc(n));
+  try { return Math.max(0, Math.trunc(tavern.rolls.evaluate(String(written)).total)); } catch { return undefined; }
+}
+
+tavern.actions.register('builder-equipment', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const config = builderConfig();
+  if (config.equipment !== 'choice') return { error: 'The GM has set how equipment is had.' };
+  const mode = ctx.args.mode === 'buy' ? 'buy' : 'kit';
+  if (draft.equipment && Object.keys(draft.results ?? {}).some((k) => draft.steps.find((s) => s.key === k)?.kit)) return { error: 'A kit step is already done.' };
+  draft.equipment = mode;
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+tavern.actions.register('builder-step', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const config = builderConfig();
+  const step = stepsToDo(config, draft).find((s) => s.key === ctx.args.key);
+  if (!step) return { error: 'That step is done, or not yours to do.' };
+  if (step.kit && !equipmentOf(config, draft)) return { error: 'Choose a starting kit or buying first.' };
+  if (!step.table) return { error: `${stepTitle(step)} has no table. Ask the GM.` };
+  let lines;
+  if (step.kind === 'roll') {
+    let r;
+    try { r = rollStep(step); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
+    if (r.error) return r;
+    lines = r.lines;
+  } else {
+    const choices = tableChoices(step);
+    if (!choices) return { error: `${stepTitle(step)}: you can't read its table. Ask the GM to let players see its lines.` };
+    const picks = [...new Set((Array.isArray(ctx.args.picks) ? ctx.args.picks : []).map(String))];
+    if (picks.length > step.count) return { error: `Choose up to ${step.count}.` };
+    if (picks.some((p) => !choices.has(p))) return { error: "That isn't on the table." };
+    lines = picks.map((link) => { const count = countOf(choices.get(link)); return { link, name: linkedName(link), type: '', text: '', ...(count !== undefined ? { count } : {}) }; });
+  }
+  draft.results = { ...(draft.results ?? {}), [step.key]: { lines } };
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+/**
+ * Copy a linked document (with what it holds) onto the character: an archive entry is imported; a
+ * campaign document is copied, parents first.
+ */
+function bringOnto(charId, link, count) {
+  const ids = copyOnto(charId, link);
+  if (count !== undefined && ids[0]) {
+    const made = tavern.documents.get(ids[0]);
+    if (made && made.data && 'quantity' in made.data) tavern.documents.update(ids[0], [{ op: 'set', path: 'quantity', value: count }]);
+  }
+  return ids;
+}
+/** The copy itself; the new top document's id first. */
+function copyOnto(charId, link) {
+  const a = archiveLink(link);
+  if (a) return tavern.archives.import(a, { into: charId });
+  const top = tavern.documents.get(link);
+  if (!top) throw new Error('not found');
+  const held = tavern.documents.list({ parentId: top.id, depth: 'all' }).map((x) => x.id);
+  const docs = [top];
+  for (let i = 0; i < held.length; i += 100) docs.push(...tavern.documents.getMany(held.slice(i, i + 100)).filter(Boolean));
+  const depth = (d) => { let n = 0; for (let p = d.parentId; p && p !== top.parentId && n < 20; p = docs.find((x) => x.id === p)?.parentId) n++; return n; };
+  const entries = docs.sort((x, y) => depth(x) - depth(y)).map((d) => ({
+    id: d.id, type: d.type, name: d.name, data: d.data ?? {}, ...(d.id === top.id ? {} : { parentId: d.parentId }),
+  }));
+  const made = tavern.documents.createMany(entries, { into: charId });
+  return [made[top.id], ...Object.entries(made).filter(([k]) => k !== top.id).map(([, v]) => v)];
+}
 
 /**
  * Make the character, owned by the player as if they'd made it, though they may not make actors
@@ -1602,8 +1750,8 @@ tavern.actions.register('builder-finish', (ctx) => {
   if (error) return { error };
   const name = String(ctx.args.name ?? '').trim();
   if (!name) return { error: 'Give the character a name.' };
-  if (draftStep(draft) !== 'name') return { error: 'Finish the steps first.' };
   const config = builderConfig();
+  if (draftStep(draft, config) !== 'name') return { error: 'Finish the steps first.' };
   const user = ctx.user;
   if (user.role !== 'gm' && allowanceLeft(config, user.id) < 1) return { error: 'You have no character allowance left.' };
   const shut = unreadableChoices(config, draft);
@@ -1627,12 +1775,30 @@ tavern.actions.register('builder-finish', (ctx) => {
     if (d?.type === 'osr.class') tavern.documents.update(id, [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }]);
   }
   syncGrants(made.id);
+  // What the starting choices came up with: documents onto the character, text noted for the GM.
+  const mode = equipmentOf(config, draft);
+  const got = [];
+  const byHand = [];
+  for (const step of draft.steps ?? []) {
+    if (step.kit && mode === 'buy') continue;
+    for (const l of draft.results?.[step.key]?.lines ?? []) {
+      const times = l.count !== undefined ? `${l.count} × ` : '';
+      if (!l.link) { if (l.text) byHand.push(`${times}${l.text}`); continue; }
+      try { bringOnto(made.id, l.link, l.count); got.push(`${times}${l.name || 'an item'}`); }
+      catch (e) { byHand.push(`${l.name || l.link} (${e?.message ?? e})`); }
+    }
+  }
   if (user.role !== 'gm') spendAllowance(user.id);
   saveDraft(user.id, null);
   const anc = config.options[draft.ancestry]?.name ?? '';
   const cls = config.options[draft.class]?.name ?? '';
   tavern.chat.card({ title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
-    rows: [{ label: '', value: ABILITY_KEYS.map((k) => `${ABILITY_ABBR[k]} ${scores[k]}`).join(' · ') }, { label: 'Hit points', value: String(draft.hp.total) }] });
+    rows: [
+      { label: '', value: ABILITY_KEYS.map((k) => `${ABILITY_ABBR[k]} ${scores[k]}`).join(' · ') }, { label: 'Hit points', value: String(draft.hp.total) },
+      ...(got.length ? [{ label: 'Starting with', value: got.join(', ') }] : []),
+      ...(mode === 'buy' ? [{ label: 'Equipment', value: 'Buys it with starting gold', tone: 'warning' }] : []),
+      ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : []),
+    ] });
   return { ok: true, id: made.id };
 });
 

@@ -14,6 +14,7 @@ import {
 import { speedsOf, speedsLine } from '../shared/movement.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
+import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft } from '../shared/builder.js';
 
 let failures = 0;
@@ -245,6 +246,19 @@ eq('builder: offered classes (linked, switched on)', optionsOnOffer(bcfg, 'osr.c
 eq('builder: allowance left', [allowanceLeft(bcfg, 'p'), allowanceLeft(bcfg, 'q')], [1, 0]);
 eq('builder: assignment', [isAssignment({ str: 0, dex: 1, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0, dex: 0, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0 })], [true, false, false]);
 eq('builder: scores down the line', scoresOf({ assign: false, kept: 0, sets: [[3, 4, 5, 6, 7, 8].map((total) => ({ total }))] }), { str: 3, dex: 4, con: 5, int: 6, wis: 7, cha: 8 });
+
+// ---- spellcasting on an ability (an ancestry's gift, a GM's grant) ----
+const lvlCtx = { classes: [{ name: 'Fighter', data: { level: 5 } }, { name: 'Magic-User', data: { level: 3 } }], charLevel: 5 };
+const gift = (e) => ({ id: 'ab', type: 'osr.ability', name: 'Fairy Glamours', data: { castings: { g: { method: 'tiered-slots', source: 'arcane', progression: { slots: [[1], [1, 1], [2, 1]] }, ...e } } } });
+eq('ability: level from the character', baseLevelOf(gift({}), castingEntry(gift({}).data.castings.g), lvlCtx), 5);
+eq('ability: level from a named class', baseLevelOf(gift({}), castingEntry({ levelFrom: 'class', levelClass: 'magic-user ' }), lvlCtx), 3);
+eq('ability: level from a missing class', baseLevelOf(gift({}), castingEntry({ levelFrom: 'class', levelClass: 'Cleric' }), lvlCtx), 0);
+eq('ability: a fixed level', baseLevelOf(gift({}), castingEntry({ levelFrom: 'fixed', fixedLevel: 2 }), lvlCtx), 2);
+eq('a class still counts its own level', baseLevelOf({ type: 'osr.class', data: { level: 4 } }, castingEntry({ levelFrom: 'fixed', fixedLevel: 9 }), lvlCtx), 4);
+const giftSum = computeCasting({}, gift({ levelFrom: 'fixed', fixedLevel: 2, levelOffset: 1 }), 'g', mixHb, lvlCtx);
+eq('ability: casting level and slots', [giftSum.castingLevel, giftSum.slotsMax.slice(0, 2)], [3, [2, 1]]);
+eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderType], [castingKey('ab', 'g'), 'ab', 'osr.ability']);
+eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

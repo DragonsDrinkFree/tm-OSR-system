@@ -8,8 +8,9 @@ import {
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
 import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
-import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression } from '../shared/magic.js';
+import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
+import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
 
 const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
@@ -69,8 +70,8 @@ function header() {
 // ---------------------------------------------------------------- tabs
 function tabList() {
   const t = [['details', 'Details']];
-  if (type() === 'osr.class') t.push(['magic', 'Spellcasting']);
-  if (GRANTERS.has(type())) t.push(['grants', 'Abilities']);
+  if (CASTING_HOLDERS.includes(type())) t.push(['magic', 'Spellcasting']);
+  if (GRANTERS.has(type())) t.push(['grants', 'Abilities'], ['creation', 'Starting choices']);
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
@@ -165,16 +166,31 @@ function classBody() {
     ${markdown('description', s.description, 'Description')}`;
 }
 
-// ---- class: spellcasting (class-magic.hbs) ----
+// ---- class or ability: spellcasting (class-magic.hbs) ----
+/** How many casting levels a system's tables have: a class's level chart; an ability sets its own. */
+const castingRows = (e) => (type() === 'osr.class' ? (d().levels ?? []).length : e.rows);
+
+/** An ability's system: where its level comes from, and how many casting levels its tables have. */
+function abilityLevelRows(id, e, P) {
+  const from = `<select data-cfield="${P('levelFrom')}"${dis(ed())}>${options(LEVEL_FROM, e.levelFrom)}</select>`;
+  const what = e.levelFrom === 'fixed' ? `<input type="number" class="short-number" min="1" max="40" data-cfield="${P('fixedLevel')}" value="${e.fixedLevel}" data-dtype="Number" title="The level"${dis(ed())} />`
+    : e.levelFrom === 'class' ? `<input type="text" data-cfield="${P('levelClass')}" value="${esc(e.levelClass)}" placeholder="Class name (blank: the highest)"${dis(ed())} />` : '';
+  const counts = { character: "the character's level", class: e.levelClass ? `the ${e.levelClass} level` : 'the highest class level', fixed: `level ${e.fixedLevel}` };
+  return `<div class="field-row"><label class="field-label">Level From</label>${from}${what}</div>
+    <div class="field-row"><label class="field-label">Level Offset</label><input type="number" data-cfield="${P('levelOffset')}" value="${esc(e.levelOffset)}" data-dtype="Number" class="casting-offset"${dis(ed())} /><span class="derived">Casting Level = ${esc(counts[e.levelFrom])}${e.levelOffset ? ` ${e.levelOffset > 0 ? '+' : '−'} ${Math.abs(e.levelOffset)}` : ''}</span></div>
+    <div class="field-row"><label class="field-label">Casting Levels</label><input type="number" class="short-number" min="1" max="40" data-cfield="${P('rows')}" value="${e.rows}" data-dtype="Number" title="How many rows its tables have"${dis(ed())} /><span class="hint">Rows in the tables below. One is enough for a power that doesn't grow.</span></div>`;
+}
+
 function classMagic() {
   const castings = castingsOf(S.doc);
-  const levels = (d().levels ?? []).length;
+  const isClass = type() === 'osr.class';
   const methods = S.hb.methods;
   const smart = `<a class="smart-toggle${S.smart ? ' is-on' : ''}" data-action="toggleSmartFill" title="Smart fill">${icon('wand-magic-sparkles')} Smart</a>`;
   const system = ([id, e]) => {
     const method = methods.find((m) => m.key === e.method) ?? null;
     const tagOptions = S.hb.tags.filter((t) => t.source === e.source);
     const P = (f) => `castings.${id}.${f}`;
+    const levels = castingRows(e);
     const sNum = (f, v, extra = '') => `<input type="number" data-cfield="${P(f)}" value="${esc(v ?? 0)}" data-dtype="Number"${extra}${dis(ed())} />`;
     const sSel = (f, src, v, o) => `<select data-cfield="${P(f)}"${dis(ed())}>${options(src, v, o)}</select>`;
     const label = e.name || method?.label || 'New spellcasting system';
@@ -215,7 +231,7 @@ function classMagic() {
       <div class="field-row"><label class="field-label">Name</label><input class="casting-name" type="text" data-cfield="${P('name')}" value="${esc(e.name)}" placeholder="Blank: the method's name"${dis(ed())} /></div>
       <div class="field-row"><label class="field-label">Casting Method</label>${sSel('method', methods, e.method, { blank: 'Not a caster' })}</div>
       ${method ? `<div class="field-row"><label class="field-label">Source</label>${sSel('source', S.hb.sources, e.source, { blank: 'No source' })}</div>
-        <div class="field-row"><label class="field-label">Level Offset</label>${sNum('levelOffset', e.levelOffset, ' class="casting-offset"')}<span class="derived" title="Casting level = class level + offset">Casting Level ${Math.max(0, (Number(d().level) || 0) + e.levelOffset)}</span></div>
+        ${isClass ? `<div class="field-row"><label class="field-label">Level Offset</label>${sNum('levelOffset', e.levelOffset, ' class="casting-offset"')}<span class="derived" title="Casting level = class level + offset">Casting Level ${Math.max(0, (Number(d().level) || 0) + e.levelOffset)}</span></div>` : abilityLevelRows(id, e, P)}
         <div class="casting-access"><div class="field-row"><label class="field-label">Access (default)</label><select class="access-grade" data-cfield="${P('access.default')}"${dis(ed())}>${options(ACCESS_GRADES, e.access.default)}</select>
           <input class="access-max${e.access.default === 'limited' ? '' : ' is-inactive'}" type="number" data-cfield="${P('access.defaultMaxLevel')}" value="${e.access.defaultMaxLevel}" min="1" data-dtype="Number"${e.access.default === 'limited' ? '' : ' readonly tabindex="-1"'}${dis(ed())} /></div>
           <p class="hint">How freely it may cast spells of its Source; override per school or sphere below. A barred school blocks a spell outright.</p>
@@ -225,8 +241,10 @@ function classMagic() {
         ${method.acquisition === 'book' ? `<div class="field-row"><label class="field-label">Chance to Learn</label>${sSel('learn.ability', ABILITY_ABBR, e.learn.ability, { blank: '' })}${sSel('learn.table', S.hb.scoreTables, e.learn.table, { blank: '' })}</div>` : ''}
         ${tables}` : ''}</details>`;
   };
-  return `<p class="hint">Each spellcasting system has its own Casting Method (Home Brew), Source, access, progression and per-character spells and slots. A class may have several.</p>
-    ${Object.entries(castings).map(system).join('') || '<p class="empty-hint">This class does not cast spells.</p>'}
+  const intro = isClass ? 'Each spellcasting system has its own Casting Method (Home Brew), Source, access, progression and per-character spells and slots. A class may have several.'
+    : "Magic that isn't a class's: an ancestry's gift (an elf's glamours), a GM's grant, a power used once. On a character it shows on the Magic tab beside any class's, with its own spells and uses. An ancestry or class gives it by holding this ability (its Abilities tab). For a one-time power, use a Per spell method whose uses come back Never.";
+  return `<p class="hint">${intro}</p>
+    ${Object.entries(castings).map(system).join('') || `<p class="empty-hint">${isClass ? 'This class does not cast spells.' : 'This ability gives no spellcasting.'}</p>`}
     ${ed() ? `<button type="button" class="add-level add-casting" data-action="addCasting">${icon('plus')} Add spellcasting system</button>` : ''}`;
 }
 
@@ -390,6 +408,7 @@ function effectsTab() {
 }
 
 // ---------------------------------------------------------------- render
+onTableNames(() => render());
 function render() {
   if (!S.doc) return;
   const root = $root();
@@ -397,7 +416,7 @@ function render() {
   const scroll = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const tabs = tabList();
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
-  const body = { details: details, magic: classMagic, grants: grantsTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
+  const body = { details: details, magic: classMagic, grants: grantsTab, creation: creationTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
   root.innerHTML = header()
     + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
     + tabs.map(([id]) => tab(id, id === S.tab ? body[id]() : '')).join('');
@@ -415,6 +434,20 @@ function applyTagFilter() {
   for (const l of document.querySelectorAll('[data-tag-label]')) l.hidden = !!needle && !l.dataset.tagLabel.includes(needle);
 }
 
+// ---------------------------------------------------------------- Starting choices (data.creation)
+/**
+ * What the Character Builder has a new character roll or choose for this class or ancestry: steps
+ * that use core tables (shared/builder.js). They're this document's own, so they travel with it
+ * through archives; a campaign can still use its own version, set on the builder's settings.
+ */
+function creationTab() {
+  const what = type() === 'osr.class' ? 'class' : 'ancestry';
+  return `<div class="creation-tab"><p class="hint">What the Character Builder has a new character of this ${what} roll or choose: kit rolls, a starting spell, a glamour. <b>Roll on a table</b> rolls it (a number of times, optionally with no repeats); <b>Choose from a table</b> picks up to a number of its lines. Document lines come onto the character as copies, a line's count as their quantity. <b>Kit</b> steps are skipped when the character buys equipment instead.</p>
+    <p class="hint">Use tables players can roll (and, to choose from, see the lines of). If this ${what} is kept in an archive, use tables in the same archive, so they travel with it.</p>
+    ${stepsEditor('own', d().creation, { editable: ed() })}</div>`;
+}
+const writeCreation = (recipe) => writeData({ creation: recipe });
+
 // ---------------------------------------------------------------- writes
 const writeData = (patch) => guard(tavern.documents.update(S.doc.id, { data: patch }));
 const writeCastings = (castings) => writeData({ castings });
@@ -431,6 +464,12 @@ function fillDown(column, row, oldValue, newValue) {
 
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'grants') loadGrants(); },
+  addStep: () => writeCreation(withStep(d().creation)),
+  removeStep: (el) => writeCreation(withoutStep(d().creation, el)),
+  pickTable: (el) => {
+    const { index } = stepAt(el);
+    pickTable((ref) => writeCreation(withField(d().creation, index, 'table', ref)), { current: d().creation?.steps?.[index]?.table });
+  },
   editImage: async () => { if (!ed()) return; const p = await tavern.assets.pick({ current: d().img || undefined }); if (p) setPath(S.doc.id, 'img', p); },
   toggleEdit: (el) => { const p = el.dataset.path; if (S.editing.has(p)) S.editing.delete(p); else S.editing.add(p); render(); },
   toggleSmartFill: () => { S.smart = !S.smart; for (const b of document.querySelectorAll('.smart-toggle')) b.classList.toggle('is-on', S.smart); },
@@ -516,6 +555,7 @@ document.addEventListener('change', (e) => {
     const level = Math.max(1, Math.min(99, Math.trunc(Number(el.value)) || 1));
     return guard(tavern.documents.update(el.dataset.grantLevel, [{ op: 'set', path: 'grantLevel', value: level }])).then(syncGrants);
   }
+  if (el.dataset.sf) return writeCreation(changeStep(d().creation, el));
   if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
   if (el.dataset.list) {
     const rows = listOf(el.dataset.list);
@@ -554,7 +594,7 @@ document.addEventListener('change', (e) => {
     const p = castings[id].progression;
     const row = Number(rowText);
     const value = inputValue(el);
-    const levels = (d().levels ?? []).length;
+    const levels = castingRows(castings[id]);
     if (colText === undefined) {
       while (p[key].length < levels) p[key].push(0);
       const old = Number(p[key][row]) || 0;

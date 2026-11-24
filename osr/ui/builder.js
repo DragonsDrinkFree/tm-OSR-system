@@ -11,14 +11,18 @@ import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
 import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
-  draftStep, hitDieFormula,
+  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
+import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
 
 const S = {
   viewer: null, isGM: false, tab: 'build', hb: homebrewOf(null), stored: {}, config: builderConfigOf(null), drafts: {},
   archives: [], members: [], loadingLists: false, shut: {},
   method: null, pick: null, assignment: null, name: '',
+  // Starting choices: tables read for the page (by ref), the player's picks before keeping them,
+  // and (GM) the tables to choose from, the recipe being edited and options' own recipes.
+  tables: {}, picks: {}, editing: null, own: {},
 };
 const root = () => document.getElementById('sheet');
 const myDraft = () => (S.viewer ? S.drafts[S.viewer.id] ?? null : null);
@@ -124,22 +128,118 @@ function buildView() {
       <p class="hint">Rerolls: ${offered.length ? esc(offered.join(', ')) : 'none'}. The rolls are made in chat, for everyone to see, and stay with this character until it's made.</p>
       <p class="bld-actions"><button type="button" class="bld-primary" data-action="start">${icon('dice-d20')} Roll ability scores</button></p>`, false)}`;
   }
-  const step = draftStep(draft);
+  const step = draftStep(draft, S.config);
   const scoresDone = !['choose', 'assign', 'scores'].includes(step);
   const cls = draft.class ? S.config.options[draft.class] : null;
   const hp = draft.hp;
   const hpBody = hp ? `<p class="bld-hp"><strong>${hp.total}</strong> <span class="hint">${hp.rule === 'max' ? `the most a ${esc(hp.die.replace(/^1/, ''))} rolls (${hp.rolled})` : `${esc(hp.die.replace(/^1/, ''))} rolled ${hp.rolled}`}, CON ${signed(hp.mod)}${hp.total > hp.rolled + hp.mod ? ', raised to the minimum' : ''}</span></p>`
-    : `<p class="hint">${esc(HP_RULES[S.config.hp.rule])}${S.config.hp.minimum > 1 ? `, at least ${S.config.hp.minimum}` : ''}. Rolling sets the scores and class.</p><p class="bld-actions"><button type="button" class="bld-primary" data-action="hp"${scoresDone && cls ? '' : ' disabled'}>${S.config.hp.rule === 'max' ? 'Take hit points' : `${icon('dice-d20')} Roll hit points`}</button></p>`;
+    : `<p class="hint">${esc(HP_RULES[S.config.hp.rule])}${S.config.hp.minimum > 1 ? `, at least ${S.config.hp.minimum}` : ''}. Rolling settles the scores, ancestry and class.</p><p class="bld-actions"><button type="button" class="bld-primary" data-action="hp"${scoresDone && cls ? '' : ' disabled'}>${S.config.hp.rule === 'max' ? 'Take hit points' : `${icon('dice-d20')} Roll hit points`}</button></p>`;
   const nameBody = `<div class="bld-name"><input type="text" data-name value="${esc(S.name)}" placeholder="The character's name" maxlength="200" /><button type="button" class="bld-primary" data-action="finish"${step === 'name' ? '' : ' disabled'}>Create character</button></div>
     <p class="hint">${S.isGM ? '' : 'Uses one of your allowance. '}The character is yours, with the ancestry and class brought in from the archive and their level 1 abilities.</p>`;
   return `${allowance}<div class="bld-steps">
     ${scoresSection(draft)}
-    ${section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone), !!draft.ancestry, !scoresDone)}
+    ${section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone || !!hp), !!draft.ancestry, !scoresDone)}
     ${section(3, 'Class', cls ? esc(cls.name) : '', optionList('osr.class', draft.class, !scoresDone || !!hp), !!draft.class, !scoresDone)}
     ${section(4, 'Hit points', '', hpBody, !!hp, !(scoresDone && cls))}
-    ${section(5, 'Name', '', nameBody, false, step !== 'name')}</div>
+    ${choicesSection(draft, 5)}
+    ${section(6, 'Name', '', nameBody, false, step !== 'name')}</div>
     <p class="bld-discard"><a data-action="discardMine" title="Throw this character away${S.isGM ? '' : ': it uses up one of your allowance'}">${icon('trash')} Throw this character away</a></p>`;
 }
+
+// ---- Starting choices: the steps the campaign, ancestry and class have a new character do.
+const SOURCE_LABEL = { campaign: 'Everyone', ancestry: 'Ancestry', class: 'Class' };
+const loadingTables = new Set();
+/** Read a table for the page (its name, formula and document lines, named), once. */
+async function loadTable(ref) {
+  if (!ref || loadingTables.has(ref)) return;
+  loadingTables.add(ref);
+  try {
+    const a = archiveLink(ref);
+    const doc = a ? await tavern.archives.get(a) : await tavern.documents.get(ref);
+    if (!doc || doc.type !== 'core.table') { S.tables[ref] = { error: "can't be read" }; return; }
+    // In an archived table a plain id is an entry of the same archive (as core finds it).
+    const full = (l) => (a && !archiveLink(l) ? `archive:${a.archive}/${l}` : l);
+    const rows = (doc.data?.rows ?? []).filter((r) => r.type === 'document' && r.link);
+    const counts = Object.fromEntries(rows.map((r) => [full(r.link), r.count ?? null]));
+    const links = [...new Set(rows.map((r) => full(r.link)))];
+    const named = {};
+    const plain = links.filter((l) => !archiveLink(l));
+    for (let i = 0; i < plain.length; i += 100) (await tavern.documents.getMany(plain.slice(i, i + 100))).forEach((d, j) => { named[plain[i + j]] = d?.name ?? ''; });
+    const archived = links.filter((l) => archiveLink(l));
+    for (let i = 0; i < archived.length; i += 100) {
+      const part = archived.slice(i, i + 100);
+      (await tavern.archives.getMany(part.map(archiveLink)).catch(() => [])).forEach((d, j) => { named[part[j]] = d?.name ?? ''; });
+    }
+    S.tables[ref] = { name: doc.name, formula: doc.data?.formula ?? '', choices: links.map((link) => ({ link, name: named[link] || '(unnamed)', count: counts[link] })) };
+  } catch { S.tables[ref] = { error: "can't be read" }; } finally { render(); }
+}
+const tableInfo = (ref) => { if (!S.tables[ref]) loadTable(ref); return S.tables[ref] ?? null; };
+
+function stepRow(draft, st, mode) {
+  const res = draft.results?.[st.key];
+  const t = st.table ? tableInfo(st.table) : null;
+  const tName = t?.name ?? (t?.error ? 'a table you can\'t read' : 'a table');
+  const what = st.kind === 'roll'
+    ? `${esc(tName)}${t?.formula ? ` (${esc(t.formula)})` : ''}${st.times > 1 ? ` × ${st.times}` : ''}${st.unique ? ', no repeats' : ''}`
+    : `choose up to ${st.count} from ${esc(tName)}`;
+  const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || (st.kind === 'roll' ? 'Roll' : 'Choose'))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
+  if (res) return `<div class="bld-choice is-done">${head}<div class="bld-got">${res.lines.length ? res.lines.map((l) => `<span class="bld-item${l.link ? '' : ' is-text'}" title="${l.link ? '' : 'Text: the GM adds it'}">${l.count !== undefined ? `${l.count} × ` : ''}${esc(l.name || l.text || '?')}</span>`).join('') : '<span class="hint">Nothing.</span>'}</div></div>`;
+  if (!draft.hp) return `<div class="bld-choice">${head}</div>`;
+  const waiting = st.kit && !mode;
+  if (st.kind === 'roll') return `<div class="bld-choice">${head}<p class="bld-actions"><button type="button" class="bld-primary" data-action="runStep" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>${icon('dice-d20')} Roll</button>${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
+  if (!t) return `<div class="bld-choice">${head}<p class="hint">Reading the table…</p></div>`;
+  if (t.error) return `<div class="bld-choice">${head}<p class="bld-warn">The table ${t.error}. Ask the GM to let players see its lines.</p></div>`;
+  const picked = S.picks[st.key] ?? [];
+  const chips = t.choices.map((ch) => `<button type="button" class="bld-item bld-pickable${picked.includes(ch.link) ? ' is-chosen' : ''}" data-action="togglePick" data-key="${esc(st.key)}" data-link="${esc(ch.link)}"${waiting ? ' disabled' : ''}>${ch.count !== null && ch.count !== undefined && ch.count !== '' ? `${esc(ch.count)} × ` : ''}${esc(ch.name)}</button>`).join('');
+  return `<div class="bld-choice">${head}<div class="bld-got">${chips || '<span class="hint">The table has no document lines.</span>'}</div>
+    <p class="bld-actions"><button type="button" class="bld-primary" data-action="keepPicks" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>Keep ${picked.length ? 'these' : 'none'} (${picked.length}/${st.count})</button></p></div>`;
+}
+
+function choicesSection(draft, n) {
+  const c = S.config;
+  if (!draft.hp) return section(n, 'Starting choices', '', '<p class="hint">Anything your ancestry and class have you roll or choose (kit, spells…) comes up once hit points are rolled.</p>', false, true);
+  const steps = draft.steps ?? [];
+  const mode = equipmentOf(c, draft);
+  let body = '';
+  if (c.equipment === 'choice' && steps.some((st) => st.kit)) {
+    const kitDone = steps.some((st) => st.kit && draft.results?.[st.key]);
+    body += `<div class="bld-equip"><span class="hint">Equipment:</span>${['kit', 'buy'].map((m) => `<label class="bld-check"><input type="radio" name="equipment" value="${m}"${draft.equipment === m ? ' checked' : ''}${kitDone ? ' disabled' : ''} /><b>${m === 'kit' ? 'Starting kit' : 'Buy with starting gold'}</b></label>`).join('')}</div>`;
+  }
+  if (mode === 'buy') body += '<p class="hint">Buying equipment isn\'t in the builder yet: the GM adds what you buy. The kit steps are skipped.</p>';
+  const shown = steps.filter((st) => !(st.kit && mode === 'buy'));
+  body += shown.map((st) => stepRow(draft, st, mode)).join('') || (body ? '' : '<p class="hint">Nothing to roll or choose.</p>');
+  return section(n, 'Starting choices', '', body, draftStep(draft, c) === 'name', false);
+}
+
+// ---- GM: editing steps (the campaign's, and a class's or ancestry's for this campaign)
+/** The recipe a scope edits: the campaign's steps, or an option's (this campaign's, else its own). */
+const recipeFor = (scope) => (scope === 'campaign' ? S.config.steps : S.config.recipes[scope] ?? recipeOf(S.own[scope]));
+const writeRecipe = (scope, recipe) => (scope === 'campaign' ? write('steps', recipeOf(recipe)) : write('recipes', { ...S.config.recipes, [scope]: recipeOf(recipe) }));
+
+const stepsEditor = (scope) => stepsEditorHtml(scope, recipeFor(scope));
+
+/** The starting choices of the class or ancestry being edited, under the offered lists. */
+function recipePanel() {
+  const key = S.editing;
+  const o = key ? S.config.options[key] : null;
+  if (!o) return '';
+  const kind = o.type === 'osr.class' ? 'class' : 'ancestry';
+  const own = S.own[key];
+  const ownSteps = recipeOf(own).steps.length;
+  const override = S.config.recipes[key];
+  const source = own === undefined ? 'Reading it from its archive…'
+    : override ? `This campaign's version.${ownSteps ? ` The ${kind} has its own too (${ownSteps} step${ownSteps === 1 ? '' : 's'}).` : ''}`
+      : ownSteps ? `The ${kind}'s own, which came with it. Changing it here makes this campaign's version; the ${kind} itself isn't changed.` : `None yet. Add steps for this campaign here.`;
+  return `<section class="bld-panel bld-recipe"><header class="bld-recipe-head"><h3>Starting choices: ${esc(o.name)}</h3>${override ? `<button type="button" data-action="useOwn" title="Throw away this campaign's version">Use the ${kind}'s own</button>` : ''}<a data-action="closeRecipe" title="Close">✕</a></header>
+    <p class="hint">${source} A ${kind}'s own steps are edited on its sheet (<b>Starting choices</b> tab), and travel with it.</p>${own === undefined ? '' : stepsEditor(key)}</section>`;
+}
+async function loadOwn(key) {
+  const o = S.config.options[key];
+  if (!o || key in S.own) return;
+  try { S.own[key] = (await tavern.archives.get({ archive: o.archive, entry: o.entry }))?.data?.creation ?? null; } catch { S.own[key] = null; }
+  render();
+}
+const stepCount = (key) => (S.config.recipes[key] ?? (S.own[key] !== undefined ? recipeOf(S.own[key]) : null))?.steps.length;
 
 // ---------------------------------------------------------------- the GM's settings
 function settingsView() {
@@ -152,7 +252,7 @@ function settingsView() {
   const optionRows = (type) => {
     const list = Object.entries(c.options).filter(([, o]) => o.type === type && c.archives.includes(o.archive)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
     if (!list.length) return `<p class="hint">None in the linked archives.</p>`;
-    return list.map(([k, o]) => `<label class="bld-check"><input type="checkbox" data-option="${esc(k)}"${o.enabled ? ' checked' : ''} /><b>${esc(o.name)}</b>${type === 'osr.class' ? `<span class="hint">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}<span class="hint">${esc(archiveName(o.archive))}</span></label>`).join('');
+    return list.map(([k, o]) => `<label class="bld-check"><input type="checkbox" data-option="${esc(k)}"${o.enabled ? ' checked' : ''} /><b>${esc(o.name)}</b>${type === 'osr.class' ? `<span class="hint">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}<span class="hint">${esc(archiveName(o.archive))}</span><a class="bld-gear${S.editing === k ? ' is-open' : ''}" data-action="editRecipe" data-key="${esc(k)}" title="Starting choices: what a new character rolls or chooses for this">⚙${stepCount(k) ? ` ${stepCount(k)}` : ''}</a></label>`).join('');
   };
   const SHORT = { full: 'All', choose: 'Set', single: 'One' };
   const rr = (prefix, r, short = false) => Object.keys(REROLL_KINDS).map((k) => `<label class="bld-num" title="${esc(`${REROLL_KINDS[k].label}: ${REROLL_KINDS[k].hint}`)}"><span>${esc(short ? SHORT[k] : REROLL_KINDS[k].label)}</span><input type="number" min="0" max="99" step="1" value="${r[k]}" data-${prefix}="${k}" /></label>`).join('');
@@ -172,6 +272,9 @@ function settingsView() {
     <section class="bld-panel"><h3>Archives</h3><p class="hint">Where classes and ancestries come from. The builder offers players only the ones you tick below. Players need to be able to browse a linked archive (its <b>Permissions…</b> in the Archives list) for the chosen class and ancestry to come onto their new character.</p>${archiveRows}
       <p class="bld-actions"><button type="button" data-action="refreshLists"${S.loadingLists ? ' disabled' : ''}>${S.loadingLists ? 'Reading the archives…' : '↻ Read the archives and permissions again'}</button></p></section>
     <section class="bld-panel bld-two"><div><h3>Ancestries offered</h3>${optionRows('osr.ancestry')}</div><div><h3>Classes offered</h3>${optionRows('osr.class')}</div></section>
+    ${recipePanel()}
+    <section class="bld-panel"><h3>Starting equipment</h3><div class="bld-row"><select data-equipment>${options(EQUIPMENT_MODES, c.equipment)}</select></div><p class="hint">A starting kit is the steps marked <b>Kit</b> (a class's armour and weapon rolls, say). Buying skips them; the shop isn't in the builder yet, so the GM adds what's bought. <b>Player's choice</b> lets each player pick.</p></section>
+    <section class="bld-panel"><h3>Everyone's starting choices</h3><p class="hint">Steps every new character does, before their ancestry's and class's: Dolmenwood's adventuring items or trinket, say. Each class's and ancestry's own are behind its ⚙ above. Steps use the campaign's tables or archived ones (an archived table travels with the class it's in). A step's table must let players roll it, and a <b>Choose</b> step's must let them see its lines.</p>${stepsEditor('campaign')}</section>
     <section class="bld-panel"><h3>Hit points</h3><div class="bld-row"><select data-hp="rule">${options(HP_RULES, c.hp.rule)}</select><label class="bld-num"><span>At least</span><input type="number" min="1" max="99" step="1" value="${c.hp.minimum}" data-hp="minimum" /></label></div></section>
     <section class="bld-panel"><h3>Rerolls</h3><p class="hint">What a new allowance comes with; change each player's below. A draft keeps what its allowance had when its scores were rolled.</p><div class="bld-rr">${rr('reroll', c.rerolls)}</div></section>
     <section class="bld-panel"><h3>Players</h3><p class="hint">An allowance is how many new characters a player may make with the builder; each one made uses one. It doesn't cap how many characters they have.</p>
@@ -193,13 +296,14 @@ function shutBanner() {
   return `<p class="bld-warn">⚠ Some players can't browse ${esc(names(archives.map(archiveName)))}, so can't take ${archives.length > 1 ? 'their' : 'its'} classes and ancestries.${S.tab === 'settings' ? '' : ' See <a data-action="tab" data-tab="settings">Settings</a>.'}</p>`;
 }
 function draftLabel(d) {
-  const step = draftStep(d);
+  const step = draftStep(d, S.config);
   const scores = scoresOf(d);
   const s = scores ? ABILITY_KEYS.map((k) => scores[k]).join('/') : 'rolling';
   return `${s}${d.ancestry ? ` · ${S.config.options[d.ancestry]?.name ?? '?'}` : ''}${d.class ? ` ${S.config.options[d.class]?.name ?? '?'}` : ''}${d.hp ? ` · ${d.hp.total} hp` : ''}${step === 'name' ? ' · ready' : ''}`;
 }
 
 // ---------------------------------------------------------------- page
+onTableNames(() => render());
 function render() {
   const tabs = S.isGM ? `<nav class="bld-tabs">${[['build', 'Build'], ['settings', 'Settings']].map(([id, l]) => `<a class="item${S.tab === id ? ' active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>` : '';
   root().innerHTML = `<header class="bld-head"><h2>Character Builder</h2>${tabs}</header>${shutBanner()}${S.isGM && S.tab === 'settings' ? settingsView() : buildView()}`;
@@ -232,17 +336,27 @@ async function checkAccess() {
   const players = S.members.filter((m) => m.role !== 'gm');
   const shut = {};
   for (const archive of S.config.archives) {
-    const out = [];
-    for (const m of players) {
-      let access = null;
-      try { access = await tavern.archives.accessOf(archive, m.id); } catch { access = null; }
-      if (!access || access === 'none') out.push(m.name);
-    }
+    if (!players.length) break;
+    // Every player's access in one call (F52): { [memberId]: 'none' | 'view' | 'edit' | 'owner' }.
+    let access = null;
+    try { access = await tavern.archives.accessOf(archive, players.map((m) => m.id)); } catch { access = null; }
+    const out = players.filter((m) => !access?.[m.id] || access[m.id] === 'none').map((m) => m.name);
     if (out.length) shut[archive] = out;
   }
   if (run !== checking) return; // a newer check is under way
   S.shut = shut;
   render();
+}
+
+/** Every entry an archive search finds, a page at a time (with `data`, a page holds what fits, up to 100). */
+async function searchAll(filter) {
+  const all = [];
+  for (let offset = 0; ;) {
+    const { entries, total } = await tavern.archives.search({ ...filter, offset });
+    all.push(...entries);
+    offset += entries.length;
+    if (!entries.length || offset >= total) return all;
+  }
 }
 
 /** Read the classes and ancestries in the linked archives into the offer, keeping what was switched off. */
@@ -253,15 +367,10 @@ async function refreshLists() {
   try {
     for (const archive of S.config.archives) {
       for (const type of ['osr.ancestry', 'osr.class']) {
-        const { entries } = await tavern.archives.search({ archive, type, limit: 200 });
-        for (const e of entries) {
+        for (const e of await searchAll({ archive, type, data: type === 'osr.class' })) {
           const key = optionKey(archive, e.id);
           const before = S.config.options[key];
-          let hitDice = before?.hitDice ?? '';
-          if (type === 'osr.class') {
-            const full = await tavern.archives.get({ archive, entry: e.id }).catch(() => null);
-            hitDice = String(full?.data?.hitDice ?? hitDice);
-          }
+          const hitDice = type === 'osr.class' ? String(e.data?.hitDice ?? before?.hitDice ?? '') : before?.hitDice ?? '';
           next[key] = { archive, entry: e.id, type, name: e.name, hitDice, enabled: before ? before.enabled : true };
         }
       }
@@ -281,6 +390,35 @@ const ACTIONS = {
   hp: () => runAction('builder-hp', {}),
   finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; toast('Character made.'); } },
   refreshLists,
+  runStep: (el) => runAction('builder-step', { key: el.dataset.key }),
+  togglePick: (el) => {
+    const key = el.dataset.key;
+    const st = (myDraft()?.steps ?? []).find((x) => x.key === key);
+    const list = new Set(S.picks[key] ?? []);
+    if (list.has(el.dataset.link)) list.delete(el.dataset.link);
+    else if (list.size < (st?.count ?? 1)) list.add(el.dataset.link);
+    else return toast(`Choose up to ${st?.count ?? 1}.`);
+    S.picks[key] = [...list];
+    render();
+  },
+  keepPicks: async (el) => {
+    const r = await runAction('builder-step', { key: el.dataset.key, picks: S.picks[el.dataset.key] ?? [] });
+    if (r?.ok) delete S.picks[el.dataset.key];
+  },
+  editRecipe: (el) => { S.editing = S.editing === el.dataset.key ? null : el.dataset.key; if (S.editing) loadOwn(S.editing); render(); },
+  closeRecipe: () => { S.editing = null; render(); },
+  useOwn: async () => {
+    const o = S.config.options[S.editing];
+    if (!(await tavern.ui.confirm(`Throw away this campaign's starting choices for ${o?.name ?? 'it'}, and use its own?`, { ok: 'Use its own' }))) return;
+    const { [S.editing]: _gone, ...rest } = S.config.recipes;
+    return write('recipes', rest);
+  },
+  addStep: (el) => writeRecipe(el.dataset.scope, withStep(recipeFor(el.dataset.scope))),
+  pickTable: (el) => {
+    const { scope, index } = stepAt(el);
+    pickTable((ref) => writeRecipe(scope, withField(recipeFor(scope), index, 'table', ref)), { current: recipeFor(scope).steps[index]?.table });
+  },
+  removeStep: (el) => { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withoutStep(recipeFor(scope), el)); },
   grant: (el) => {
     const tr = el.closest('[data-member]');
     const all = S.config.allowances;
@@ -347,7 +485,10 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   const c = S.config;
   if (el.name === 'method') { S.method = el.value; return; }
+  if (el.name === 'equipment') return runAction('builder-equipment', { mode: el.value });
   if (!S.isGM) return;
+  if (el.matches('[data-equipment]')) return write('equipment', el.value);
+  if (el.dataset.sf) { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, changeStep(recipeFor(scope), el)); }
   if (el.dataset.method) return write('methods', { ...c.methods, [el.dataset.method]: el.checked });
   if (el.dataset.archive) {
     const archives = el.checked ? [...new Set([...c.archives, el.dataset.archive])] : c.archives.filter((a) => a !== el.dataset.archive);

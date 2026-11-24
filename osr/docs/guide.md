@@ -377,6 +377,37 @@ A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's i
 - **Later edits:** changing the class in the directory doesn't change characters who already
   have it.
 
+## Spellcasting from an ability
+
+Magic doesn't have to come from a class. An ability can hold spellcasting systems too, on its
+**Spellcasting** tab, set up as a class's are. Uses for this include:
+
+- an elf's glamours;
+- a GM's gift;
+- a power used once.
+
+How it works:
+
+- **On a character:** each system shows on the Magic tab beside any class's, with its own spells,
+  slots and uses. The heading names the ability, and the class or ancestry that gave it if one
+  did ("Glamours · Fairy Glamours · Elf"). Casting, preparing, learning and Refresh work as they
+  do for a class. What's spent is kept on the character's copy of the ability.
+- **Giving it:**
+  - **From an ancestry or class:** put the ability on the ancestry's or class's **Abilities** tab
+    (see above), with the level that grants it.
+  - **From the GM:** drop the ability onto the character. Delete it to take the magic away.
+- **Level From:** where the system's level comes from.
+  - **The character's level:** their highest active class.
+  - **A class's level:** the class named, or the highest if the name is left blank. A character
+    without that class has casting level 0.
+  - **A fixed level.**
+
+  **Level Offset** is added to it, as it is for a class.
+- **Casting Levels:** how many rows its Slots, Uses and other tables have. One row is enough for
+  a power that doesn't grow.
+- **A power used once:** a **Per spell** method, with 1 use and that level's Refresh set to
+  **Never**. Grant the spell on the Magic tab. Once used, only the GM's **+** gives it back.
+
 ## The Character Builder
 
 Players make new characters with the **Character Builder** widget (the menu bar's **Widgets**
@@ -399,9 +430,17 @@ to make one.
    - **Reroll one score:** click the score first; the new roll stands.
 2. **Ancestry** and 3. **Class:** from those the GM offers.
 4. **Hit points:** the class's Hit Die plus the CON modifier, or the most it rolls, as the GM
-   chooses (with a minimum). Rolling them settles the scores and class.
-5. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
-   from the archive, and their level 1 abilities.
+   chooses (with a minimum). Rolling them settles the scores, ancestry and class.
+5. **Starting choices:** what the campaign, the ancestry and the class have a new character roll
+   or choose, each marked **Everyone**, **Ancestry** or **Class**. For example: kit rolls, a
+   starting spell, a glamour, adventuring items.
+   - **Roll** rolls the step's table in chat (as many times as it says).
+   - **Choose** picks up to its number from the table's lines, then **Keep these**.
+   - Where the GM lets players choose, pick **Starting kit** or **Buy with starting gold** first.
+     Buying skips the kit steps; the builder has no shop yet, so the GM adds what's bought.
+6. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
+   from the archive and their level 1 abilities, plus a copy of each document their starting
+   choices came up with. A text line that came up is listed on the chat card for the GM to add.
 
 A character in the making is kept, rolls and all, until it's made. Closing the widget doesn't
 throw it away, and new rolls come only from rerolls.
@@ -426,6 +465,40 @@ another.
     **Create character**, and nothing is made.
   - Browsing also lets players look through the archive themselves. Keep house-only and NPC-only
     classes in a separate archive the builder isn't given.
+- **Starting choices:** steps that use core tables (the Tables tool). There are two kinds:
+  - **Roll on a table:** a number of times, optionally with no repeats.
+  - **Choose from a table:** up to a number of its document lines.
+
+  Where steps are set:
+  - **A class's or ancestry's own:** on its sheet's **Starting choices** tab. They're part of the
+    class, so they travel with it through archives and exports. Edit the class in the campaign's
+    directory, then put it in an archive (with the tables it uses, so they travel too).
+  - **This campaign's version:** the ⚙ beside a class or ancestry in the offered lists shows its
+    steps (the number is how many). Changing them there makes this campaign's version, without
+    changing the class; **Use the class's own** goes back.
+  - **Everyone's:** steps every new character does first (adventuring items, a trinket).
+
+  A step's table is chosen with its table button, which opens a search: type part of the name.
+  It finds tables in the campaign and in every archive you can browse, and shows where each one
+  is. If more match than fit, type more of the name.
+
+  Each step can be marked **Kit**:
+  - **Starting equipment** says whether characters get the kit steps, buy instead (skipping
+    them), or choose for themselves.
+  - Steps are taken when hit points are rolled, so later edits don't change a character already
+    under way.
+
+  Tables need the right permissions:
+  - **Roll steps:** players must be allowed to roll the table ("Observers can roll it").
+  - **Choose steps:** players must be able to see its lines ("Observers see the lines").
+  - **Document lines** become copies on the character (an item, a spell). Text lines are only
+    noted.
+  - **Counts:** a line's count (the box before its result in the table editor: `20`, or dice like
+    `3d6`) becomes the copy's quantity, as in "Sling + 20 stones". Two lines can share a range, so
+    a 4 can bring both the sling and its stones.
+  - **Archived tables** roll and can be chosen from, straight from their archive. A class and its
+    kit tables can live in the same archive and travel together. Players must be able to browse
+    that archive, as they must for the class.
 - **Hit points:** rolled or maximum, and a minimum.
 - **Rerolls:** what a new allowance comes with, as a count of each kind.
 - **Players:** each player's allowance (**+1** gives one more), how many they've used (and how
@@ -434,7 +507,11 @@ another.
   - **To let them start over,** give **+1** as well.
   - **Your own** characters in the making use no allowance.
 
-**Not yet:** starting gear and gold come in a later step.
+**Not yet:**
+
+- **Buying equipment** with starting gold (a shop step).
+- **Skill points.**
+- **Steps for later levels:** steps carry a level, and the builder runs level 1's.
 
 ## Prime Requisite
 
