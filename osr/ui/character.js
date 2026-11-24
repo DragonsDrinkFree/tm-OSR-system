@@ -628,13 +628,40 @@ function inventoryRow(row) {
         : `<span class="container-load" title="Contents weight">${row.contentsWeight}${row.capacity ? `/${row.capacity}` : ''}${row.weightReduction ? `<span class="container-reduction">−${row.weightReduction}%</span>` : ''}</span>`) : ''}
     </div></td><td class="col-qty">${row.quantity}</td><td class="col-weight">${slotMode() ? (row.isContainer ? '' : row.slots) : row.isContainer ? row.effectiveWeight : row.weight}</td><td class="col-state">${row.depth ? '' : state}</td></tr>`;
 }
+// ---- Encumbrance bars: the load against the most that can be moved, cut into the bands the rules
+// set, each labelled with the movement it leaves (the shared encumbrance code works them out). ----
+const encPct = (n, max) => `${Math.max(0, Math.min(100, (n / max) * 100)).toFixed(2)}%`;
+const moveLabel = (move, long = false) => {
+  const n = S.hb?.movementRules === 'dolmenwood' ? `${Math.floor(move / 3)}` : `${move}'`;
+  return long ? `Speed: ${n}` : n;
+};
+const encFmt = (n) => Number(n).toLocaleString();
+function encumbranceBar(bar) {
+  if (!bar?.max || !bar.bands?.length) return '';
+  const over = bar.current < 0;
+  const now = over ? "can't move" : moveLabel(bar.bands[bar.current].move, true);
+  const bands = bar.bands.map((b, i) => `<div class="enc-band enc-band-${Math.min(i, 4)}${i === bar.current ? ' is-current' : ''}" style="left:${encPct(b.from, bar.max)};width:${encPct(b.to - b.from, bar.max)}" title="${encFmt(b.from)}–${encFmt(b.to)} ${esc(bar.unit)}: ${esc(moveLabel(b.move, true))}"><span class="enc-speed">${esc(moveLabel(b.move))}</span></div>`).join('');
+  const ticks = bar.bands.map((b) => `<span class="enc-tick" style="left:${encPct(b.to, bar.max)}"><span>${encFmt(b.to)}</span></span>`).join('');
+  return `<div class="enc-bar${over ? ' over-capacity' : ''}">
+    <div class="enc-head"><span class="enc-label">${esc(bar.label)}</span><span class="enc-now">${bar.id === 'load' ? 'Carried Weight: ' : ''}${encFmt(bar.value)} / ${encFmt(bar.max)} ${esc(bar.unit)} · <strong>${esc(now)}</strong></span></div>
+    <div class="enc-track" role="meter" aria-label="${esc(bar.label)}" aria-valuemin="0" aria-valuemax="${bar.max}" aria-valuenow="${Math.min(bar.value, bar.max)}">${bands}<div class="enc-fill" style="width:${encPct(bar.value, bar.max)}"></div><span class="enc-needle" style="left:${encPct(bar.value, bar.max)}"></span></div>
+    <div class="enc-ticks"><span class="enc-tick" style="left:0"><span>0</span></span><span class="enc-pointer" style="left:${encPct(bar.value, bar.max)}" aria-hidden="true"></span>${ticks}</div></div>`;
+}
+function encumbranceBars(e) {
+  if (!e?.bars?.length) return '';
+  const slower = e.bars.length > 1 ? `<p class="hint enc-note">Moves at the slower: <strong>${e.over ? "can't move" : esc(moveLabel(e.base, true))}</strong></p>` : '';
+  return `<div class="encumbrance-bars" title="Encumbrance (Home Brew)">${e.bars.map(encumbranceBar).join('')}${slower}</div>`;
+}
+
 function inventoryTab(ctx) {
   const table = (rows) => `<table class="inventory-table"><thead><tr><th class="col-name"></th><th class="col-qty" title="Quantity">#</th>${slotMode() ? '<th class="col-weight" title="Gear slots">Slots</th>' : `<th class="col-weight" title="Weight">${icon('weight-hanging')}</th>`}<th class="col-state">State</th></tr></thead>
     <tbody>${rows.map(inventoryRow).join('') || '<tr class="inventory-empty"><td colspan="4"><p class="empty-hint">Nothing here.</p></td></tr>'}</tbody></table>`;
   const t = ctx.treasure;
   const coins = Object.entries(t.coins ?? {}).map(([k, n]) => `${n} ${esc(k)}`).join(' · ');
   const add = ed() ? `<a class="add-inline" data-action="newItem" title="Add an item, weapon, armor, ammunition, container, treasure or coins">${icon('plus')} Add</a>` : '';
-  return tab('inventory', `<div class="inventory-block"><div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
+  // With encumbrance rules, the bars lead the tab and carry the load; without, the head shows the weight.
+  const bars = encumbranceBars(ctx.encumbrance);
+  return tab('inventory', `<div class="inventory-block">${bars}<div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() || bars ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) && !ctx.encumbrance.bars?.length ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
     <div class="treasure-line"><span>Treasure: ${t.worth} gp${coins ? ` (${coins})` : ''}</span><span title="Treasure still owed as XP">XP owed: ${t.unawardedXp}</span></div>
     <div class="inventory-columns"><div class="inventory-col" data-drop-target="readied"><h4 class="inventory-col-title">Readied</h4>${table(ctx.readiedItems)}</div>
       <div class="inventory-col" data-drop-target="stowed"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div></div></div>`);
@@ -1126,8 +1153,8 @@ tavern.sheet.onDrop(async (dropped) => {
  * template. Later level changes add and remove them (rules: `document.updated`).
  */
 async function grantAbilities(sourceId, into) {
-  const listed = (await tavern.documents.list({ type: 'osr.ability' })) ?? [];
-  const templates = (await Promise.all(listed.filter((a) => a.parentId === sourceId).map((a) => tavern.documents.get(a.id)))).filter(Boolean);
+  const listed = (await tavern.documents.list({ type: 'osr.ability', parentId: sourceId })) ?? [];
+  const templates = listed.length ? ((await tavern.documents.getMany(listed.slice(0, 100).map((a) => a.id))) ?? []).filter(Boolean) : [];
   if (!templates.length) return;
   const entries = (withFlags) => templates.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
   try {

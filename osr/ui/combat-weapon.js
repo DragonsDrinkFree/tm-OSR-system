@@ -19,11 +19,10 @@ const ranges = (m) => `${m?.rangeShort ?? 0}/${m?.rangeMedium ?? 0}/${m?.rangeLo
 
 /** Ammunition the actor holds (anywhere, a quiver included) that fits the weapon and isn't spent. */
 async function ammoFor(weapon, actorId) {
-  const all = await tavern.documents.list();
-  const parents = new Map(all.map((d) => [d.id, d.parentId]));
-  const held = (id) => { for (let p = parents.get(id); p; p = parents.get(p)) if (p === actorId) return true; return false; };
+  // Listed by holder (anywhere inside it), then fetched in one batch.
+  const ids = ((await tavern.documents.list({ type: 'osr.ammunition', parentId: actorId, depth: 'all' })) ?? []).map((d) => d.id).slice(0, 100);
   const slug = normalizeSlug(weapon.data.missile?.weaponId || weapon.name);
-  const docs = await Promise.all(all.filter((d) => d.type === 'osr.ammunition' && held(d.id)).map((d) => tavern.documents.get(d.id)));
+  const docs = ids.length ? await tavern.documents.getMany(ids) : [];
   return docs.filter((a) => a && (Number(a.data.quantity) || 0) > 0).map((a) => ({
     id: a.id, name: a.name, quantity: Number(a.data.quantity) || 0,
     damage: (a.data.weaponDamages ?? []).find((r) => normalizeSlug(r.weaponId) === slug)?.damage,

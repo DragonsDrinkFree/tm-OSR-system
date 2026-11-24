@@ -177,10 +177,17 @@ function rolledCard(card, rolls, judge) {
   return { messageId, totals: results.map((r) => r.total) };
 }
 const footerRows = (parts) => (parts.length ? [{ label: '', value: parts.join(' · ') }] : []);
-/** Every document an actor holds (any depth), by walking parents. */
-function heldIds(actorId) {
-  const parents = new Map(tavern.documents.list({}).map((d) => [d.id, d.parentId]));
-  return (id) => { for (let p = parents.get(id); p; p = parents.get(p)) if (p === actorId) return true; return false; };
+/**
+ * The documents of a type a document holds, in full: directly (`held`) or anywhere inside it
+ * (`all`: the dagger in the backpack). Listed by holder, so a big campaign's other documents
+ * don't crowd them out of the list's limit; fetched 100 at a time.
+ */
+function heldDocs(holderId, type, depth = 'all') {
+  if (!holderId) return [];
+  const ids = tavern.documents.list({ type, parentId: holderId, depth }).map((x) => x.id);
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...tavern.documents.getMany(ids.slice(i, i + 100)));
+  return out.filter(Boolean);
 }
 
 // ---- saving throws ----
@@ -408,9 +415,7 @@ const saveCastings = (cls, castings) => tavern.documents.update(cls.id, { data: 
 
 /** The character's spellbooks and spells, as plain docs, for availability checks. */
 function booksAndSpells(actorId) {
-  const mine = heldIds(actorId);
-  return [...tavern.documents.list({ type: 'osr.container' }), ...tavern.documents.list({ type: 'osr.spell' })]
-    .filter((i) => mine(i.id)).map((i) => tavern.documents.get(i.id)).filter(Boolean);
+  return [...heldDocs(actorId, 'osr.container'), ...heldDocs(actorId, 'osr.spell')];
 }
 
 function castAction(ctx) {
@@ -492,8 +497,7 @@ tavern.actions.register('learn', (ctx) => {
 
 // ---- class advancement ----
 function activeClasses(actorId) {
-  return tavern.documents.list({ type: 'osr.class' }).filter((x) => x.parentId === actorId)
-    .map((x) => tavern.documents.get(x.id)).filter((x) => x && x.data.active !== false);
+  return heldDocs(actorId, 'osr.class', 'held').filter((x) => x.data.active !== false);
 }
 
 tavern.actions.register('levelup', (ctx) => {
@@ -550,8 +554,7 @@ tavern.actions.register('distribute', (ctx) => {
 // ancestry's, the character's level (their highest active class; a creature's own level).
 // Copies come and go as the level does, and go with their template or their class.
 const GRANTER_TYPES = ['osr.class', 'osr.ancestry'];
-const heldBy = (type, parentId) => tavern.documents.list({ type }).filter((x) => x.parentId === parentId)
-  .map((x) => tavern.documents.get(x.id)).filter(Boolean);
+const heldBy = (type, parentId) => heldDocs(parentId, type, 'held');
 
 function syncGrants(actorId) {
   const actor = actorId ? tavern.documents.get(actorId) : null;
@@ -629,12 +632,9 @@ tavern.hooks.on('document.deleted', ({ doc }) => {
     for (const a of heldBy('osr.ability', holder.parentId)) if (a.data.grantedFrom === doc.id) tavern.documents.delete(a.id);
     return;
   }
-  if (!GRANTER_TYPES.includes(doc?.type)) return;
-  for (const a of tavern.documents.list({ type: 'osr.ability' })) {
-    if (doc.parentId && a.parentId !== doc.parentId) continue; // its copies sit beside it, on the character
-    const ability = tavern.documents.get(a.id);
-    if (ability?.data?.grantedBy === doc.id) tavern.documents.delete(a.id);
-  }
+  if (!GRANTER_TYPES.includes(doc?.type) || !doc.parentId) return; // in a directory: it gave nothing
+  // Its copies sit beside it, on the character.
+  for (const a of heldBy('osr.ability', doc.parentId)) if (a.data?.grantedBy === doc.id) tavern.documents.delete(a.id);
 });
 
 
@@ -646,7 +646,6 @@ function refreshActor(actorId, period) {
   if (!actor || actor.type !== 'osr.character') return 0;
   const derived = actor.derived ?? {};
   let changed = 0;
-  const mine = heldIds(actorId);
   // Casting systems on this period regain slots and pool; preparing methods also clear their prepared list.
   const byClass = new Map();
   for (const s of Object.values(derived.casting ?? {})) {
@@ -689,19 +688,17 @@ function refreshActor(actorId, period) {
     byClass.set(s.classId, castings);
   }
   for (const [id, castings] of byClass) { tavern.documents.update(id, { data: { castings } }); changed++; }
-  for (const r of tavern.documents.list({ type: 'osr.resource' }).filter((x) => mine(x.id))) {
-    const doc = tavern.documents.get(r.id);
-    if (doc?.data.period !== period) continue;
+  for (const doc of heldDocs(actorId, 'osr.resource')) {
+    if (doc.data.period !== period) continue;
     const slug = normalizeSlug(doc.data.identifier || doc.name);
     const max = (Number(doc.data.max) || 0) + (derived.resourceBonuses?.[slug]?.value ?? 0);
     if (Number(doc.data.value) === max) continue;
-    tavern.documents.update(r.id, [{ op: 'set', path: 'value', value: max }]);
+    tavern.documents.update(doc.id, [{ op: 'set', path: 'value', value: max }]);
     changed++;
   }
-  for (const a of tavern.documents.list({ type: 'osr.ability' }).filter((x) => mine(x.id))) {
-    const doc = tavern.documents.get(a.id);
-    if (!doc || !(doc.data.uses?.max > 0) || doc.data.uses.period !== period || doc.data.uses.value === doc.data.uses.max) continue;
-    tavern.documents.update(a.id, [{ op: 'set', path: 'uses.value', value: doc.data.uses.max }]);
+  for (const doc of heldDocs(actorId, 'osr.ability')) {
+    if (!(doc.data.uses?.max > 0) || doc.data.uses.period !== period || doc.data.uses.value === doc.data.uses.max) continue;
+    tavern.documents.update(doc.id, [{ op: 'set', path: 'uses.value', value: doc.data.uses.max }]);
     changed++;
   }
   return changed;
@@ -817,12 +814,8 @@ function awardXp(party, monster, { treasure: withTreasure = true, label = '' } =
   // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again.
   let marked = 0;
   if (withTreasure) {
-    const parents = new Map(tavern.documents.list({}).map((d) => [d.id, d.parentId]));
-    const ownedByMember = (id) => { for (let p = parents.get(id); p; p = parents.get(p)) if (members.some((m) => m.id === p)) return true; return false; };
-    for (const t of tavern.documents.list({ type: 'osr.treasure' })) {
-      if (!ownedByMember(t.id)) continue;
-      const doc = tavern.documents.get(t.id);
-      if (doc && doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(t.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
+    for (const doc of members.flatMap((m) => heldDocs(m.id, 'osr.treasure'))) {
+      if (doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
     }
   }
   // The session log (TM ADR 0141): this party's session being played (Active, else Prep).
@@ -1304,9 +1297,11 @@ tavern.hooks.before('combat.actions', (payload) => {
       options ??= new Map(castOptions(actor, gm).map((o) => [o.spell.id, o]));
       const o = options.get(a.itemId);
       if (!o) continue;
+      const level = Math.min(9, Math.max(1, Math.trunc(Number(o.spell.data.level)) || 1));
       out.push({
         ...a,
-        hint: `Level ${Number(o.spell.data.level) || 1}. Uses your action this round.`,
+        group: `spells-${level}`, // the toolbar's row for its level (combat.hud.groups)
+        hint: `Level ${level}. Uses your action this round.`,
         ...(a.disabled ? {} : o.why ? { disabled: o.why } : {}),
       });
     } else if (a.id === 'creature-missile' || a.id === 'creature-melee') {

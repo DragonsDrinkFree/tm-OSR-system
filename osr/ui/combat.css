@@ -1,0 +1,59 @@
+/* OSR's look for core's combat HUD (tavern.json combat.styles, TM ADR 0150): scoped by core to
+   the toolbar, phase strip and tracker, aimed at their data-part names. */
+
+/* Tiles as wide as their names: "Cast a spell or rune", "Retreat from melee", a long weapon's
+   name. At least core's square, at most a generous card, the name on up to two lines. */
+button[data-part="declaration"],
+button[data-part="action"] {
+  width: auto;
+  min-width: calc(var(--space-8) * 1.75);
+  max-width: 9.5rem;
+  height: auto;
+  min-height: calc(var(--space-8) * 1.75);
+  padding: var(--space-1) var(--space-2);
+}
+
+/* Whole words, not "declara-tion" (a declaration's name has no data-part: it's the last span). */
+[data-part="declaration"] > span:last-child,
+[data-part="action"] [data-part="tile-label"] {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: auto;
+}
+
+/* ---- The toolbar's sections side by side: loose actions (Done) first, then each group to its
+   right, its header above its tiles. A folded group is just its header ("▸ WEAPONS 2"), so groups
+   open and close sideways. Rows wrap when the bar is narrow. ---- */
+div[data-part="layout"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+div[data-part="group-row"] {
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+/* Each group set off from the one before by a thin rule. */
+section[data-part="group"] {
+  padding-left: var(--space-3);
+  border-left: var(--border-width) solid var(--border);
+}
+
+/* Tiles keep their own height (not stretched to a neighbour's). */
+div[data-part="actions"] {
+  align-items: flex-start;
+}
+
+/* Folded: the header alone, as a small tab level with the tiles' bottoms. */
+section[data-part="group"][data-collapsed="true"] {
+  align-self: stretch;
+  justify-content: flex-end;
+}
+section[data-part="group"][data-collapsed="true"] > button[data-part="group-head"] {
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+}

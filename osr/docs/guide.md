@@ -224,7 +224,7 @@ control and what they can do in the phase:
 
 | Phase    | Buttons                                                                                       |
 | -------- | --------------------------------------------------------------------------------------------- |
-| Movement | **Done moving**, with the movement left beside it ("Moved 20 of 40, 20 left"), live as the token moves. Moving is free. |
+| Movement | **Done moving**. The movement left shows at the top right ("Movement 20/40"), counting down as the token moves. Moving is free. |
 | Missile  | Each held weapon that shoots or throws, and a creature's ranged attack routines.               |
 | Magic    | Each spell the character can cast now (prepared, with a slot, uses or points left).            |
 | Melee    | Each held melee weapon, and a creature's other attack routines.                                |
@@ -253,6 +253,19 @@ control and what they can do in the phase:
   to the Referee only.
 - A refused attack or spell doesn't use the action.
 - **Moving on:** once everyone acting is done, the combat moves to the next phase by itself.
+
+**The toolbar's layout.** One line on top: the phase and who's acting ("Melee (Friendly): Jim
+the bard"), and at its right the movement left (in Movement, its scale in the tooltip), the
+action left ("Action 1/1"), and for the Referee **↺ Reset**, with what was used this round as its
+tooltip. Actions are square tiles. A weapon or spell shows its own picture and
+name. They're in rows you can fold: **Weapons**, a creature's **Attacks**, and spells by level
+(**1st level**, **2nd level**…). Beside them, the character acting: **HP** as a bar, **AC**,
+**Level**, and a creature's **Morale**. The tracker's **Combat HUD** button shows or hides the
+toolbar and phase strip, for you alone.
+
+**Token and combatant menus.** Right-click a character's or creature's token (or its row on the
+tracker) for **Saving throw ▸** Death, Ray, Hold, Breath or Spell, rolled as the sheet rolls it.
+A GM also has **Morale check** on a creature.
 - **Misclicks:** step back (‹) to undo what was used, or, as Referee, click a phase in the round
   bar to go there, or reset a combatant's actions for the round.
 - **Players act for their own characters;** the Referee's toolbar shows "Waiting on …" for them.
@@ -289,6 +302,11 @@ inside a container is stowed. Coins weigh 1 coin each, whatever their item says.
   containers none (their contents count). A container's slot capacity (a backpack 10) is shown
   against what's in it. The inventory shows slots instead of weight.
 - A character who can't move gets no movement modes on their token until they drop something.
+- **The encumbrance bar** on the Inventory tab shows the load against the most that can be moved
+  (1,600 or 2,400 coins; treasure for Basic). It's cut into the rule's bands, each labelled with
+  the movement it leaves this character (90', or 30 under Dolmenwood movement), with the
+  limits underneath. The band the load is in is lit, and a needle marks the load. Gear slots get
+  two bars, Equipped and Stowed, and the character moves at the slower.
 
 ## Ability checks
 

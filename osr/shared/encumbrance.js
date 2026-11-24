@@ -45,6 +45,23 @@ const num = (v) => Math.max(0, Number(v) || 0);
 const rateBy = (table, n) => (table.find(([max]) => n <= max) ?? [0, 0])[1];
 const tableMax = (table) => table.at(-1)[0];
 
+/**
+ * A bar for the sheet (current load against the most that can be moved), cut into bands: each runs
+ * from the last one's end up to its limit, at its rate and the movement it leaves (`move`, feet a
+ * turn of this character's own base). Past the last band, nothing moves. `current` is the band the
+ * load is in (-1 past the end); by default the first whose limit it's within.
+ */
+function barOf(id, label, unit, value, limits, unencumbered, current) {
+  const bands = [];
+  let from = 0;
+  for (const [to, rate] of limits) {
+    if (to > from) bands.push({ from, to, rate, move: Math.floor((unencumbered * rate) / 120) });
+    from = Math.max(from, to);
+  }
+  const at = current ?? (value > from ? -1 : bands.findIndex((b) => value <= b.to));
+  return { id, label, unit, value, max: from, bands, current: at };
+}
+
 /** An armour's bulk: as set, or by its AC (12 or less light, 13-14 medium, 15+ heavy). Shields have none. */
 export function bulkOf(armor) {
   if (armor?.data?.armorType === 'shield') return 'none';
@@ -117,6 +134,7 @@ export function encumbranceOf(actorId, items, movementBase, hb = {}) {
     const over = equipped > MAX_EQUIPPED || stowed > MAX_STOWED;
     const rate = over ? 0 : Math.min(rateBy(EQUIPPED, equipped), rateBy(STOWED, stowed));
     return result(rate, { equipped: { value: equipped, max: MAX_EQUIPPED }, stowed: { value: stowed, max: MAX_STOWED },
+      bars: [barOf('equipped', 'Equipped', 'slots', equipped, EQUIPPED, unencumbered), barOf('stowed', 'Stowed', 'slots', stowed, STOWED, unencumbered)],
       text: `Equipped ${equipped}/${MAX_EQUIPPED} · Stowed ${stowed}/${MAX_STOWED} slots` });
   }
 
@@ -129,7 +147,10 @@ export function encumbranceOf(actorId, items, movementBase, hb = {}) {
     const carrying = treasure > 0 && treasure >= threshold;
     const max = 1600;
     const rate = treasure > max ? 0 : ARMOUR_RATES[armour][carrying ? 1 : 0];
+    const [light, laden] = ARMOUR_RATES[armour];
     return result(rate, { armour, treasure, carryingTreasure: carrying, load: treasure, max,
+      bars: [barOf('treasure', `Treasure (${ARMOUR_BULK[armour].toLowerCase()} armour)`, 'coins', treasure, [[threshold, light], [max, laden]], unencumbered,
+        treasure > max ? -1 : carrying && threshold > 0 ? 1 : 0)],
       text: `${ARMOUR_BULK[armour]} armour · treasure ${treasure} coins${carrying ? ' (laden)' : ''} of ${max}` });
   }
 
@@ -143,7 +164,8 @@ export function encumbranceOf(actorId, items, movementBase, hb = {}) {
     load = round(carried.filter(counts).reduce((n, c) => n + coinsOf(c, perUnit), 0));
     if (allowance && carried.some((c) => GEAR.has(c.item.type))) load += allowance;
   }
-  return result(rateBy(table, load), { armour, treasure, load, max, text: `${load} of ${max} coins` });
+  return result(rateBy(table, load), { armour, treasure, load, max,
+    bars: [barOf('load', rules === 'bx-basic' ? 'Load (armour allowance + treasure)' : 'Load', 'coins', load, table, unencumbered)], text: `${load} of ${max} coins` });
 }
 
 /** "Encumbered: 90' (540 of 1600 coins)", for a sheet; '' when there are no encumbrance rules. */

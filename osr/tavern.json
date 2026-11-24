@@ -302,7 +302,6 @@
       {
         "id": "shoot",
         "label": "Shoot",
-        "icon": "🏹",
         "hint": "Uses your action this round.",
         "phases": [
           "missile"
@@ -319,12 +318,12 @@
         },
         "cost": {
           "actions": 1
-        }
+        },
+        "group": "weapons"
       },
       {
         "id": "attack",
         "label": "Attack",
-        "icon": "⚔",
         "hint": "Uses your action this round.",
         "phases": [
           "melee"
@@ -341,12 +340,12 @@
         },
         "cost": {
           "actions": 1
-        }
+        },
+        "group": "weapons"
       },
       {
         "id": "cast",
         "label": "Cast",
-        "icon": "✨",
         "hint": "Uses your action this round.",
         "phases": [
           "magic"
@@ -360,7 +359,8 @@
             "osr.spell"
           ],
           "depth": "all"
-        }
+        },
+        "group": "spells-1"
       },
       {
         "id": "creature-missile",
@@ -373,7 +373,8 @@
         "action": "combat-creature",
         "cost": {
           "actions": 1
-        }
+        },
+        "group": "attacks"
       },
       {
         "id": "creature-melee",
@@ -386,7 +387,8 @@
         "action": "combat-creature",
         "cost": {
           "actions": 1
-        }
+        },
+        "group": "attacks"
       }
     ],
     "kinds": [
@@ -396,7 +398,112 @@
         "icon": "⚔",
         "scale": "combat"
       }
-    ]
+    ],
+    "hud": {
+      "head": [
+        "movement",
+        "pools",
+        "reset"
+      ],
+      "groups": [
+        {
+          "id": "weapons",
+          "label": "Weapons",
+          "icon": "⚔"
+        },
+        {
+          "id": "attacks",
+          "label": "Attacks",
+          "icon": "⚔"
+        },
+        {
+          "id": "spells-1",
+          "label": "1st level",
+          "icon": "✨",
+          "row": 1
+        },
+        {
+          "id": "spells-2",
+          "label": "2nd level",
+          "icon": "✨",
+          "row": 1
+        },
+        {
+          "id": "spells-3",
+          "label": "3rd level",
+          "icon": "✨",
+          "row": 1
+        },
+        {
+          "id": "spells-4",
+          "label": "4th level",
+          "icon": "✨",
+          "row": 2
+        },
+        {
+          "id": "spells-5",
+          "label": "5th level",
+          "icon": "✨",
+          "row": 2
+        },
+        {
+          "id": "spells-6",
+          "label": "6th level",
+          "icon": "✨",
+          "row": 2
+        },
+        {
+          "id": "spells-7",
+          "label": "7th level",
+          "icon": "✨",
+          "row": 3
+        },
+        {
+          "id": "spells-8",
+          "label": "8th level",
+          "icon": "✨",
+          "row": 3
+        },
+        {
+          "id": "spells-9",
+          "label": "9th level",
+          "icon": "✨",
+          "row": 3
+        }
+      ],
+      "readouts": [
+        {
+          "id": "hp",
+          "label": "HP",
+          "value": "data.hp.value",
+          "max": "data.hp.max",
+          "show": "bar",
+          "tone": "health"
+        },
+        {
+          "id": "ac",
+          "label": "AC",
+          "value": "derived.ac.value",
+          "show": "text",
+          "tone": "accent"
+        },
+        {
+          "id": "level",
+          "label": "Level",
+          "value": "derived.level",
+          "show": "text",
+          "tone": "accent"
+        },
+        {
+          "id": "morale",
+          "label": "Morale",
+          "value": "data.morale",
+          "show": "text",
+          "tone": "accent"
+        }
+      ]
+    },
+    "styles": "ui/combat.css"
   },
   "time": {
     "units": [
@@ -4411,5 +4518,217 @@
       "file": "docs/guide.md"
     }
   ],
-  "settingsPage": "ui/homebrew.html"
+  "settingsPage": "ui/homebrew.html",
+  "menus": [
+    {
+      "id": "token-saves",
+      "in": "token",
+      "label": "Saving throw",
+      "icon": "🛡",
+      "action": "save",
+      "items": [
+        {
+          "label": "Death",
+          "action": "save",
+          "args": {
+            "key": "death"
+          }
+        },
+        {
+          "label": "Ray",
+          "action": "save",
+          "args": {
+            "key": "ray"
+          }
+        },
+        {
+          "label": "Hold",
+          "action": "save",
+          "args": {
+            "key": "hold"
+          }
+        },
+        {
+          "label": "Breath",
+          "action": "save",
+          "args": {
+            "key": "breath"
+          }
+        },
+        {
+          "label": "Spell",
+          "action": "save",
+          "args": {
+            "key": "spell"
+          }
+        }
+      ],
+      "types": [
+        "osr.character"
+      ]
+    },
+    {
+      "id": "token-creature-saves",
+      "in": "token",
+      "label": "Saving throw",
+      "icon": "🛡",
+      "action": "creature-save",
+      "items": [
+        {
+          "label": "Death",
+          "action": "creature-save",
+          "args": {
+            "key": "death"
+          }
+        },
+        {
+          "label": "Ray",
+          "action": "creature-save",
+          "args": {
+            "key": "ray"
+          }
+        },
+        {
+          "label": "Hold",
+          "action": "creature-save",
+          "args": {
+            "key": "hold"
+          }
+        },
+        {
+          "label": "Breath",
+          "action": "creature-save",
+          "args": {
+            "key": "breath"
+          }
+        },
+        {
+          "label": "Spell",
+          "action": "creature-save",
+          "args": {
+            "key": "spell"
+          }
+        }
+      ],
+      "types": [
+        "osr.creature"
+      ]
+    },
+    {
+      "id": "token-morale",
+      "in": "token",
+      "label": "Morale check",
+      "icon": "🏳",
+      "action": "embed-morale",
+      "gmOnly": true,
+      "types": [
+        "osr.creature"
+      ]
+    },
+    {
+      "id": "combatant-saves",
+      "in": "combatant",
+      "label": "Saving throw",
+      "icon": "🛡",
+      "action": "save",
+      "items": [
+        {
+          "label": "Death",
+          "action": "save",
+          "args": {
+            "key": "death"
+          }
+        },
+        {
+          "label": "Ray",
+          "action": "save",
+          "args": {
+            "key": "ray"
+          }
+        },
+        {
+          "label": "Hold",
+          "action": "save",
+          "args": {
+            "key": "hold"
+          }
+        },
+        {
+          "label": "Breath",
+          "action": "save",
+          "args": {
+            "key": "breath"
+          }
+        },
+        {
+          "label": "Spell",
+          "action": "save",
+          "args": {
+            "key": "spell"
+          }
+        }
+      ],
+      "types": [
+        "osr.character"
+      ]
+    },
+    {
+      "id": "combatant-creature-saves",
+      "in": "combatant",
+      "label": "Saving throw",
+      "icon": "🛡",
+      "action": "creature-save",
+      "items": [
+        {
+          "label": "Death",
+          "action": "creature-save",
+          "args": {
+            "key": "death"
+          }
+        },
+        {
+          "label": "Ray",
+          "action": "creature-save",
+          "args": {
+            "key": "ray"
+          }
+        },
+        {
+          "label": "Hold",
+          "action": "creature-save",
+          "args": {
+            "key": "hold"
+          }
+        },
+        {
+          "label": "Breath",
+          "action": "creature-save",
+          "args": {
+            "key": "breath"
+          }
+        },
+        {
+          "label": "Spell",
+          "action": "creature-save",
+          "args": {
+            "key": "spell"
+          }
+        }
+      ],
+      "types": [
+        "osr.creature"
+      ]
+    },
+    {
+      "id": "combatant-morale",
+      "in": "combatant",
+      "label": "Morale check",
+      "icon": "🏳",
+      "action": "embed-morale",
+      "gmOnly": true,
+      "types": [
+        "osr.creature"
+      ]
+    }
+  ]
 }

@@ -314,13 +314,13 @@ const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
 async function loadGrants() {
   if (!GRANTERS.has(type())) return;
   const id = S.doc.id;
-  const mine = ((await tavern.documents.list({ type: type() })) ?? []).find((x) => x.id === id);
+  const mine = await tavern.documents.get(id);
   const holder = mine?.parentId ? await tavern.documents.get(mine.parentId) : null;
   const actorId = holder && ACTOR_TYPES.has(holder.type) ? holder.id : null;
   let granted = [];
   if (actorId) {
-    const near = ((await tavern.documents.list({ type: 'osr.ability' })) ?? []).filter((a) => a.parentId === actorId);
-    granted = (await Promise.all(near.map((a) => tavern.documents.get(a.id)))).filter((a) => a?.data?.grantedBy === id);
+    const near = ((await tavern.documents.list({ type: 'osr.ability', parentId: actorId })) ?? []).slice(0, 100);
+    granted = (near.length ? (await tavern.documents.getMany(near.map((a) => a.id))) ?? [] : []).filter((a) => a?.data?.grantedBy === id);
   }
   if (S.doc?.id !== id) return; // another document opened meanwhile
   S.grants = { actorId, actorName: holder?.name ?? '', granted };

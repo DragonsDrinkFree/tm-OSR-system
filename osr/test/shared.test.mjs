@@ -190,6 +190,17 @@ eq('none: base as entered', [encumbranceOf(PC, heavy, 120, {}).base, encumbrance
 eq('line', encumbranceLine(encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' })), "60' a turn (710 of 1600 coins)");
 eq('homebrew encumbrance', [homebrewOf(null).encumbranceRules, homebrewOf({ encumbranceRules: 'slots' }).encumbranceRules, homebrewOf({ encumbranceRules: 'x' }).encumbranceRules, homebrewOf({ gearAllowance: -5 }).gearAllowance, homebrewOf(null).treasureLoad], ['none', 'slots', 'none', 0, 800]);
 
+// Bars for the sheet: bands with the movement each leaves, and the band the load is in.
+const barOfLoad = (items, base, hb) => encumbranceOf(PC, items, base, hb).bars;
+eq('bar: weight bands at a 90 base', barOfLoad([it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight' }).map((b) => [b.value, b.max, b.current, b.bands.map((x) => [x.to, x.move])]),
+  [[450, 1600, 1, [[400, 90], [600, 67], [800, 45], [1600, 22]]]]);
+eq('bar: B/X past the end', barOfLoad([gold(2500)], 120, { encumbranceRules: 'bx-weight' })[0].current, -1);
+eq('bar: armour bands for chain, laden', barOfLoad([chain, gold(900)], 120, armourHb).map((b) => [b.label, b.current, b.bands.map((x) => [x.from, x.to, x.move])]),
+  [['Treasure (medium armour)', 1, [[0, 800, 60], [800, 1600, 30]]]]);
+eq('bar: armour, any treasure laden', barOfLoad([gold(5)], 120, { encumbranceRules: 'armour', treasureLoad: 0 })[0].bands.length, 1);
+eq('bar: slots, two bars', barOfLoad([plate, shieldI, sword, pack, ...packed], 120, slotsHb).map((b) => [b.id, b.value, b.max, b.current]), [['equipped', 5, 10, 1], ['stowed', 7, 16, 0]]);
+eq('bar: none has no bars', encumbranceOf(PC, [], 120, {}).bars, undefined);
+
 // ---- per-spell spends and per-spell refresh (fairy runes) ----
 eq('uses label', [usesLabel(1, 'day'), usesLabel(2, 'week'), usesLabel(4, 'day'), usesLabel(1, 'ever'), usesLabel(1, 'level'), usesLabel(2, null)], ['Once per day', 'Twice per week', '4 times per day', 'Once ever', 'Once per level gained', 'Twice (by hand)']);
 const runeHb = homebrewOf(null);

@@ -165,3 +165,36 @@
 .hb-save-row input { width: 100%; box-sizing: border-box; text-align: center; }
 .hb-save-row .hint { margin: 0; white-space: nowrap; }
 .hb-save-row .row-remove { cursor: pointer; }
+
+/* ---- Inventory: encumbrance bars. The load against the most that can be moved, in bands that
+   darken towards the limit, each labelled with the movement it leaves; the band the load is in
+   lit, a needle at the load, the band limits under the track. ---- */
+.wr-actor .encumbrance-bars { display: flex; flex-direction: column; gap: 0.45rem; margin: 0; }
+.wr-actor .enc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.78rem; margin-bottom: 0.15rem; }
+.wr-actor .enc-label { color: var(--wr-gold); }
+.wr-actor .enc-now { color: var(--wr-text-dim); white-space: nowrap; }
+.wr-actor .enc-now strong { color: var(--wr-text); }
+.wr-actor .enc-track { position: relative; height: 1.35rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 70%, transparent); border-radius: 3px; overflow: hidden; background: var(--wr-bg-raised); }
+.wr-actor .enc-band { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; border-left: 1px solid color-mix(in srgb, var(--wr-bronze) 80%, transparent); }
+.wr-actor .enc-band:first-child { border-left: 0; }
+.wr-actor .enc-band-0 { background: color-mix(in srgb, var(--wr-success) 12%, transparent); }
+.wr-actor .enc-band-1 { background: color-mix(in srgb, var(--wr-gold) 12%, transparent); }
+.wr-actor .enc-band-2 { background: color-mix(in srgb, var(--wr-bronze) 18%, transparent); }
+.wr-actor .enc-band-3 { background: color-mix(in srgb, var(--wr-failure) 14%, transparent); }
+.wr-actor .enc-band-4 { background: color-mix(in srgb, var(--wr-failure) 24%, transparent); }
+.wr-actor .enc-speed { position: relative; z-index: 2; font-size: 0.72rem; color: var(--wr-text-dim); white-space: nowrap; pointer-events: none; }
+.wr-actor .enc-band.is-current .enc-speed { color: var(--wr-gold-bright); font-weight: bold; }
+.wr-actor .enc-fill { position: absolute; top: 0; bottom: 0; left: 0; z-index: 1; background: color-mix(in srgb, var(--wr-gold) 22%, transparent); pointer-events: none; }
+.wr-actor .enc-needle { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; margin-left: -1px; background: var(--wr-gold-bright); box-shadow: 0 0 3px var(--wr-gold-bright); pointer-events: none; }
+.wr-actor .enc-ticks { position: relative; height: 0.85rem; font-size: 0.64rem; color: var(--wr-text-dim); }
+.wr-actor .enc-tick { position: absolute; top: 0.05rem; transform: translateX(-50%); white-space: nowrap; }
+.wr-actor .enc-tick:first-child { transform: none; }
+.wr-actor .enc-tick:last-child { transform: translateX(-100%); }
+.wr-actor .enc-note { margin: 0; }
+.wr-actor .enc-bar.over-capacity .enc-track { border-color: var(--wr-failure); }
+.wr-actor .enc-bar.over-capacity .enc-fill { background: color-mix(in srgb, var(--wr-failure) 30%, transparent); }
+.wr-actor .enc-bar.over-capacity .enc-needle { left: auto !important; right: 0; background: var(--wr-failure); box-shadow: 0 0 3px var(--wr-failure); }
+.wr-actor .enc-bar.over-capacity .enc-now strong { color: var(--wr-failure); }
+/* A small ^ under the needle, pointing up at the load. */
+.wr-actor .enc-pointer { position: absolute; top: 0; z-index: 1; width: 0; height: 0; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid var(--wr-gold-bright); pointer-events: none; }
+.wr-actor .enc-bar.over-capacity .enc-pointer { left: auto !important; right: 0; margin-left: 0; border-bottom-color: var(--wr-failure); }
