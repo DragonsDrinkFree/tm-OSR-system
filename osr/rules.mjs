@@ -21,7 +21,12 @@ import {
 import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
   hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, archiveLink, equipmentOf, EQUIPMENT_MODES,
+  primeRequisitesOf, primePercentOf, hasPrimeStep,
 } from './shared/builder.js';
+import {
+  newCamp, SEASONS, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, DIFFICULTIES, splitWood, choiceFits, burnPlan, firewoodOf, beddingOf, matchesRef,
+  sleepDifficulty, sleepCheck, bedRoom,
+} from './shared/activities.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
 
@@ -176,8 +181,8 @@ const heldDoc = (id) => {
   return it;
 };
 /** Post a card, roll on it, then mark it with a success/failure badge. */
-function rolledCard(card, rolls, judge) {
-  const { messageId } = tavern.chat.card(card);
+function rolledCard(card, rolls, judge, opts) {
+  const { messageId } = opts ? tavern.chat.card(card, opts) : tavern.chat.card(card);
   const results = rolls.map((r) => tavern.rolls.onCard(messageId, r));
   if (judge) {
     const verdict = judge(results);
@@ -831,8 +836,9 @@ function awardXp(party, monster, { treasure: withTreasure = true, label = '' } =
   const logged = logToSession(`**Experience awarded:** ${total} XP${label ? ` for ${label}` : withTreasure ? ` (${treasure} from treasure, ${monster} from creatures)` : ''}. `
     + split.map((s) => `${s.name} ${s.xp}`).join(' · '), ['xp', ...split.map((s) => characterTag(s.name))], party.id);
   const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster, total, split, marked, ...(label ? { label } : {}) };
-  const key = `ledger.${party.id}`;
-  tavern.store.set(key, [...(tavern.store.get(key) ?? []), entry].slice(-100));
+  // By party, inside the area: a party's id isn't always a store key (core allows letters, digits, _).
+  const all = tavern.store.get('ledger') ?? {};
+  tavern.store.set('ledger', { ...all, [party.id]: [...(all[party.id] ?? []), entry].slice(-100) });
   const subtitle = withTreasure ? `${total} XP: ${treasure} from treasure, ${monster} from creatures.` : `${total} XP${label ? ` for ${label}` : ''}.`;
   tavern.chat.card({ title: 'Experience awarded', subtitle, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
   return entry;
@@ -1556,9 +1562,27 @@ tavern.actions.register('builder-pick', (ctx) => {
   if (locked) return locked;
   const option = optionsOnOffer(builderConfig(), kind === 'class' ? 'osr.class' : 'osr.ancestry').find((o) => o.key === ctx.args.key);
   if (!option) return { error: `That ${kind} isn't on offer.` };
+  if (kind === 'class' && draft.class !== option.key) {
+    // The class's prime requisites, read from its archive entry now; the player types the % next.
+    let entry = null;
+    try { entry = tavern.archives.get({ archive: option.archive, entry: option.entry }); } catch { entry = null; }
+    draft.prime = { abilities: primeRequisitesOf(entry?.data?.primeRequisites), value: null };
+  }
   draft[kind] = option.key;
   saveDraft(ctx.user.id, draft);
   return { ok: true };
+});
+
+/** The player's Prime Requisite XP %, as their rules give it for the class's prime requisites. Until the character is made. */
+tavern.actions.register('builder-prime', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  if (!hasPrimeStep(draft)) return { error: 'This class has no prime requisite.' };
+  const value = primePercentOf(ctx.args.value);
+  if (value === null) return { error: 'Type the Prime Requisite XP % as a number (0 for none).' };
+  draft.prime = { ...draft.prime, value };
+  saveDraft(ctx.user.id, draft);
+  return { ok: true, value };
 });
 
 tavern.actions.register('builder-hp', (ctx) => {
@@ -1569,6 +1593,7 @@ tavern.actions.register('builder-hp', (ctx) => {
   const config = builderConfig();
   const cls = draft.class ? config.options[draft.class] : null;
   if (!scores || !cls) return { error: 'Settle the scores and pick a class first.' };
+  if (draftStep(draft) === 'prime') return { error: 'Set the Prime Requisite XP % first.' };
   const die = hitDieFormula(cls.hitDice);
   const mod = getModifier(scores.con);
   const rolled = config.hp.rule === 'max' ? hitDieMax(die)
@@ -1760,6 +1785,7 @@ tavern.actions.register('builder-finish', (ctx) => {
   const data = {
     abilities: Object.fromEntries(ABILITY_KEYS.map((k) => [k, { value: scores[k], bonus: 0 }])),
     hp: { value: draft.hp.total, max: draft.hp.total },
+    ...(hasPrimeStep(draft) ? { xp: { pending: 0, primeRequisite: draft.prime.value } } : {}),
   };
   const made = makeOwnedCharacter(user, name, data);
   if (made.error) return made;
@@ -1795,6 +1821,7 @@ tavern.actions.register('builder-finish', (ctx) => {
   tavern.chat.card({ title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
     rows: [
       { label: '', value: ABILITY_KEYS.map((k) => `${ABILITY_ABBR[k]} ${scores[k]}`).join(' · ') }, { label: 'Hit points', value: String(draft.hp.total) },
+      ...(hasPrimeStep(draft) ? [{ label: 'Prime Requisite', value: `${draft.prime.abilities.map((k) => ABILITY_ABBR[k]).join(', ')} · ${signed(draft.prime.value)}% XP` }] : []),
       ...(got.length ? [{ label: 'Starting with', value: got.join(', ') }] : []),
       ...(mode === 'buy' ? [{ label: 'Equipment', value: 'Buys it with starting gold', tone: 'warning' }] : []),
       ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : []),
@@ -1825,5 +1852,527 @@ tavern.actions.register('builder-discard', (ctx) => {
   const ownGm = target === ctx.user.id && ctx.user.role === 'gm';
   if (!ownGm) spendAllowance(target, true);
   saveDraft(target, null);
+  return { ok: true };
+});
+
+// ---- Activities (shared/activities.js; the party sheet's Activities tab) ----
+// A party's activity under way lives in the store's `activities` area, by the party's id. Only
+// these actions write it, so a page can't change a roll or move someone else's character. A
+// player acts for the characters they can change (worked out when the activity starts); the GM
+// for anyone. Camping is the first: the `camp` action, with `op` saying what to do.
+// By party, inside the area: a party's id isn't always a store key (core allows letters, digits, _).
+const campOf = (partyId) => tavern.store.get('activities')?.[partyId] ?? null;
+function saveCamp(partyId, camp) {
+  const { [partyId]: _old, ...rest } = tavern.store.get('activities') ?? {};
+  tavern.store.set('activities', camp ? { ...rest, [partyId]: camp } : rest);
+}
+const isGm = (ctx) => ctx.user.role === 'gm';
+const personIn = (camp, id) => camp.people.find((p) => p.id === id) ?? null;
+const nameOfPerson = (camp, id) => personIn(camp, id)?.name ?? 'someone';
+const mayAct = (ctx, person) => isGm(ctx) || !!person?.owners?.includes(ctx.user.id);
+const actorOfPerson = (person) => (person && person.kind !== 'helper' ? tavern.documents.get(person.id) : null);
+/** Everything a person carries, however deep (none for a helper). */
+function carried(person) {
+  if (!person || person.kind === 'helper') return [];
+  const ids = tavern.documents.list({ parentId: person.id, depth: 'all' }).map((x) => x.id);
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...tavern.documents.getMany(ids.slice(i, i + 100)));
+  return out.filter(Boolean);
+}
+const quantityOf = (item) => (item?.data && 'quantity' in item.data ? Math.max(0, Number(item.data.quantity) || 0) : 1);
+/** Use up `n` of an item: less quantity, or gone at none. */
+function useUp(item, n) {
+  const left = quantityOf(item) - n;
+  if (left > 0 && 'quantity' in (item.data ?? {})) tavern.documents.update(item.id, [{ op: 'set', path: 'quantity', value: left }]);
+  else tavern.documents.delete(item.id);
+}
+
+/** The party's members and retainers (characters or creatures), and who may act for each. */
+function campPeople(party) {
+  const ids = [...new Set([...(party.data.members ?? []), ...(party.data.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)])];
+  const docs = ids.length ? tavern.documents.getMany(ids).filter((d) => d && ['osr.character', 'osr.creature'].includes(d.type)) : [];
+  let players = [];
+  try { players = (tavern.members.list({ role: 'player', limit: 100 })?.members ?? []).map((m) => m.id); } catch { players = []; }
+  return docs.map((d) => {
+    let access = {};
+    try { access = players.length ? tavern.documents.accessOf(d.id, players) ?? {} : {}; } catch { access = {}; }
+    return { id: d.id, name: d.name, kind: d.type === 'osr.creature' ? 'creature' : 'character', owners: players.filter((m) => ['edit', 'owner'].includes(access[m])) };
+  });
+}
+
+/** A character's card speaks as them (TM F55), so their name is on it; a helper's as the party. */
+const speakAs = (person) => (person && person.kind !== 'helper' ? { as: person.id } : undefined);
+
+/**
+ * How a person rolls one of an activity's checks (an ability score, or an ability they have by
+ * name): its formula and label, a line for the card, and how a total is judged (`ok`, `crit` for
+ * a natural failure). A helper or a creature without scores counts as 10 (+0).
+ */
+function checkPlan(person, actor, check, modifier) {
+  const mod = (Number(modifier) || 0) + (Number(check.modifier) || 0);
+  if (check.kind === 'ability') {
+    const item = actor ? heldDocs(actor.id, 'osr.ability').find((a) => a.name.trim().toLowerCase() === check.ability.trim().toLowerCase()) : null;
+    if (!item || !item.data.formula) return { error: `${person.name} has no ${check.ability || 'such'} ability to roll.` };
+    const a = item.data;
+    const bonus = (a.modifier ? actor.derived?.abilities?.[a.modifier]?.mod ?? 0 : 0) + mod;
+    const t = Number(a.target) || 0;
+    const lte = a.comparison === 'lte';
+    const sides = Number(/d(\d+)/i.exec(a.formula)?.[1]) || 6;
+    return {
+      formula: bonus ? `${a.formula} + ${bonus}` : a.formula, label: item.name, detail: `${item.name}${bonus ? ` ${signed(bonus)}` : ''}`,
+      judge: (total) => {
+        const ok = lte ? total <= t : total >= t;
+        const crit = !ok && total - bonus === (lte ? sides : 1);
+        return { ok, crit, need: `${lte ? '≤' : '≥'} ${t}`, text: ok ? 'Success' : crit ? 'Failure (natural)' : 'Failure' };
+      },
+    };
+  }
+  const a = actor?.derived?.abilities?.[check.score] ?? { effective: 10, mod: 0 };
+  const spec = checkSpec(homebrew().checkRules, { score: a.effective, mod: a.mod }, mod);
+  const parts = [spec.rules === 'dolmenwood' ? `${ABILITY_ABBR[check.score]} ${signed(a.mod)}` : `${ABILITY_ABBR[check.score]} ${a.effective}`, mod ? `Modifier ${signed(mod)}` : ''].filter(Boolean);
+  return {
+    formula: spec.formula, label: check.label, detail: parts.join(' · '),
+    judge: (total) => {
+      const ok = checkPassed(spec, total);
+      const crit = !ok && total - spec.bonus === spec.autoFail;
+      return { ok, crit, need: `Needs ${spec.need}`, text: ok ? 'Success' : crit ? `Failure (natural ${spec.autoFail})` : 'Failure' };
+    },
+  };
+}
+const verdictRow = (v, label = v.need) => ({ label, value: v.text, tone: v.ok ? 'success' : 'danger' });
+
+/** One person's check on a card of their own, spoken as them. */
+function personCheck(person, check, modifier, title) {
+  const plan = checkPlan(person, actorOfPerson(person), check, modifier);
+  if (plan.error) return plan;
+  let out = { ok: false, crit: false };
+  rolledCard({ title, subtitle: `${person.name} · ${plan.detail}` }, [{ formula: plan.formula, label: plan.label }], ([r]) => {
+    out = plan.judge(r.total);
+    return { tone: out.ok ? 'success' : 'danger', rows: [verdictRow(out)] };
+  }, speakAs(person));
+  return out;
+}
+/** A saving throw for a person, spoken as them (a helper has none: it fails). */
+function personSave(person, key, title) {
+  const actor = actorOfPerson(person);
+  const target = actor?.derived?.saves?.[key];
+  if (target == null) return { ok: false, none: true };
+  const always = actor.derived.saveBonuses?.[key]?.always ?? 0;
+  let ok = false;
+  rolledCard({ title, subtitle: `${person.name} · ${SAVES[key] ?? key} save · Target ${target}` }, [{ formula: always ? `${die()} + ${always}` : die(), label: `${SAVES[key] ?? key} save` }], ([r]) => {
+    ok = r.total >= target;
+    return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }] };
+  }, speakAs(person));
+  return { ok };
+}
+
+/** Award gathered firewood: the pieces as items onto the gatherer. Names and counts for the card. */
+function awardWood(person, camping, pieces) {
+  const got = [];
+  for (const { index, count } of pieces) {
+    const w = camping.firewood[index];
+    if (!w || count < 1) continue;
+    try { bringOnto(person.id, w.ref, count); got.push({ name: w.name, count }); }
+    catch (e) { tavern.chat.post(`Couldn't give ${person.name} ${count} × ${w.name}: ${e?.message ?? e}`); }
+  }
+  return got;
+}
+
+/** The bedrolls and tents the party carries now, and how many each holds. */
+function campBedding(camp, camping) {
+  const out = [];
+  for (const p of camp.people) {
+    for (const item of carried(p)) {
+      const b = beddingOf(camping, item);
+      if (b) out.push({ item: item.id, carrier: p.id, name: item.name, kind: b.kind, capacity: b.occupants * Math.max(1, quantityOf(item)) });
+    }
+  }
+  return out;
+}
+
+const pieceList = (got) => got.map((g) => `${g.count} × ${g.name}`).join(', ');
+const nightFire = (camp, camping) => !!camp.fire.result?.ok && camp.fire.result.hours >= camping.fireHours;
+const hasFire = (camp) => !!camp.fire.result?.ok && camp.fire.result.hours > 0;
+
+const CAMP_OPS = {
+  start(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM starts camp.' };
+    if (camp) return { error: 'This party is already doing something: end it first.' };
+    const people = campPeople(party);
+    if (!people.length) return { error: 'The party has no members.' };
+    const next = newCamp({ people, season: ctx.args.season, wood: ctx.args.wood, fireChance: ctx.args.fireChance }, camping);
+    tavern.chat.card({ title: 'Making camp', subtitle: party.name, rows: [{ label: 'Season', value: SEASONS[next.season] }, { label: 'Wood', value: camping.woodConditions.find((c) => c.key === next.wood)?.label ?? '' }] });
+    return { camp: next };
+  },
+  end(ctx) {
+    if (!isGm(ctx)) return { error: 'Only the GM cancels or finishes camp.' };
+    return { camp: null };
+  },
+  conditions(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM sets the conditions.' };
+    if (ctx.args.season in SEASONS) camp.season = ctx.args.season;
+    if (camping.woodConditions.some((c) => c.key === ctx.args.wood)) camp.wood = ctx.args.wood;
+    if (ctx.args.fireChance !== undefined) camp.fireChance = Math.min(6, Math.max(1, Math.trunc(Number(ctx.args.fireChance)) || 6));
+    return { camp };
+  },
+  stage(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM moves the camp on.' };
+    const to = ctx.args.to;
+    if (!STAGE_ORDER.includes(to) || to === 'done') return { error: 'No such stage.' };
+    if (to !== 'setup' && !camp.setup.resolved) return { error: 'Finish setup first (Resolve setup).' };
+    if (to === 'sleep') camp.sleep.bedding = campBedding(camp, camping);
+    camp.stage = to;
+    return { camp };
+  },
+  helper(ctx, party, camp) {
+    if (!isGm(ctx)) return { error: 'Only the GM adds helpers.' };
+    const name = String(ctx.args.name ?? '').trim().slice(0, 80);
+    if (!name) return { error: 'Give the helper a name.' };
+    camp.people.push({ id: `helper-${Date.now().toString(36)}`, name, kind: 'helper', owners: [] });
+    return { camp };
+  },
+  unhelper(ctx, party, camp) {
+    if (!isGm(ctx)) return { error: 'Only the GM removes helpers.' };
+    const p = personIn(camp, ctx.args.person);
+    if (p?.kind !== 'helper') return { error: 'Not a helper.' };
+    camp.people = camp.people.filter((x) => x !== p);
+    delete camp.setup.tasks[p.id]; delete camp.camp.tasks[p.id];
+    camp.watch.order = camp.watch.order.filter((x) => x !== p.id);
+    return { camp };
+  },
+  task(ctx, party, camp) {
+    const p = personIn(camp, ctx.args.person);
+    if (!p) return { error: 'Not in the camp.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours to move.` };
+    const task = ctx.args.task || null;
+    if (camp.stage === 'setup') {
+      if (camp.setup.resolved) return { error: 'Setup is done.' };
+      if (task && !(task in SETUP_TASKS)) return { error: 'Not a setup task.' };
+      if (task) camp.setup.tasks[p.id] = task; else delete camp.setup.tasks[p.id];
+      return { camp };
+    }
+    if (camp.stage === 'camp') {
+      if (task && !(task in CAMP_TASKS)) return { error: 'Not a camp activity.' };
+      const done = { fire: camp.fire.result, cook: camp.camp.cookResult, camaraderie: camp.camp.entertainResult };
+      const had = camp.camp.tasks[p.id];
+      if (had && done[had]) return { error: `${p.name} has already done that.` };
+      if (task) {
+        const other = Object.entries(camp.camp.tasks).find(([id, t]) => t === task && id !== p.id);
+        if (other) return { error: `${personIn(camp, other[0])?.name ?? 'Someone'} is already doing that.` };
+        camp.camp.tasks[p.id] = task;
+      } else delete camp.camp.tasks[p.id];
+      if (had === 'cook' && task !== 'cook') camp.camp.cook = null;
+      return { camp };
+    }
+    return { error: 'Nothing to assign now.' };
+  },
+  'resolve-setup'(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM resolves setup.' };
+    if (camp.setup.resolved) return { error: 'Setup is done.' };
+    const tasks = camp.setup.tasks;
+    if (!Object.values(tasks).includes('campsite')) return { error: 'Someone has to prepare the campsite.' };
+    const cond = camping.woodConditions.find((c) => c.key === camp.wood) ?? { label: '', modifier: 0 };
+    const formula = cond.modifier ? `${camping.woodDie} ${cond.modifier < 0 ? '-' : '+'} ${Math.abs(cond.modifier)}` : camping.woodDie;
+    const items = camping.firewood.some((w) => w.gather);
+    // One card for the camp, spoken by the party, with each gatherer's roll on it, rolled as them
+    // (an action's calls are few: one card, not one each).
+    const { messageId } = tavern.chat.card({ title: 'Camp set up', subtitle: `${party.name}${cond.modifier ? ` · ${cond.label} ${signed(cond.modifier)}` : ''}` });
+    for (const p of camp.people) {
+      const task = tasks[p.id];
+      if (task !== 'firewood') { if (task) camp.setup.results[p.id] = { task }; continue; }
+      const hours = Math.max(0, tavern.rolls.onCard(messageId, { formula, label: `${p.name}: hours of wood`, ...speakAs(p) }).total);
+      const result = { task, hours };
+      if (p.kind === 'helper' || !items) { camp.fire.loose += hours; result.loose = true; } else {
+        const pieces = splitWood(camping, hours);
+        if (pieces === null) result.pending = true; else result.got = awardWood(p, camping, pieces);
+      }
+      camp.setup.results[p.id] = result;
+    }
+    camp.setup.resolved = true;
+    camp.stage = 'camp';
+    const rows = camp.people.filter((p) => tasks[p.id]).map((p) => {
+      const r = camp.setup.results[p.id];
+      const what = r.task === 'firewood' ? `${r.hours} hours of wood${r.got?.length ? `: ${pieceList(r.got)}` : r.pending ? ' (to choose)' : r.loose ? ' (to the fire)' : ''}` : SETUP_TASKS[r.task];
+      return { label: p.name, value: what };
+    });
+    tavern.chat.updateCard(messageId, { rows });
+    return { camp };
+  },
+  'take-wood'(ctx, party, camp, camping) {
+    const p = personIn(camp, ctx.args.person);
+    const r = p && camp.setup.results[p.id];
+    if (!r?.pending) return { error: 'No wood to choose.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    const picks = (ctx.args.picks ?? []).map((x) => ({ index: Math.trunc(Number(x.index)), count: Math.trunc(Number(x.count)) || 0 })).filter((x) => x.count > 0);
+    if (!choiceFits(camping, r.hours, picks)) return { error: `That's more than ${r.hours} hours of wood.` };
+    r.got = awardWood(p, camping, picks);
+    delete r.pending;
+    return { camp };
+  },
+  offer(ctx, party, camp, camping) {
+    if (camp.stage !== 'camp' || camp.fire.result) return { error: 'Wood is offered before the fire is built.' };
+    const p = personIn(camp, ctx.args.carrier);
+    if (!p) return { error: 'Not in the camp.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name}'s things aren't yours to offer.` };
+    const item = carried(p).find((i) => i.id === ctx.args.item);
+    const w = item && firewoodOf(camping, item);
+    if (!w) return { error: 'That isn\'t firewood.' };
+    const count = Math.min(quantityOf(item), Math.max(0, Math.trunc(Number(ctx.args.count)) || 0));
+    camp.fire.offered = camp.fire.offered.filter((o) => o.item !== item.id);
+    if (count > 0) camp.fire.offered.push({ carrier: p.id, item: item.id, name: item.name, hours: w.hours, count });
+    return { camp };
+  },
+  'build-fire'(ctx, party, camp, camping) {
+    if (camp.stage !== 'camp') return { error: 'Not now.' };
+    if (camp.fire.result) return { error: 'The fire has been tried.' };
+    const builderId = Object.entries(camp.camp.tasks).find(([, t]) => t === 'fire')?.[0];
+    const p = personIn(camp, builderId);
+    if (!p) return { error: 'No one is building the fire.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    const offered = [...camp.fire.offered.map((o) => ({ key: o.item, hours: o.hours, count: o.count })), ...(camp.fire.loose ? [{ key: 'loose', hours: 1, count: camp.fire.loose }] : [])];
+    const want = Math.max(1, Math.trunc(Number(ctx.args.hours)) || camping.fireHours);
+    const plan = burnPlan(offered, want);
+    if (!plan.hours) return { error: 'No wood has been offered.' };
+    let ok = false;
+    rolledCard({ title: 'Building a fire', subtitle: `${p.name} · ${camp.fireChance}-in-6` }, [{ formula: '1d6', label: 'Fire' }], ([r]) => {
+      ok = r.total <= camp.fireChance;
+      return { tone: ok ? 'success' : 'danger', rows: [{ label: `${camp.fireChance}-in-6`, value: ok ? `Lit: ${plan.hours} hours of fuel` : 'It won\'t catch', tone: ok ? 'success' : 'danger' }] };
+    });
+    if (ok) {
+      for (const b of plan.burn) {
+        if (b.key === 'loose') { camp.fire.loose -= b.count; continue; }
+        const item = tavern.documents.get(b.key);
+        if (item) useUp(item, b.count);
+        const o = camp.fire.offered.find((x) => x.item === b.key);
+        if (o) o.count -= b.count;
+      }
+      camp.fire.offered = camp.fire.offered.filter((o) => o.count > 0);
+    }
+    camp.fire.result = { ok, hours: ok ? plan.hours : 0, by: p.id };
+    return { camp };
+  },
+  // Cooking: anyone offers food their characters carry to the larder; the cook picks what goes in.
+  'larder-offer'(ctx, party, camp) {
+    if (camp.stage !== 'camp' || camp.camp.cookResult) return { error: 'Not now.' };
+    const larder = camp.camp.larder ?? [];
+    const wanted = Array.isArray(ctx.args.items) ? ctx.args.items.slice(0, 40) : [];
+    const byCarrier = new Map();
+    for (const w of wanted) {
+      const p = personIn(camp, w.carrier);
+      if (!p || p.kind === 'helper') return { error: 'Not in the camp.' };
+      if (!mayAct(ctx, p)) return { error: `${p.name}'s things aren't yours to offer.` };
+      if (!byCarrier.has(p.id)) byCarrier.set(p.id, carried(p));
+      const item = byCarrier.get(p.id).find((i) => i.id === w.item);
+      if (!item) return { error: `${p.name} doesn't have that.` };
+      if (!larder.some((x) => x.item === item.id)) larder.push({ carrier: p.id, item: item.id, name: item.name });
+    }
+    camp.camp.larder = larder;
+    return { camp };
+  },
+  'larder-take'(ctx, party, camp) {
+    if (camp.camp.cookResult) return { error: 'Supper is made.' };
+    const entry = (camp.camp.larder ?? []).find((x) => x.item === ctx.args.item);
+    if (!entry) return { error: 'Not in the larder.' };
+    if (!mayAct(ctx, personIn(camp, entry.carrier))) return { error: "That isn't yours to take back." };
+    camp.camp.larder = camp.camp.larder.filter((x) => x !== entry);
+    if (camp.camp.cook?.items?.some((x) => x.item === entry.item)) camp.camp.cook = null;
+    return { camp };
+  },
+  'cook-pick'(ctx, party, camp) {
+    const cookId = Object.entries(camp.camp.tasks).find(([, t]) => t === 'cook')?.[0];
+    const cook = personIn(camp, cookId);
+    if (!cook || camp.camp.cookResult) return { error: 'No one is cooking now.' };
+    if (!mayAct(ctx, cook)) return { error: `${cook.name} is the cook: their player picks.` };
+    const ids = new Set(Array.isArray(ctx.args.items) ? ctx.args.items : []);
+    const items = (camp.camp.larder ?? []).filter((x) => ids.has(x.item));
+    camp.camp.cook = items.length ? { items, approved: false } : null;
+    return { camp };
+  },
+  'cook-approve'(ctx, party, camp) {
+    if (!isGm(ctx)) return { error: 'Only the GM says what can be cooked.' };
+    if (!camp.camp.cook) return { error: 'Nothing to cook yet.' };
+    if (ctx.args.ok) camp.camp.cook.approved = true; else camp.camp.cook = null;
+    return { camp };
+  },
+  cook(ctx, party, camp, camping) {
+    const cookId = Object.entries(camp.camp.tasks).find(([, t]) => t === 'cook')?.[0];
+    const p = personIn(camp, cookId);
+    if (!p || camp.camp.cookResult) return { error: 'No one is cooking now.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    if (!hasFire(camp)) return { error: 'Cooking needs a fire.' };
+    const food = camp.camp.cook;
+    if (!food?.items?.length) return { error: 'Pick what goes in first.' };
+    if (!food.approved) return { error: 'The GM approves what\'s cooked first.' };
+    const check = camping.cooking.checks.find((c) => c.key === ctx.args.check) ?? camping.cooking.checks[0];
+    if (!check) return { error: 'Home Brew has no cooking check.' };
+    const dish = food.items.map((x) => x.name).join(', ');
+    const r = personCheck(p, check, 0, `Cooking: ${dish}`);
+    if (r.error) return r;
+    // One of each ingredient goes into the pot, whatever comes of it.
+    const used = tavern.documents.getMany(food.items.map((x) => x.item));
+    for (const item of used) if (item) useUp(item, 1);
+    camp.camp.larder = (camp.camp.larder ?? []).filter((x) => !food.items.some((f) => f.item === x.item));
+    const result = { ok: r.ok, crit: r.crit, by: p.id };
+    if (r.ok) camp.bonus.all += camping.cooking.bonus;
+    else if (r.crit) result.ruined = !personSave(p, camping.cooking.critSave, 'Cooking gone wrong').ok;
+    camp.camp.cookResult = result;
+    tavern.chat.card({ title: r.ok ? 'A hearty supper' : result.ruined ? 'Supper is ruined' : 'A palatable supper', subtitle: `${p.name} · ${dish}`,
+      rows: [{ label: '', value: r.ok ? `Everyone ${signed(camping.cooking.bonus)} to rest` : result.ruined ? 'Burnt, spilled or inedible: the ingredients are wasted. Those with nothing else to eat go hungry.' : 'Nothing comes of it.' }] }, speakAs(p));
+    return { camp };
+  },
+  entertain(ctx, party, camp, camping) {
+    const id = Object.entries(camp.camp.tasks).find(([, t]) => t === 'camaraderie')?.[0];
+    const p = personIn(camp, id);
+    if (!p || camp.camp.entertainResult) return { error: 'No one is entertaining now.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    const fire = hasFire(camp);
+    if (!fire && !camping.camaraderie.withoutFire) return { error: 'Camaraderie needs a fire.' };
+    const check = camping.camaraderie.checks.find((c) => c.key === ctx.args.check) ?? camping.camaraderie.checks[0];
+    if (!check) return { error: 'Home Brew has no camaraderie check.' };
+    const r = personCheck(p, check, fire ? 0 : camping.camaraderie.withoutFirePenalty, `Camaraderie: ${check.label}`);
+    if (r.error) return r;
+    const result = { ok: r.ok, crit: r.crit, by: p.id, check: check.key };
+    if (r.ok) camp.bonus.all += camping.camaraderie.bonus;
+    else if (r.crit && !personSave(p, camping.camaraderie.critSave, 'Falling flat').ok) {
+      result.ridiculed = true;
+      camp.bonus.own[p.id] = (camp.bonus.own[p.id] ?? 0) + camping.camaraderie.failPenalty;
+    }
+    camp.camp.entertainResult = result;
+    tavern.chat.card({ title: r.ok ? 'Spirits lifted' : 'It falls flat', subtitle: p.name,
+      rows: [{ label: '', value: r.ok ? `Everyone ${signed(camping.camaraderie.bonus)} to rest` : result.ridiculed ? `Ridicule and discord: ${p.name} ${signed(camping.camaraderie.failPenalty)} to rest` : 'Nothing comes of it.' }] });
+    return { camp };
+  },
+  watches(ctx, party, camp) {
+    const mine = camp.people.some((p) => mayAct(ctx, p));
+    if (!mine) return { error: 'You have no one in the camp.' };
+    const ids = new Set(camp.people.map((p) => p.id));
+    camp.watch.order = [...new Set((ctx.args.order ?? []).filter((id) => ids.has(id)))];
+    return { camp };
+  },
+  encounter(ctx, party, camp) {
+    if (!isGm(ctx)) return { error: 'Only the GM checks for wandering monsters.' };
+    const order = camp.watch.order;
+    if (ctx.args.mode === 'none') camp.watch.encounter = { none: true };
+    else if (ctx.args.mode === 'clear') camp.watch.encounter = null;
+    else {
+      if (!order.length) return { error: 'Set the watches first.' };
+      const { totals: [n] } = rolledCard({ title: 'Wandering monster', subtitle: party.name }, [{ formula: `1d${order.length}`, label: 'Which watch' }]);
+      camp.watch.encounter = { watch: n - 1, person: order[n - 1] };
+    }
+    return { camp };
+  },
+  bed(ctx, party, camp) {
+    if (camp.stage !== 'sleep' || camp.sleep.results) return { error: 'Not now.' };
+    const p = personIn(camp, ctx.args.person);
+    if (!p || p.kind === 'helper') return { error: 'Not sleeping here.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    const place = { ...(camp.sleep.places[p.id] ?? {}) };
+    for (const kind of ['bedroll', 'tent']) {
+      if (!(kind in ctx.args)) continue;
+      const id = ctx.args[kind] || null;
+      if (!id) { delete place[kind]; continue; }
+      const b = (camp.sleep.bedding ?? []).find((x) => x.item === id && x.kind === kind);
+      if (!b) return { error: `That isn't a ${kind} the party has.` };
+      // Its carrier keeps a place in it unless they've lent it out.
+      const room = bedRoom(camp, b, p.id);
+      if (!room.ok) return { error: room.reserved ? `${b.name} is ${nameOfPerson(camp, b.carrier)}'s, and the place left is theirs unless they lend it out.` : `${b.name} is full.` };
+      place[kind] = id;
+    }
+    camp.sleep.places[p.id] = place;
+    return { camp };
+  },
+  /** Lend a bedroll or tent out (its carrier's place goes to whoever takes it), or keep it again. */
+  lend(ctx, party, camp) {
+    if (camp.stage !== 'sleep' || camp.sleep.results) return { error: 'Not now.' };
+    const b = (camp.sleep.bedding ?? []).find((x) => x.item === ctx.args.item);
+    if (!b) return { error: 'Not bedding the party has.' };
+    const owner = personIn(camp, b.carrier);
+    if (!mayAct(ctx, owner)) return { error: `Only ${owner?.name ?? 'its carrier'}'s player lends it out.` };
+    const lent = { ...(camp.sleep.lent ?? {}) };
+    if (ctx.args.lent) lent[b.item] = true;
+    else {
+      delete lent[b.item];
+      // Taking it back: there has to be room for its carrier again.
+      if (!bedRoom(camp, b, b.carrier).ok) {
+        return { error: `${b.name} is full: someone has to move out before ${owner.name} keeps it back.` };
+      }
+    }
+    camp.sleep.lent = lent;
+    return { camp };
+  },
+  sleep(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM says when the camp sleeps.' };
+    if (camp.stage !== 'sleep' || camp.sleep.results) return { error: 'Not now.' };
+    const fire = nightFire(camp, camping);
+    // An action may make 50 calls, so the whole party is one card (spoken by the party, each
+    // character's check rolled on it) and batched changes, not a card and an update each.
+    const sleepers = camp.people.filter((x) => x.kind !== 'helper');
+    const actors = new Map(tavern.documents.getMany(sleepers.map((p) => p.id)).filter(Boolean).map((a) => [a.id, a]));
+    const { messageId } = tavern.chat.card({ title: 'Morning', subtitle: `${party.name} · ${fire ? 'a fire through the night' : 'no fire through the night'}` });
+    const CON = { kind: 'score', score: 'con', label: 'Constitution', modifier: 0 };
+    const nights = sleepers.map((p) => {
+      const place = camp.sleep.places[p.id] ?? {};
+      const difficulty = sleepDifficulty(camping, { fire, bedroll: !!place.bedroll, tent: !!place.tent, season: camp.season });
+      const how = sleepCheck(camping, difficulty, camp.bonus.all + (camp.bonus.own[p.id] ?? 0));
+      let ok = how.mode === 'pass';
+      if (how.mode === 'check') {
+        const plan = checkPlan(p, actors.get(p.id), CON, how.modifier);
+        ok = plan.judge(tavern.rolls.onCard(messageId, { formula: plan.formula, label: `${p.name}: ${DIFFICULTIES[difficulty]}${how.modifier ? ` ${signed(how.modifier)}` : ''}`, ...speakAs(p) }).total).ok;
+      }
+      return { p, actor: actors.get(p.id), difficulty, ok, healed: 0 };
+    });
+    // Healing: a number, or rolled once for each who rested.
+    const rested = nights.filter((n) => n.ok && n.actor);
+    let heals = [];
+    if (/^\s*\d+\s*$/.test(camping.restHeal)) heals = rested.map(() => Number(camping.restHeal));
+    else if (rested.length) { try { heals = tavern.rolls.evaluateMany(rested.map(() => camping.restHeal)).map((r) => Math.max(0, Math.trunc(r?.total ?? 0))); } catch { heals = []; } }
+    rested.forEach((n, i) => { const hp = n.actor.data?.hp ?? {}; n.healed = Math.max(0, Math.min(heals[i] ?? 0, (Number(hp.max) || 0) - (Number(hp.value) || 0))); });
+    const healing = rested.filter((n) => n.healed);
+    if (healing.length) tavern.documents.updateMany(healing.map((n) => ({ id: n.actor.id, change: [{ op: 'inc', path: 'hp.value', by: n.healed }] })));
+    // Exhaustion: a good night takes every copy off; a bad one adds one, up to the most.
+    if (camping.exhaustion) {
+      const gone = [];
+      const tired = [];
+      for (const n of nights.filter((x) => x.actor)) {
+        const have = carried(n.p).filter((i) => matchesRef(camping.exhaustion, i));
+        if (n.ok) gone.push(...have.map((i) => [i.id]));
+        else if (have.length < camping.exhaustionMax) tired.push(n.p);
+      }
+      if (gone.length) tavern.calls.many('documents.delete', gone);
+      const a = archiveLink(camping.exhaustion.ref);
+      if (a && tired.length) tavern.calls.many('archives.import', tired.map((p) => [a, { into: p.id }]));
+      else for (const p of tired) { try { bringOnto(p.id, camping.exhaustion.ref); } catch (e) { tavern.chat.post(`Couldn't make ${p.name} exhausted: ${e?.message ?? e}`); } }
+    }
+    const bad = nights.filter((n) => !n.ok).map((n) => n.p.name);
+    camp.sleep.results = Object.fromEntries(nights.map((n) => [n.p.id, { ok: n.ok, difficulty: n.difficulty, healed: n.healed }]));
+    camp.stage = 'done';
+    tavern.chat.updateCard(messageId, { rows: [
+      ...nights.map((n) => ({ label: n.p.name, value: `${DIFFICULTIES[n.difficulty]}: ${n.ok ? `rested${n.healed ? `, +${n.healed} HP` : ''}` : 'a bad night'}`, tone: n.ok ? 'success' : 'danger' })),
+      ...(bad.length ? [{ label: '', value: `${bad.join(', ')} slept badly${camping.exhaustion ? ' and are exhausted' : ''}. Spellcasters among them: each spell memorised or prayed for today has a 1-in-6 chance to fail, its slot left empty.`, tone: 'warning' }] : []),
+    ] });
+    return { camp };
+  },
+  hunger(ctx, party, camp, camping) {
+    if (!isGm(ctx)) return { error: 'Only the GM says who goes hungry.' };
+    if (!camping.cooking.hunger) return { error: 'Home Brew has no Hunger ability.' };
+    const p = personIn(camp, ctx.args.person);
+    if (!p || p.kind === 'helper') return { error: 'Not a character.' };
+    bringOnto(p.id, camping.cooking.hunger.ref);
+    camp.hungry = [...new Set([...(camp.hungry ?? []), p.id])];
+    return { camp };
+  },
+};
+
+tavern.actions.register('camp', (ctx) => {
+  if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
+  const camping = homebrew().activities.camping;
+  if (!camping.enabled) return { error: 'Camping is switched off (Home Brew ▸ Activities).' };
+  const op = CAMP_OPS[ctx.args.op];
+  if (!op) return { error: 'No such camp step.' };
+  const camp = campOf(ctx.doc.id);
+  if (ctx.args.op !== 'start' && !camp) return { error: 'The party isn\'t camping.' };
+  const r = op(ctx, ctx.doc, camp, camping);
+  if (r.error) return r;
+  saveCamp(ctx.doc.id, r.camp);
   return { ok: true };
 });

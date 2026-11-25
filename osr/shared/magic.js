@@ -7,6 +7,7 @@
 // key or label, so GM-defined methods behave like the shipped presets.
 import { SPELL_LEVELS, SPELL_PERIODS, slugify } from './config.js';
 import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
+import { activitiesOf } from './activities.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -101,6 +102,7 @@ export function homebrewOf(stored) {
     treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
     creatureSaves: creatureSaveTable(s.creatureSaves),
     abilityMethods: abilityMethodsOf(s.abilityMethods),
+    activities: activitiesOf(s.activities),
   };
 }
 

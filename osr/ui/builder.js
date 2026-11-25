@@ -11,7 +11,7 @@ import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
 import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
-  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf,
+  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf, hasPrimeStep, PRIME_MIN, PRIME_MAX,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
 import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
@@ -19,7 +19,7 @@ import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, change
 const S = {
   viewer: null, isGM: false, tab: 'build', hb: homebrewOf(null), stored: {}, config: builderConfigOf(null), drafts: {},
   archives: [], members: [], loadingLists: false, shut: {},
-  method: null, pick: null, assignment: null, name: '',
+  method: null, pick: null, assignment: null, name: '', prime: null, // prime: the % being typed, not yet set
   // Starting choices: tables read for the page (by ref), the player's picks before keeping them,
   // and (GM) the tables to choose from, the recipe being edited and options' own recipes.
   tables: {}, picks: {}, editing: null, own: {},
@@ -133,17 +133,37 @@ function buildView() {
   const cls = draft.class ? S.config.options[draft.class] : null;
   const hp = draft.hp;
   const hpBody = hp ? `<p class="bld-hp"><strong>${hp.total}</strong> <span class="hint">${hp.rule === 'max' ? `the most a ${esc(hp.die.replace(/^1/, ''))} rolls (${hp.rolled})` : `${esc(hp.die.replace(/^1/, ''))} rolled ${hp.rolled}`}, CON ${signed(hp.mod)}${hp.total > hp.rolled + hp.mod ? ', raised to the minimum' : ''}</span></p>`
-    : `<p class="hint">${esc(HP_RULES[S.config.hp.rule])}${S.config.hp.minimum > 1 ? `, at least ${S.config.hp.minimum}` : ''}. Rolling settles the scores, ancestry and class.</p><p class="bld-actions"><button type="button" class="bld-primary" data-action="hp"${scoresDone && cls ? '' : ' disabled'}>${S.config.hp.rule === 'max' ? 'Take hit points' : `${icon('dice-d20')} Roll hit points`}</button></p>`;
+    : `<p class="hint">${esc(HP_RULES[S.config.hp.rule])}${S.config.hp.minimum > 1 ? `, at least ${S.config.hp.minimum}` : ''}. Rolling settles the scores, ancestry and class.</p><p class="bld-actions"><button type="button" class="bld-primary" data-action="hp"${scoresDone && cls && step !== 'prime' ? '' : ' disabled'}>${S.config.hp.rule === 'max' ? 'Take hit points' : `${icon('dice-d20')} Roll hit points`}</button></p>`;
   const nameBody = `<div class="bld-name"><input type="text" data-name value="${esc(S.name)}" placeholder="The character's name" maxlength="200" /><button type="button" class="bld-primary" data-action="finish"${step === 'name' ? '' : ' disabled'}>Create character</button></div>
     <p class="hint">${S.isGM ? '' : 'Uses one of your allowance. '}The character is yours, with the ancestry and class brought in from the archive and their level 1 abilities.</p>`;
+  // The prime requisite step is there only when the class marks any, so the numbers after it shift.
+  const prime = hasPrimeStep(draft);
+  const n = (k) => k + (prime && k >= 4 ? 1 : 0);
   return `${allowance}<div class="bld-steps">
     ${scoresSection(draft)}
     ${section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone || !!hp), !!draft.ancestry, !scoresDone)}
     ${section(3, 'Class', cls ? esc(cls.name) : '', optionList('osr.class', draft.class, !scoresDone || !!hp), !!draft.class, !scoresDone)}
-    ${section(4, 'Hit points', '', hpBody, !!hp, !(scoresDone && cls))}
-    ${choicesSection(draft, 5)}
-    ${section(6, 'Name', '', nameBody, false, step !== 'name')}</div>
+    ${prime ? primeSection(draft, 4) : ''}
+    ${section(n(4), 'Hit points', '', hpBody, !!hp, !(scoresDone && cls) || step === 'prime')}
+    ${choicesSection(draft, n(5))}
+    ${section(n(6), 'Name', '', nameBody, false, step !== 'name')}</div>
     <p class="bld-discard"><a data-action="discardMine" title="Throw this character away${S.isGM ? '' : ': it uses up one of your allowance'}">${icon('trash')} Throw this character away</a></p>`;
+}
+
+// ---- Prime requisite: the class's, with the scores rolled. Nothing is worked out (games differ):
+// the player types the XP % their rules give. It can be changed until the character is made.
+function primeSection(draft, n) {
+  const { abilities, value } = draft.prime;
+  const scores = scoresOf(draft) ?? {};
+  const set = Number.isInteger(value);
+  const typed = S.prime ?? (set ? String(value) : '');
+  const chips = abilities.map((k) => `<div class="bld-roll-slot"><span class="bld-roll-label" title="${esc(ABILITIES[k])}">${ABILITY_ABBR[k]}</span><span class="bld-roll is-static"><span class="bld-roll-total">${scores[k] ?? '—'}</span><span class="bld-roll-mod">${scores[k] !== undefined ? mod(scores[k]) : ''}</span></span></div>`).join('');
+  const body = `<p class="hint">Your class's prime requisite${abilities.length > 1 ? 's' : ''}, with your rolled score${abilities.length > 1 ? 's' : ''}:</p>
+    <div class="bld-rolls">${chips}</div>
+    <div class="bld-prime"><label class="bld-num"><span>XP adjustment (%)</span><input type="number" step="1" min="${PRIME_MIN}" max="${PRIME_MAX}" value="${esc(typed)}" placeholder="0" data-prime /></label>
+      <button type="button" class="bld-primary" data-action="prime">${set ? 'Change' : 'Set'}</button>${set ? `<span class="hint">Set: ${signed(value)}%</span>` : ''}</div>
+    <p class="hint">Look up your game's rules for how the prime requisite adjusts experience (B/X: −20, −10, 0, +5 or +10% by the score; some classes look at two scores, or have their own table). Type 0 for none. It adjusts the XP each class gains as Awarded XP is distributed, and can be changed later on the character's Details tab.</p>`;
+  return section(n, 'Prime requisite', set ? `${signed(value)}% XP` : '', body, set, false);
 }
 
 // ---- Starting choices: the steps the campaign, ancestry and class have a new character do.
@@ -386,9 +406,14 @@ const ACTIONS = {
   reroll: (el) => { const args = { kind: el.dataset.kind }; if (el.dataset.kind === 'single') args.index = S.pick; S.pick = null; S.assignment = null; return runAction('builder-reroll', args); },
   pickScore: (el) => { const i = Number(el.dataset.index); S.pick = S.pick === i ? null : i; render(); },
   keep: (el) => { S.assignment = null; return runAction('builder-keep', { set: Number(el.dataset.set) }); },
-  pick: (el) => runAction('builder-pick', { kind: el.dataset.kind, key: el.dataset.key }),
+  pick: (el) => { if (el.dataset.kind === 'class') S.prime = null; return runAction('builder-pick', { kind: el.dataset.kind, key: el.dataset.key }); },
+  prime: async () => {
+    const typed = document.querySelector('[data-prime]')?.value ?? S.prime ?? '';
+    const r = await runAction('builder-prime', { value: String(typed).trim() === '' ? 0 : typed });
+    if (r?.ok) S.prime = null;
+  },
   hp: () => runAction('builder-hp', {}),
-  finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; toast('Character made.'); } },
+  finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; S.prime = null; toast('Character made.'); } },
   refreshLists,
   runStep: (el) => runAction('builder-step', { key: el.dataset.key }),
   togglePick: (el) => {
@@ -479,8 +504,14 @@ document.addEventListener('dragend', () => {
   drag = null;
   for (const z of document.querySelectorAll('.is-over, .is-dragging')) z.classList.remove('is-over', 'is-dragging');
 });
-document.addEventListener('input', (e) => { if (e.target.matches('[data-name]')) S.name = e.target.value; });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-name]')) ACTIONS.finish(); });
+document.addEventListener('input', (e) => {
+  if (e.target.matches('[data-name]')) S.name = e.target.value;
+  if (e.target.matches('[data-prime]')) S.prime = e.target.value;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('[data-name]')) ACTIONS.finish();
+  if (e.key === 'Enter' && e.target.matches('[data-prime]')) ACTIONS.prime();
+});
 document.addEventListener('change', (e) => {
   const el = e.target;
   const c = S.config;

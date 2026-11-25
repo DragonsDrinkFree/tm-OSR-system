@@ -14,7 +14,7 @@
         <button type="button" role="tab" data-tab="retainers" aria-selected="false">Retainers</button>
         <button type="button" role="tab" data-tab="travel" aria-selected="false">Travel</button>
         <button type="button" role="tab" data-tab="xp" aria-selected="false">XP &amp; Treasure</button>
-        <button type="button" role="tab" data-tab="sessions" aria-selected="false">Sessions</button>
+        <button type="button" role="tab" data-tab="activities" aria-selected="false">Activities</button>
       </nav>
 
       <section id="members" role="tabpanel">
@@ -66,18 +66,10 @@
         <h2>Past awards</h2>
         <ul id="ledger"></ul>
       </section>
-      <section id="sessions" role="tabpanel" hidden>
-        <table>
-          <thead><tr><th>Session</th><th>Status</th><th>Started</th><th>Finished</th></tr></thead>
-          <tbody id="sessions-body"></tbody>
-        </table>
-        <p class="note">This party's sessions. Click one to open it in the Sessions window, where new ones are made (with this party chosen) and started.</p>
-        <h2 id="log-title">Log</h2>
-        <ul id="session-log" class="session-log"></ul>
-        <p class="note">The latest of what happened in the session being played (Active, else the next in Prep). Experience awarded and level-ups are logged here, beside the GM's notes, pins and chat. The whole log, with its search and tags, is in the Sessions window.</p>
-      </section>
+      <section id="activities" role="tabpanel" hidden></section>
       <p id="status" class="note" role="status"></p>
     </main>
     <script src="party.js"></script>
+    <script type="module" src="activities.js"></script>
   </body>
 </html>

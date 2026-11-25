@@ -76,20 +76,28 @@ export function stepsEditor(scope, recipe, { editable = true } = {}) {
  * and every archive the viewer may browse; clicking one calls `onPick(ref)` with its reference
  * (its id, or `archive:<archive>/<entry>`) and closes.
  */
-export function pickTable(onPick, { current = '' } = {}) {
+export const pickTable = (onPick, { current = '' } = {}) => pickDocument(onPick, { current, types: ['core.table'], title: 'Choose a table', noun: 'tables' });
+
+/**
+ * A search window for documents of some types (`types`), in the campaign and every archive the
+ * viewer may browse. `onPick(ref, found)`: its reference, and `{ name, type, origin }`, where
+ * `origin` is how a copy of it is known (core's `flags.core.origin`, else the original's id).
+ */
+export function pickDocument(onPick, { current = '', types = [], title = 'Choose', noun = 'documents' } = {}) {
   let found = { campaign: [], archived: [], more: false };
   let asked = 0;
   let state = 'reading';
+  const ok = (d) => !types.length || types.includes(d.type);
   const row = (ref, name, where) => `<a class="lookup-row${ref === current ? ' is-current' : ''}" data-action="pick" data-ref="${esc(ref)}"><span class="lookup-info"><span class="lookup-name">${esc(name)}</span><span class="lookup-tags">${esc(where)}</span></span>${ref === current ? icon('check') : ''}</a>`;
   const list = () => {
     if (state === 'reading' && !found.campaign.length && !found.archived.length) return '<p class="hint">Searching…</p>';
     const rows = [...found.campaign.map((t) => row(t.id, t.name, 'This campaign')), ...found.archived.map((e) => row(`archive:${e.archive}/${e.id}`, e.name, archiveName(e.archive)))];
-    if (!rows.length) return '<p class="hint">No tables match.</p>';
+    if (!rows.length) return `<p class="hint">No ${esc(noun)} match.</p>`;
     return rows.join('') + (found.more ? '<p class="hint">More match than are shown: type more of the name.</p>' : '');
   };
   const m = modal({
-    title: 'Choose a table',
-    body: () => `<div class="lookup-body table-pick"><div class="lookup-head"><input type="search" class="lookup-search" autocomplete="off" placeholder="Search tables by name" /></div><div class="lookup-list"></div></div>`,
+    title,
+    body: () => `<div class="lookup-body table-pick"><div class="lookup-head"><input type="search" class="lookup-search" autocomplete="off" placeholder="Search ${esc(noun)} by name" /></div><div class="lookup-list"></div></div>`,
     onRender: (box) => {
       const input = box.querySelector('.lookup-search');
       const out = box.querySelector('.lookup-list');
@@ -100,17 +108,21 @@ export function pickTable(onPick, { current = '' } = {}) {
         const n = ++asked;
         state = 'reading'; draw();
         await loadArchiveNames();
-        const filter = { type: 'core.table', ...(name ? { name } : {}) };
-        const [campaign, archived] = await Promise.all([
-          tavern.documents.list(filter).then((l) => l ?? []).catch(() => []),
-          tavern.archives.search({ ...filter, limit: SHOWN }).catch(() => ({ entries: [], total: 0 })),
-        ]);
+        // One type: asked by type. Several: by name only, kept to those types here.
+        const filters = types.length === 1 ? [{ type: types[0] }] : types.map((type) => ({ type }));
+        const named = (f) => ({ ...f, ...(name ? { name } : {}) });
+        const results = await Promise.all(filters.map((f) => Promise.all([
+          tavern.documents.list(named(f)).then((l) => l ?? []).catch(() => []),
+          tavern.archives.search({ ...named(f), limit: SHOWN }).catch(() => ({ entries: [], total: 0 })),
+        ])));
         if (n !== asked) return; // a newer search is on its way
         const byName = (a, b) => a.name.localeCompare(b.name);
+        const campaign = results.flatMap(([c]) => c).filter(ok);
+        const archived = results.flatMap(([, a]) => a.entries ?? []).filter(ok);
         found = {
-          campaign: [...campaign].sort(byName).slice(0, SHOWN),
-          archived: [...(archived.entries ?? [])].sort(byName),
-          more: campaign.length > SHOWN || (archived.total ?? 0) > (archived.entries ?? []).length,
+          campaign: campaign.sort(byName).slice(0, SHOWN),
+          archived: archived.sort(byName).slice(0, SHOWN),
+          more: campaign.length > SHOWN || archived.length > SHOWN || results.some(([, a]) => (a.total ?? 0) > (a.entries ?? []).length),
         };
         state = 'done'; draw();
       };
@@ -118,10 +130,15 @@ export function pickTable(onPick, { current = '' } = {}) {
       input.focus();
       search();
     },
-    onAction: (action, el, { close }) => {
+    onAction: async (action, el, { close }) => {
       if (action !== 'pick') return;
       close();
-      onPick(el.dataset.ref);
+      const ref = el.dataset.ref;
+      const a = archiveLink(ref);
+      let doc = null;
+      try { doc = a ? await tavern.archives.get({ archive: a.archive, entry: a.entry }) : await tavern.documents.get(ref); } catch { doc = null; }
+      const id = a ? a.entry : ref;
+      onPick(ref, { name: doc?.name ?? el.querySelector('.lookup-name')?.textContent ?? '', type: doc?.type ?? '', origin: doc?.flags?.core?.origin || id });
     },
   });
   return m;

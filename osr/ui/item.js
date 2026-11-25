@@ -3,7 +3,7 @@
 // ammunition, container, spell and treasure. Markup mirrors the templates so the ported stylesheet
 // applies. Damage is one formula (the original's S/M and L split is simplified away).
 import {
-  ABILITY_ABBR, SAVES, REFRESH_PERIODS, ITEM_MATERIALS, ARMOR_TYPES, WEAPON_QUALITIES, AMMO_RECOVERABILITY, CONTAINER_KINDS,
+  ABILITIES, ABILITY_ABBR, SAVES, REFRESH_PERIODS, ITEM_MATERIALS, ARMOR_TYPES, WEAPON_QUALITIES, AMMO_RECOVERABILITY, CONTAINER_KINDS,
   CASTING_TIME_UNITS, SPELL_LEVELS, SPELL_PERIODS, ACCESS_GRADES, ABILITY_ACTIVATIONS, ABILITY_RESOLUTIONS, TARGET_COMPARISONS, ABILITY_COST_MODES,
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
@@ -154,7 +154,9 @@ const LEVEL_COLS = ['xp', 'attack', ...Object.keys(SAVES)];
 function classBody() {
   const s = d();
   const levels = s.levels ?? [];
+  const prime = new Set(s.primeRequisites ?? []);
   return `<div class="field-row"><label class="field-label">Hit Dice</label>${txt('hitDice', s.hitDice ?? 'd8', ' class="hit-dice" placeholder="d8"')}</div>
+    <div class="field-row"><label class="field-label" title="The abilities this class's XP adjustment looks at. The Character Builder shows them with the new character's scores; the player types the Prime Requisite XP % their rules give.">Prime Requisites</label><div class="multi-checks">${Object.entries(ABILITY_ABBR).map(([k, abbr]) => `<label title="${esc(ABILITIES[k])}"><input type="checkbox" data-tagset="primeRequisites" value="${k}"${chk(prime.has(k))}${dis(ed())} />${abbr}</label>`).join('')}</div></div>
     <div class="field-row"><label class="field-label">Class XP</label>${num('xp', s.xp, ' class="class-xp"')}<span class="derived">Level ${s.level ?? 1}</span></div>
     <div class="field-row"><label class="field-label">Level</label>${num('level', s.level ?? 1, ' class="class-xp" min="0"')}<span class="hint">Advanced by Level Up on the character sheet</span></div>
     <div class="field-row"><label class="field-label">Active</label><input type="checkbox" data-field="active"${chk(s.active !== false)}${dis(ed())} /></div>

@@ -266,6 +266,10 @@
 .wr-builder .bld-option.is-chosen { border-color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 16%, var(--wr-bg)); }
 .wr-builder .bld-option-name { font-weight: bold; }
 .wr-builder .bld-option-meta { font-size: 0.75rem; color: var(--wr-text-dim); }
+/* Prime requisite: the class's abilities with their scores, then the % the player types. */
+.wr-builder .bld-prime { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.wr-builder .bld-prime .bld-num input { width: 4rem; }
+.wr-builder .bld-roll.is-static { cursor: default; }
 .wr-builder .bld-hp { margin: 0; }
 .wr-builder .bld-hp strong { font-size: 1.4rem; color: var(--wr-gold-bright); margin-right: 0.3rem; }
 .wr-builder .bld-name { display: flex; gap: 0.5rem; }
@@ -374,3 +378,27 @@
 
 /* ---- Spellcasting from an ability: the system's name says where it comes from (ui/character.js) ---- */
 .wr-actor .magic-class-head .mc-from { font-size: 0.75rem; color: var(--wr-text-dim); font-style: italic; }
+
+/* ---- Home Brew ▸ Activities (ui/homebrew-activities.js) ---- */
+.wr-homebrew .hb-activity { border: 1px solid color-mix(in srgb, var(--wr-border) 50%, transparent); border-radius: 4px; padding: .3rem .6rem .5rem; margin: .4rem 0; }
+.wr-homebrew .hb-activity.is-off { opacity: .75; }
+.wr-homebrew .hb-activity > legend { display: flex; gap: .6rem; align-items: baseline; padding: 0 .3rem; }
+.wr-homebrew .hb-activity > legend .hb-tick { font-weight: bold; color: var(--wr-gold-bright); }
+.wr-homebrew .hb-activity h4 { margin: .6rem 0 .2rem; color: var(--wr-gold); font-size: .85rem; }
+.wr-homebrew .hb-tick { display: inline-flex; gap: .3rem; align-items: center; }
+.wr-homebrew .hb-act-head, .wr-homebrew .hb-act-row { display: grid; grid-template-columns: 1fr 6rem 1.5rem; gap: .4rem; align-items: center; margin: .15rem 0; }
+.wr-homebrew .hb-act-head { font-size: .75rem; color: var(--wr-gold); }
+.wr-homebrew .hb-wood-head, .wr-homebrew .hb-wood-row { grid-template-columns: 1fr 5rem 3rem 1.5rem; }
+.wr-homebrew .hb-bed-head, .wr-homebrew .hb-bed-row { grid-template-columns: 1fr 7rem 5rem 1.5rem; }
+.wr-homebrew .hb-check-head, .wr-homebrew .hb-check-row { grid-template-columns: 1fr 10rem 1fr 4rem 1.5rem; }
+.wr-homebrew .hb-act-row > input, .wr-homebrew .hb-act-row > select { min-width: 0; }
+.wr-homebrew .hb-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-homebrew .hb-slot { display: inline-flex; gap: .4rem; align-items: center; }
+.wr-homebrew .hb-sleep-table { display: grid; gap: .15rem; margin: .3rem 0; }
+.wr-homebrew .hb-sleep-row { display: grid; grid-template-columns: 6rem 8rem repeat(4, minmax(0, 1fr)); gap: .3rem; align-items: center; font-size: .8rem; }
+.wr-homebrew .hb-sleep-head { color: var(--wr-gold); font-size: .75rem; }
+.wr-homebrew .hb-act-row > .hb-item, .wr-homebrew .hb-sleep-row > span, .wr-homebrew .hb-slot .hb-item { color: var(--wr-text); opacity: 1; }
+.wr-homebrew .hb-sleep-head > span { color: var(--wr-gold); }
+.wr-homebrew .hb-ticks { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: .3rem 0; font-size: .8rem; }
+.wr-homebrew .hb-ticks label { display: inline-flex; align-items: center; gap: .3rem; }
+.wr-homebrew .hb-ticks input[type='number'] { width: 4rem; }

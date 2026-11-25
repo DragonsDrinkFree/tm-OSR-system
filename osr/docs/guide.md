@@ -161,11 +161,9 @@ vehicle's speeds are their own sheets' movement; their loads don't slow them yet
 
 ## Sessions
 
-Each party plays its own sessions. The party sheet's **Sessions** tab lists them (click one to
-open it in the Sessions window, where they're made and started) and shows the latest of the log
-of the one being played: its Active session, else the next in Prep.
-
-What OSR logs there, beside the GM's own entries, pins and chat:
+Each party plays its own sessions, made and started in the Sessions window. OSR logs to the
+one being played (its Active session, else the next in Prep), beside the GM's own entries, pins
+and chat:
 
 - **Experience awarded** (the XP tab, or `@xp`): the total, where it came from and each
   character's share. Tagged `xp` and `character/<name>`.
@@ -174,6 +172,65 @@ What OSR logs there, beside the GM's own entries, pins and chat:
 
 With no session in Prep or Active, nothing is logged. The award still happens. The session's
 **Experience** section lists what the party was awarded in it.
+
+## Activities: camping
+
+The party sheet's **Activities** tab runs things the party does by a game's procedure. **Home
+Brew ▸ Activities** lists them under the rules they come from (Dolmenwood ▸ Camping), each with
+an **On** switch and its settings. Camping is the first.
+
+**Who takes part:** the party's members and their retainers (creatures too). A player moves the
+characters they can change, and the GM anyone. The GM can add a **helper** for one camp: a
+hanger-on who isn't a retainer, who takes a task but has no sheet and doesn't sleep.
+
+**The GM starts camp** with the season, the wood conditions (Damp −1, Snow −2, Heavy rain −4)
+and the fire's chance (6-in-6 unless it's bad), and moves it on stage by stage. The GM can change
+the conditions at any stage, **Cancel camp** (top right) stops it at any stage, for everyone; what's already happened stays (wood found or burnt, food eaten, rolls made). After the night it's **Finish camp**.
+
+1. **Setup:** drag each character onto **Prepare the campsite** (at least one must), **Fetch
+   firewood** or **Fetch water**. **Resolve setup** rolls each firewood fetcher's wood die plus
+   the conditions: that many hours of wood, as the firewood items Home Brew lists. Pieces come
+   as the smallest, the fewest, a random mix, or the gatherer's choice. They go onto the
+   character, who keeps what isn't burnt. A helper's wood goes straight to the fire. Water is
+   noted, nothing more yet.
+2. **Camp:** one character each for **Build the fire**, **Cook** and **Camaraderie**.
+   - **The fire:** players offer firewood their characters carry (set how many, then ✓; a row
+     not yet confirmed is marked), and a helper's wood counts too. The builder chooses how many
+     hours to burn, at most what's been offered, rolls the fire's chance, and on a success burns
+     pieces up to that (a night's fire is 8 hours). Pieces burn whole, so the fewest hours over 8 are used up. With fewer
+     hours, the camp can still cook and entertain, but it doesn't count as a fire for sleep.
+   - **Cooking:** anyone offers food to the **larder** with **Offer food…**, a search of their
+     characters' things (firewood and bedding left out); they can take it back with ×. The
+     cook's player ticks what goes in, **Use the ticked**, and the GM approves it. Then the
+     check, by default Wisdom; Home Brew can use an ability the character has instead, a
+     Cooking skill say. One of each ingredient is used up. Success: everyone +1 to rest. A natural
+     failure: the cook saves (vs Doom), or the meal is ruined. The GM can then give the
+     **Hunger** ability to those with nothing else to eat.
+   - **Camaraderie:** a Charisma check, or one of the checks Home Brew lists. Success:
+     everyone +1. A natural failure: they save, or take −1 to their own rest. Home Brew can
+     allow it without a fire, at a penalty.
+3. **Watches:** set the order by dragging. The GM marks an encounter on a random watch, or
+   none; the encounter itself is the GM's for now. Falling asleep on watch is coming later.
+4. **Sleep:** the fire's state is shown at the top (lit through the night, too short, or none),
+   with each bonus and penalty to rest and where it came from; each character's row shows the
+   night's difficulty and the Constitution modifier they'll roll at. Choose each character's
+   bedroll and tent from what the party carries. A place in a bedroll or tent is kept for the
+   character carrying it, so others can't take the last one, unless its player ticks **Lend out**
+   under **Your bedding**; taking it back needs a place free again (Home Brew
+   says what counts, and how many each holds). Each night's difficulty comes from the Sleep
+   Difficulty table: fire × bedding × season. **Sleep** then works out each character's rest:
+   - **Easy:** a good night's rest.
+   - **Moderate** or **Difficult:** a Constitution check (Difficult −2), plus cooking and
+     camaraderie.
+   - **Impossible:** no rest.
+
+   A good night's rest heals 1 HP (Home Brew) and takes any Exhaustion off. A bad one adds a
+   copy of the **Exhaustion** ability, up to 4. The chat card reminds spellcasters of the
+   1-in-6 chance each spell fails to be memorised or prayed for.
+
+**Hunger and Exhaustion** are abilities the GM makes, with core's effect editor: Exhaustion's
+effects are one night's worth (Dolmenwood: −1 to attack and damage), and each bad night adds a
+copy. Choose them in Home Brew ▸ Activities.
 
 ## Riding on a map
 
@@ -429,6 +486,10 @@ to make one.
    - **Roll a second set:** keep whichever of the two you like.
    - **Reroll one score:** click the score first; the new roll stands.
 2. **Ancestry** and 3. **Class:** from those the GM offers.
+   - **Prime requisite** (only for a class that marks any): the class's prime requisites with the
+     scores rolled for them, and a box for the **XP adjustment (%)**. Nothing is worked out: look
+     it up in your game's rules and type it (0 for none). It can be changed until the character is
+     made, and afterwards on the Details tab.
 4. **Hit points:** the class's Hit Die plus the CON modifier, or the most it rolls, as the GM
    chooses (with a minimum). Rolling them settles the scores, ancestry and class.
 5. **Starting choices:** what the campaign, the ancestry and the class have a new character roll
@@ -518,6 +579,11 @@ another.
 A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the XP each class gains
 when Awarded XP is distributed: B/X gives −20, −10, 0, +5 or +10 by the prime requisite score. It
 applies however the XP was awarded (the party sheet, `@xp`, or typed in).
+
+**On a class:** tick its **Prime Requisites** (STR … CHA) on its Details tab, one or more. Games
+work them out differently (one score, two scores that must both be high, a class's own table), so
+OSR doesn't: the Character Builder shows a new character the class's prime requisites with their
+scores, and the player types the % their rules give. That % is what goes on the character.
 
 ## Per-spell spends and refresh (fairy runes)
 

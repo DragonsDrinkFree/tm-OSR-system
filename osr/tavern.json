@@ -684,6 +684,8 @@
     "documents.write:osr.treasure",
     "documents.write:osr.weapon",
     "documents.write:osr.ammunition",
+    "documents.write:osr.creature",
+    "documents.write:osr.item",
     "ui.sheet:core.party",
     "ui.session:xp",
     "hooks.on:clock.changed",
@@ -709,6 +711,10 @@
       "write": "gm"
     },
     "drafts": {
+      "read": "everyone",
+      "write": "rules"
+    },
+    "activities": {
       "read": "everyone",
       "write": "rules"
     }
@@ -2305,6 +2311,39 @@
           "label": "Hit dice",
           "max": 40,
           "default": "d8"
+        },
+        {
+          "key": "primeRequisites",
+          "type": "tags",
+          "label": "Prime requisites",
+          "options": [
+            {
+              "value": "str",
+              "label": "Strength"
+            },
+            {
+              "value": "dex",
+              "label": "Dexterity"
+            },
+            {
+              "value": "con",
+              "label": "Constitution"
+            },
+            {
+              "value": "int",
+              "label": "Intelligence"
+            },
+            {
+              "value": "wis",
+              "label": "Wisdom"
+            },
+            {
+              "value": "cha",
+              "label": "Charisma"
+            }
+          ],
+          "max": 6,
+          "hint": "The abilities the class's XP adjustment looks at. The Character Builder shows them with the character's scores, and the player types the % their rules give"
         },
         {
           "key": "levels",

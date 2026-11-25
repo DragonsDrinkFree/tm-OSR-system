@@ -15,7 +15,8 @@ import { speedsOf, speedsLine } from '../shared/movement.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
-import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft } from '../shared/builder.js';
+import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
+import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft, primeRequisitesOf, primePercentOf, draftStep } from '../shared/builder.js';
 
 let failures = 0;
 const eq = (label, got, want) => {
@@ -247,6 +248,11 @@ eq('builder: allowance left', [allowanceLeft(bcfg, 'p'), allowanceLeft(bcfg, 'q'
 eq('builder: assignment', [isAssignment({ str: 0, dex: 1, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0, dex: 0, con: 2, int: 3, wis: 4, cha: 5 }), isAssignment({ str: 0 })], [true, false, false]);
 eq('builder: scores down the line', scoresOf({ assign: false, kept: 0, sets: [[3, 4, 5, 6, 7, 8].map((total) => ({ total }))] }), { str: 3, dex: 4, con: 5, int: 6, wis: 7, cha: 8 });
 
+eq('builder: prime requisites cleaned', [primeRequisitesOf(['wis', 'str', 'str', 'luck', 3]), primeRequisitesOf(null)], [['str', 'wis'], []]);
+eq('builder: prime % typed', ['5', '-10', '', 'x', '250', '7.9', null].map(primePercentOf), [5, -10, null, null, 100, 7, null]);
+const pDraft = (prime) => ({ assign: false, kept: 0, sets: [[9, 9, 9, 9, 9, 9].map((total) => ({ total }))], ancestry: 'a', class: 'c', ...(prime ? { prime } : {}) });
+eq('builder: prime step only for a class that marks any', [draftStep(pDraft({ abilities: ['str'], value: null })), draftStep(pDraft({ abilities: ['str'], value: 0 })), draftStep(pDraft({ abilities: [], value: null })), draftStep(pDraft(null))], ['prime', 'hp', 'hp', 'hp']);
+
 // ---- spellcasting on an ability (an ancestry's gift, a GM's grant) ----
 const lvlCtx = { classes: [{ name: 'Fighter', data: { level: 5 } }, { name: 'Magic-User', data: { level: 3 } }], charLevel: 5 };
 const gift = (e) => ({ id: 'ab', type: 'osr.ability', name: 'Fairy Glamours', data: { castings: { g: { method: 'tiered-slots', source: 'arcane', progression: { slots: [[1], [1, 1], [2, 1]] }, ...e } } } });
@@ -259,6 +265,26 @@ const giftSum = computeCasting({}, gift({ levelFrom: 'fixed', fixedLevel: 2, lev
 eq('ability: casting level and slots', [giftSum.castingLevel, giftSum.slotsMax.slice(0, 2)], [3, [2, 1]]);
 eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderType], [castingKey('ab', 'g'), 'ab', 'osr.ability']);
 eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
+
+// ---- activities: camping ----
+const cg = campingOf({ firewood: [{ ref: 'small', name: 'Small log', hours: 1 }, { ref: 'big', name: 'Large log', hours: 3 }, { ref: 'coal', name: 'Charcoal', hours: 2, gather: false }] });
+eq('camping: defaults', [cg.enabled, cg.fireHours, cg.woodDie, cg.woodConditions.map((w) => w.modifier), cg.cooking.checks[0].score, cg.camaraderie.checks[0].score], [true, 8, '1d6', [0, -1, -2, -4], 'wis', 'cha']);
+eq('camping: settings cleaned', campingOf({ fireHours: 99, gather: 'nope', woodDie: 'junk', bedding: [{ ref: 't', name: 'Tent', kind: 'tent', occupants: 0 }, { name: 'no ref' }] }).bedding, [{ ref: 't', name: 'Tent', type: '', origin: '', kind: 'tent', occupants: 1 }]);
+eq('camping: hours clamped, bad die fixed', [campingOf({ fireHours: 99 }).fireHours, campingOf({ woodDie: 'junk' }).woodDie, campingOf({ gather: 'nope' }).gather], [24, '1d6', 'smallest']);
+eq('wood: smallest', splitWood(cg, 5, 'smallest'), [{ index: 0, count: 5 }]);
+eq('wood: fewest', splitWood(cg, 5, 'fewest'), [{ index: 0, count: 2 }, { index: 1, count: 1 }]);
+eq('wood: random never over', splitWood(cg, 5, 'random', () => 0.99).reduce((n, p) => n + cg.firewood[p.index].hours * p.count, 0) <= 5, true);
+eq('wood: charcoal is never found', splitWood(cg, 6, 'fewest').some((p) => p.index === 2), false);
+eq('wood: choose waits for the gatherer', splitWood(cg, 4, 'choose'), null);
+eq('wood: none found', [splitWood(cg, 0, 'smallest'), splitWood(campingOf({}), 4, 'smallest')], [[], []]);
+eq('wood: a choice must fit', [choiceFits(cg, 4, [{ index: 1, count: 1 }, { index: 0, count: 1 }]), choiceFits(cg, 4, [{ index: 1, count: 2 }]), choiceFits(cg, 4, [{ index: 2, count: 1 }])], [true, false, false]);
+eq('burn: least over 8 hours', burnPlan([{ key: 'big', hours: 3, count: 3 }, { key: 'small', hours: 1, count: 2 }], 8), { burn: [{ key: 'big', count: 2 }, { key: 'small', count: 2 }], hours: 8 });
+eq('burn: whole logs only', burnPlan([{ key: 'big', hours: 3, count: 3 }], 8).hours, 9);
+eq('burn: too little, all of it', burnPlan([{ key: 'big', hours: 3, count: 1 }, { key: 'loose', hours: 1, count: 2 }], 8), { burn: [{ key: 'big', count: 1 }, { key: 'loose', count: 2 }], hours: 5 });
+eq('sleep: the table', [sleepDifficulty(cg, { fire: true, bedroll: true, tent: true, season: 'winter' }), sleepDifficulty(cg, { fire: false, bedroll: false, tent: false, season: 'winter' }), sleepDifficulty(cg, { fire: false, bedroll: true, tent: false, season: 'summer' })], ['moderate', 'impossible', 'easy']);
+eq('sleep: what each asks', [sleepCheck(cg, 'easy'), sleepCheck(cg, 'impossible'), sleepCheck(cg, 'difficult', 1)], [{ mode: 'pass' }, { mode: 'fail' }, { mode: 'check', modifier: -1 }]);
+eq('items: matched by origin, else type and name', [matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'x', name: 'Other', flags: { core: { origin: 'o1' } } }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'y', type: 'osr.item', name: ' log ' }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'z', type: 'osr.weapon', name: 'Log' })], [true, true, false]);
+eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, wood, fireChance])(newCamp({ people: [], season: 'nope', wood: 'damp', fireChance: 9 }, cg)), ['setup', 'autumn', 'damp', 6]);
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

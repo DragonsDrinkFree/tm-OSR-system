@@ -10,6 +10,8 @@ import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { validScoreFormula } from '../shared/builder.js';
 import { esc, icon, options, toast, guard } from './lib.js';
+import { activitiesOf } from '../shared/activities.js';
+import { activitiesTab, wireActivities, changeActivity, activityAction, activitiesDefaults } from './homebrew-activities.js';
 
 let hb = homebrewOf(null);
 let tab = 'magic';
@@ -20,7 +22,7 @@ const openSections = new Set(['sources']);
 const sectionOpen = (k) => (openSections.has(k) ? ' open' : '');
 const root = () => document.getElementById('sheet');
 
-const TABS = [['general', 'General'], ['characters', 'Characters'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['currency', 'Currency']];
+const TABS = [['general', 'General'], ['characters', 'Characters'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['activities', 'Activities'], ['currency', 'Currency']];
 const row = (registry, index, inner) => `<div class="hb-row" data-registry="${registry}" data-index="${index}">${inner}<a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`;
 const keyLabel = (r) => `<input class="hb-key" type="text" data-key="key" value="${esc(r.key)}" placeholder="Key" /><input class="hb-label" type="text" data-key="label" value="${esc(r.label)}" placeholder="Name" />`;
 const add = (registry, label) => `<button type="button" class="hb-add" data-action="addRow" data-registry="${registry}">${icon('plus')} ${label}</button>`;
@@ -119,13 +121,14 @@ const ENCUMBRANCE_HINTS = {
 };
 
 function render() {
-  const bodies = { general, characters, magic, combat, creatures, currency };
+  const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb) };
   // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
     ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
     <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>
     ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? '<button type="button" class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">↺ Reset tab</button>' + bodies[id]() : ''}</section>`).join('')}</div>`;
+  wireActivities(root());
   for (const d of root().querySelectorAll('details.hb-section[data-sync]')) {
     d.addEventListener('toggle', () => { if (d.open) openSections.add(d.dataset.sync); else openSections.delete(d.dataset.sync); });
   }
@@ -160,6 +163,7 @@ function clean() {
     treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
     creatureSaves: creatureSaveTable(hb.creatureSaves),
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
+    activities: activitiesOf(hb.activities),
   };
 }
 function validFormula(v) {
@@ -222,16 +226,22 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
-    for (const k of keys) hb[k] = structuredClone(HOMEBREW_DEFAULTS[k]);
+    for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
   },
 };
 
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
-  if (!t || !ACTIONS[t.dataset.action]) return;
+  if (!t) return;
+  if (t.dataset.action?.startsWith('act') && isGM) {
+    e.preventDefault();
+    activityAction(hb, t.dataset.action, t).then((changed) => { if (changed) save(true); });
+    return;
+  }
+  if (!ACTIONS[t.dataset.action]) return;
   if (!isGM && t.dataset.action !== 'tab') return;
   e.preventDefault();
   ACTIONS[t.dataset.action](t);
@@ -239,6 +249,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (!isGM) return;
+  if (el.dataset.ap) return save(changeActivity(hb, el));
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
   if (el.dataset.save) {
     const r = el.closest('[data-save-row]');

@@ -6,7 +6,7 @@
   try {
     const session = sessionId ? await tavern.sessions.get(sessionId) : await tavern.sessions.active();
     if (!session || !session.data.partyId) { $('summary').textContent = 'This session has no party.'; return; }
-    const ledger = (await tavern.store.get(`ledger.${session.data.partyId}`)) || [];
+    const ledger = ((await tavern.store.get('ledger')) || {})[session.data.partyId] || [];
     const mine = ledger.filter((e) => e.session === session.id);
     const total = mine.reduce((n, e) => n + e.total, 0);
     $('summary').textContent = mine.length ? `${total} XP awarded in this session.` : 'No experience awarded in this session yet.';

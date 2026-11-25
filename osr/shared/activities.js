@@ -1,0 +1,295 @@
+// Activities (Home Brew ▸ Activities; the party sheet's Activities tab; the rules' `camp` action):
+// things a party does together by a game's procedure, each grouped under the rules it comes from
+// and switched on or off by the GM. The first is Dolmenwood's Camping.
+//
+// - Home Brew `activities`: each activity's settings, cleaned here (`activitiesOf`).
+// - The store's `activities` area (rules write): a party's activity under way, by the party's id.
+//
+// Camping runs in four stages (Dolmenwood's six steps, folded together):
+// 1. Setup: each character prepares the campsite, fetches firewood or fetches water.
+// 2. Camp: build a fire from the wood offered, cook, and entertain.
+// 3. Watches: the order of watches, and where a wandering monster turns up.
+// 4. Sleep: who sleeps in which bedroll and tent; each character's rest, by the Sleep Difficulty
+//    table (fire × bedding × season), with what cooking and camaraderie gave.
+import { ABILITIES } from './config.js';
+
+/** Where an activity's rules come from, for the Home Brew grouping. */
+export const ACTIVITY_SOURCES = { dolmenwood: 'Dolmenwood' };
+/** Each activity: its key, name, where it's from, and whether the whole group takes part. */
+export const ACTIVITIES = [
+  { key: 'camping', label: 'Camping', source: 'dolmenwood', group: true, hint: 'Setting up a campsite and sleeping in the wilds: setup, a fire, cooking and camaraderie, watches, and a night\'s rest.' },
+];
+
+export const CAMP_STAGES = { setup: 'Setup', camp: 'Camp', watch: 'Watches', sleep: 'Sleep', done: 'Morning' };
+export const STAGE_ORDER = ['setup', 'camp', 'watch', 'sleep', 'done'];
+export const SETUP_TASKS = { campsite: 'Prepare the campsite', firewood: 'Fetch firewood', water: 'Fetch water' };
+export const CAMP_TASKS = { fire: 'Build the fire', cook: 'Cook', camaraderie: 'Camaraderie' };
+export const SEASONS = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' };
+export const DIFFICULTIES = { easy: 'Easy', moderate: 'Moderate', difficult: 'Difficult', impossible: 'Impossible' };
+/** Bedding a character has: none, a bedroll or a tent, or both. */
+export const BED_STATES = { none: 'No bedding', one: 'Bedroll or tent', both: 'Bedroll and tent' };
+export const FIRE_STATES = { no: 'No fire', yes: 'Campfire' };
+export const BEDDING_KINDS = { bedroll: 'Bedroll', tent: 'Tent' };
+/** How gathered firewood becomes items. */
+export const GATHER_MODES = {
+  smallest: 'Always the smallest pieces',
+  fewest: 'The fewest pieces (largest first)',
+  random: 'A random mix',
+  choose: 'The gatherer chooses',
+};
+export const CHECK_KINDS = { score: 'Ability score check', ability: 'An ability they have (by name)' };
+export const SAVE_KEYS = ['death', 'ray', 'hold', 'breath', 'spell'];
+
+// Dolmenwood's Sleep Difficulty table: [fire][bed][season].
+const SLEEP_TABLE = {
+  no: {
+    none: { winter: 'impossible', spring: 'difficult', summer: 'moderate', autumn: 'difficult' },
+    one: { winter: 'impossible', spring: 'moderate', summer: 'easy', autumn: 'moderate' },
+    both: { winter: 'difficult', spring: 'moderate', summer: 'easy', autumn: 'moderate' },
+  },
+  yes: {
+    none: { winter: 'impossible', spring: 'difficult', summer: 'moderate', autumn: 'difficult' },
+    one: { winter: 'difficult', spring: 'easy', summer: 'easy', autumn: 'easy' },
+    both: { winter: 'moderate', spring: 'easy', summer: 'easy', autumn: 'easy' },
+  },
+};
+
+export const CAMPING_DEFAULTS = {
+  enabled: true,
+  fireHours: 8,
+  woodDie: '1d6',
+  woodConditions: [
+    { key: 'fair', label: 'Fair', modifier: 0 },
+    { key: 'damp', label: 'Damp', modifier: -1 },
+    { key: 'snow', label: 'Snow', modifier: -2 },
+    { key: 'heavy-rain', label: 'Heavy rain', modifier: -4 },
+  ],
+  firewood: [],
+  gather: 'smallest',
+  bedding: [],
+  sleepTable: SLEEP_TABLE,
+  difficulty: { moderate: 0, difficult: -2 },
+  cooking: { checks: [{ key: 'wis', label: 'Wisdom', kind: 'score', score: 'wis', ability: '', modifier: 0 }], bonus: 1, critSave: 'death', hunger: null },
+  camaraderie: { checks: [{ key: 'cha', label: 'Charisma', kind: 'score', score: 'cha', ability: '', modifier: 0 }], bonus: 1, failPenalty: -1, critSave: 'death', withoutFire: false, withoutFirePenalty: -1 },
+  restHeal: '1',
+  exhaustion: null,
+  exhaustionMax: 4,
+  fallAsleep: false,
+};
+
+const int = (v, d = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : d);
+const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, int(v, d)));
+const text = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const slug = (v) => text(v, 60).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** A link to a document or archive entry, as Home Brew keeps it: where, what it's called, and how a copy is known. */
+export function itemRefOf(raw) {
+  if (!raw || typeof raw !== 'object' || !text(raw.ref, 300)) return null;
+  return { ref: text(raw.ref, 300), name: text(raw.name) || 'Item', type: text(raw.type, 112), origin: text(raw.origin, 100) };
+}
+
+function checksOf(raw, fallback) {
+  const list = (Array.isArray(raw) ? raw : fallback).map((c) => ({
+    key: slug(c?.key) || slug(c?.label),
+    label: text(c?.label) || text(c?.key),
+    kind: c?.kind === 'ability' ? 'ability' : 'score',
+    score: c?.score in ABILITIES ? c.score : 'wis',
+    ability: text(c?.ability, 120),
+    modifier: clamp(c?.modifier, -10, 10, 0),
+  })).filter((c) => c.key);
+  const seen = new Set();
+  return list.filter((c) => (seen.has(c.key) ? false : seen.add(c.key)));
+}
+
+function sleepTableOf(raw) {
+  const out = {};
+  for (const fire of Object.keys(FIRE_STATES)) {
+    out[fire] = {};
+    for (const bed of Object.keys(BED_STATES)) {
+      out[fire][bed] = {};
+      for (const season of Object.keys(SEASONS)) {
+        const v = raw?.[fire]?.[bed]?.[season];
+        out[fire][bed][season] = v in DIFFICULTIES ? v : SLEEP_TABLE[fire][bed][season];
+      }
+    }
+  }
+  return out;
+}
+
+/** Camping's settings, cleaned. */
+export function campingOf(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const d = CAMPING_DEFAULTS;
+  const conditions = (Array.isArray(s.woodConditions) ? s.woodConditions : d.woodConditions)
+    .map((c) => ({ key: slug(c?.key) || slug(c?.label), label: text(c?.label) || text(c?.key), modifier: clamp(c?.modifier, -20, 20, 0) }))
+    .filter((c) => c.key);
+  const firewood = (Array.isArray(s.firewood) ? s.firewood : [])
+    .map((w) => { const r = itemRefOf(w); return r && { ...r, hours: clamp(w.hours, 1, 48, 1), gather: w.gather !== false }; })
+    .filter(Boolean);
+  const bedding = (Array.isArray(s.bedding) ? s.bedding : [])
+    .map((b) => { const r = itemRefOf(b); return r && { ...r, kind: b.kind === 'tent' ? 'tent' : 'bedroll', occupants: clamp(b.occupants, 1, 20, 1) }; })
+    .filter(Boolean);
+  const cook = s.cooking ?? {};
+  const cam = s.camaraderie ?? {};
+  return {
+    enabled: s.enabled === undefined ? d.enabled : !!s.enabled,
+    fireHours: clamp(s.fireHours, 1, 24, d.fireHours),
+    woodDie: /^\s*\d*d\d+\s*$/i.test(String(s.woodDie ?? '')) ? String(s.woodDie).trim() : d.woodDie,
+    woodConditions: conditions.length ? conditions : JSON.parse(JSON.stringify(d.woodConditions)),
+    firewood,
+    gather: s.gather in GATHER_MODES ? s.gather : d.gather,
+    bedding,
+    sleepTable: sleepTableOf(s.sleepTable),
+    difficulty: { moderate: clamp(s.difficulty?.moderate, -10, 10, 0), difficult: clamp(s.difficulty?.difficult, -10, 10, -2) },
+    cooking: {
+      checks: checksOf(cook.checks, d.cooking.checks),
+      bonus: clamp(cook.bonus, -10, 10, d.cooking.bonus),
+      critSave: SAVE_KEYS.includes(cook.critSave) ? cook.critSave : d.cooking.critSave,
+      hunger: itemRefOf(cook.hunger),
+    },
+    camaraderie: {
+      checks: checksOf(cam.checks, d.camaraderie.checks),
+      bonus: clamp(cam.bonus, -10, 10, d.camaraderie.bonus),
+      failPenalty: clamp(cam.failPenalty, -10, 0, d.camaraderie.failPenalty),
+      critSave: SAVE_KEYS.includes(cam.critSave) ? cam.critSave : d.camaraderie.critSave,
+      withoutFire: !!cam.withoutFire,
+      withoutFirePenalty: clamp(cam.withoutFirePenalty, -10, 0, d.camaraderie.withoutFirePenalty),
+    },
+    restHeal: text(s.restHeal, 40) || d.restHeal,
+    exhaustion: itemRefOf(s.exhaustion),
+    exhaustionMax: clamp(s.exhaustionMax, 1, 20, d.exhaustionMax),
+    fallAsleep: false, // not built yet: Home Brew shows it greyed out
+  };
+}
+
+/** Every activity's settings, cleaned. */
+export function activitiesOf(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  return { camping: campingOf(s.camping) };
+}
+
+// ---- firewood ----
+/** Whether a held item is one of the registered kinds: the same original (its copy's origin), else the same type and name. */
+export function matchesRef(ref, item) {
+  if (!ref || !item) return false;
+  const origin = item.flags?.core?.origin || item.id;
+  if (ref.origin && origin === ref.origin) return true;
+  return (!ref.type || ref.type === item.type) && String(item.name ?? '').trim().toLowerCase() === ref.name.trim().toLowerCase();
+}
+export const firewoodOf = (camping, item) => camping.firewood.find((w) => matchesRef(w, item)) ?? null;
+export const beddingOf = (camping, item) => camping.bedding.find((b) => matchesRef(b, item)) ?? null;
+
+/**
+ * Hours of wood found as pieces: `[{ index, count }]` into `camping.firewood` (the ones that can be
+ * found). `smallest`: all of the smallest; `fewest`: largest first; `random`: a random mix (`rand`
+ * gives 0 to 1). Hours a piece can't make up are lost. `choose` gives null: the gatherer picks.
+ */
+export function splitWood(camping, hours, mode = camping.gather, rand = Math.random) {
+  const kinds = camping.firewood.map((w, index) => ({ index, hours: w.hours, gather: w.gather })).filter((w) => w.gather && w.hours > 0);
+  if (!kinds.length || hours < 1 || mode === 'choose') return mode === 'choose' && kinds.length && hours >= 1 ? null : [];
+  const counts = new Map();
+  const add = (index) => counts.set(index, (counts.get(index) ?? 0) + 1);
+  let left = Math.trunc(hours);
+  if (mode === 'smallest') {
+    const small = [...kinds].sort((a, b) => a.hours - b.hours)[0];
+    for (; left >= small.hours; left -= small.hours) add(small.index);
+  } else if (mode === 'fewest') {
+    for (const k of [...kinds].sort((a, b) => b.hours - a.hours)) for (; left >= k.hours; left -= k.hours) add(k.index);
+  } else {
+    for (let guard = 0; guard < 200; guard++) {
+      const fits = kinds.filter((k) => k.hours <= left);
+      if (!fits.length) break;
+      const k = fits[Math.min(fits.length - 1, Math.floor(rand() * fits.length))];
+      add(k.index); left -= k.hours;
+    }
+  }
+  return [...counts].map(([index, count]) => ({ index, count })).sort((a, b) => a.index - b.index);
+}
+
+/** Whether a gatherer's chosen pieces fit the hours found. */
+export function choiceFits(camping, hours, picks) {
+  let used = 0;
+  for (const p of picks ?? []) {
+    const w = camping.firewood[p.index];
+    if (!w || !w.gather || !Number.isInteger(p.count) || p.count < 0) return false;
+    used += w.hours * p.count;
+  }
+  return used <= hours;
+}
+
+/**
+ * What to burn for a fire of `want` hours from what's offered (`[{ key, hours, count }]`): each piece
+ * burns whole, so the fewest hours at or over `want`, then the fewest pieces. With too little,
+ * all of it. `[{ key, count }]` and the hours they give.
+ */
+export function burnPlan(offered, want) {
+  const pieces = [];
+  for (const o of offered) for (let i = 0; i < Math.max(0, Math.trunc(o.count)); i++) pieces.push({ key: o.key, hours: Math.max(0, Math.trunc(o.hours)) });
+  const total = pieces.reduce((n, p) => n + p.hours, 0);
+  const take = (list) => {
+    const m = new Map();
+    for (const p of list) m.set(p.key, (m.get(p.key) ?? 0) + 1);
+    return { burn: [...m].map(([key, count]) => ({ key, count })), hours: list.reduce((n, p) => n + p.hours, 0) };
+  };
+  if (total <= want) return take(pieces);
+  // Fewest hours reaching `want` (then fewest pieces): a small knapsack over hours up to want + the biggest piece.
+  const cap = want + Math.max(...pieces.map((p) => p.hours));
+  let best = new Map([[0, []]]);
+  for (const p of pieces) {
+    const next = new Map(best);
+    for (const [h, list] of best) {
+      const nh = h + p.hours;
+      if (nh > cap) continue;
+      const had = next.get(nh);
+      if (!had || had.length > list.length + 1) next.set(nh, [...list, p]);
+    }
+    best = next;
+  }
+  const hit = [...best.keys()].filter((h) => h >= want).sort((a, b) => a - b)[0];
+  return take(best.get(hit) ?? pieces);
+}
+
+// ---- sleep ----
+/** How hard a character's night is: the table's difficulty for their fire, bedding and the season. */
+export function sleepDifficulty(camping, { fire, bedroll, tent, season }) {
+  const bed = bedroll && tent ? 'both' : bedroll || tent ? 'one' : 'none';
+  return camping.sleepTable[fire ? 'yes' : 'no'][bed][season in SEASONS ? season : 'autumn'];
+}
+/** What a difficulty asks: `pass`, `fail`, or a Constitution check with a modifier. */
+export function sleepCheck(camping, difficulty, bonus = 0) {
+  if (difficulty === 'easy') return { mode: 'pass' };
+  if (difficulty === 'impossible') return { mode: 'fail' };
+  return { mode: 'check', modifier: (camping.difficulty[difficulty] ?? 0) + bonus };
+}
+
+/** A blank camp: the GM's conditions and who's there. */
+export function newCamp({ people, season, wood, fireChance }, camping) {
+  return {
+    kind: 'camping', stage: 'setup', started: Date.now(),
+    season: season in SEASONS ? season : 'autumn',
+    wood: camping.woodConditions.some((c) => c.key === wood) ? wood : camping.woodConditions[0]?.key ?? '',
+    fireChance: clamp(fireChance, 1, 6, 6),
+    people,
+    setup: { tasks: {}, results: {}, resolved: false },
+    fire: { offered: [], loose: 0, result: null },
+    camp: { tasks: {}, larder: [], cook: null, cookResult: null, entertain: null, entertainResult: null },
+    bonus: { all: 0, own: {} },
+    watch: { order: [], encounter: null },
+    sleep: { places: {}, results: null },
+  };
+}
+
+/**
+ * Whether someone fits in a bedroll or tent (`bedding` row: `item`, `kind`, `carrier`, `capacity`).
+ * Its carrier always has a place in it, unless they've lent it out (`camp.sleep.lent[item]`):
+ * until then one place is kept for them, and only the rest are for others.
+ * `{ ok, used, free, reserved }`: `free` is the places left for this person.
+ */
+export function bedRoom(camp, b, personId) {
+  const places = camp.sleep?.places ?? {};
+  const inIt = Object.entries(places).filter(([who, pl]) => who !== personId && pl[b.kind] === b.item).map(([who]) => who);
+  const carrierIn = inIt.includes(b.carrier);
+  const reserved = !!b.carrier && !camp.sleep?.lent?.[b.item] && !carrierIn && personId !== b.carrier;
+  const free = b.capacity - inIt.length - (reserved ? 1 : 0);
+  return { ok: free > 0, used: inIt.length + (Object.entries(places).some(([who, pl]) => who === personId && pl[b.kind] === b.item) ? 1 : 0), free, reserved };
+}

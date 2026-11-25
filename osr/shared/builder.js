@@ -196,6 +196,26 @@ export function stepsToDo(config, draft) {
   return (draft?.steps ?? []).filter((s) => !(s.kit && mode === 'buy') && !draft.results?.[s.key]);
 }
 
+// ---- Prime requisites: a class marks one or more abilities (`data.primeRequisites`). How they
+// adjust XP differs from game to game (B/X: by the one score; OSE: both must be high; some
+// classes give a bonus only), so nothing works it out: the player reads their scores and types the
+// character's Prime Requisite XP % as their rules say.
+export const PRIME_MIN = -100;
+export const PRIME_MAX = 100;
+/** A class's prime requisites, cleaned: known ability keys, once each, in the usual order. */
+export function primeRequisitesOf(raw) {
+  const set = new Set(Array.isArray(raw) ? raw.map(String) : []);
+  return ABILITY_KEYS.filter((k) => set.has(k));
+}
+/** A typed Prime Requisite XP %, as a whole number in range; null if it isn't a number. */
+export function primePercentOf(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(PRIME_MAX, Math.max(PRIME_MIN, Math.trunc(n))) : null;
+}
+/** Whether a draft has the prime requisite step: its class marks any. */
+export const hasPrimeStep = (draft) => !!draft?.prime?.abilities?.length;
+
 /** Where a draft is: which step the player is on. */
 export function draftStep(draft, config = null) {
   if (!draft) return 'start';
@@ -203,6 +223,7 @@ export function draftStep(draft, config = null) {
   if (!scoresOf(draft)) return draft.assign ? 'assign' : 'scores';
   if (!draft.ancestry) return 'ancestry';
   if (!draft.class) return 'class';
+  if (hasPrimeStep(draft) && !Number.isInteger(draft.prime.value)) return 'prime';
   if (!draft.hp) return 'hp';
   if (config && config.equipment === 'choice' && !draft.equipment && (draft.steps ?? []).some((s) => s.kit)) return 'choices';
   if (config && stepsToDo(config, draft).length) return 'choices';

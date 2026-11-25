@@ -223,7 +223,7 @@
   async function renderLedger() {
     const list = $('ledger');
     let ledger = [];
-    try { ledger = (await tavern.store.get(`ledger.${party.id}`)) || []; } catch (e) { /* not readable: show none */ }
+    try { ledger = ((await tavern.store.get('ledger')) || {})[party.id] || []; } catch (e) { /* not readable: show none */ }
     list.replaceChildren(...ledger.slice().reverse().slice(0, 10).map((e) => {
       const li = document.createElement('li');
       li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${e.label ? `${e.label}` : `${e.treasure} treasure, ${e.monster} creatures`})`;
@@ -361,56 +361,13 @@
     return say("Drop a character or creature to add them to the party, onto a member's header (Retainers) to make them a retainer, a creature or vehicle onto a member's header (Travel) as their mount, or a vehicle to add it to the party.");
   });
 
-  // ---- Sessions (TM ADR 0141): this party's, and the log of the one being played ----
-  const STATUS = { prep: 'Prep', active: 'Active', finished: 'Finished' };
-  const LOG_SHOWN = 15;
-  let logSessionId = null;
-  let stopLog = null;
-  const when = (stamp) => (stamp && stamp.at ? new Date(stamp.at).toLocaleDateString() : '');
-
-  async function renderSessions() {
-    if (!party || $('sessions').hidden) return;
-    let list = [];
-    try { list = (await tavern.sessions.list({ partyId: party.id })) || []; } catch (e) { /* not readable: show none */ }
-    $('sessions-body').replaceChildren(...list.map((s) => {
-      const open = el('button', { type: 'button', className: 'link', textContent: s.name });
-      open.addEventListener('click', () => guard(tavern.sheet.open(s.id)));
-      const tr = el('tr', {}, el('td', {}, open), cell(STATUS[s.data.status] || s.data.status || ''), cell(when(s.data.started)), cell(when(s.data.finished)));
-      if (s.data.status === 'active') tr.className = 'is-active';
-      return tr;
-    }));
-    if (!list.length) $('sessions-body').replaceChildren(el('tr', {}, el('td', { colSpan: 4, className: 'muted', textContent: 'No sessions yet. Make one in the Sessions window, with this party chosen.' })));
-    // The log of the one being played: newest Active, else newest in Prep (where new entries go).
-    const current = list.find((s) => s.data.status === 'active') || list.find((s) => s.data.status === 'prep') || null;
-    if ((current && current.id) === logSessionId) return;
-    if (stopLog) { stopLog(); stopLog = null; }
-    logSessionId = current ? current.id : null;
-    if (!current) { $('log-title').textContent = 'Log'; $('session-log').replaceChildren(el('li', { className: 'muted', textContent: 'No session in Prep or Active.' })); return; }
-    $('log-title').textContent = `Log: ${current.name}`;
-    try { stopLog = tavern.sessions.subscribeLog(current.id, (entries) => renderLog(current.id, entries)); }
-    catch (e) { $('session-log').replaceChildren(el('li', { className: 'muted', textContent: 'The log could not be read.' })); }
-  }
-
-  async function renderLog(sessionId, entries) {
-    const shown = (entries || []).slice(-LOG_SHOWN).reverse();
-    // Messages are Markdown, some written by players (chat): drawn safe, without embeds.
-    const html = await Promise.all(shown.map((e) => tavern.markdown.render(e.message || '', { embeds: false }).catch(() => null)));
-    if (sessionId !== logSessionId) return; // another session's log meanwhile
-    $('session-log').replaceChildren(...shown.map((e, i) => {
-      const msg = el('div', { className: 'log-message' });
-      if (html[i] != null) msg.innerHTML = html[i]; else msg.textContent = e.message || '';
-      const time = el('span', { className: 'log-time', textContent: new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), title: new Date(e.at).toLocaleString() });
-      const tags = el('span', { className: 'log-tags' }, ...(e.tags || []).map((t) => el('span', { className: 'log-tag', textContent: t.split('/').join(' → ') })));
-      return el('li', { className: e.secret ? 'is-secret' : '' }, el('div', { className: 'log-head' }, time, tags, e.secret ? el('span', { className: 'log-secret', textContent: 'GM only' }) : ''), msg);
-    }));
-    if (!shown.length) $('session-log').replaceChildren(el('li', { className: 'muted', textContent: 'Nothing logged yet.' }));
-  }
-
   function renderAll() {
     $('title').textContent = party.name;
-    renderSessions().catch((e) => say(String(e.message || e)));
     renderMembers(); renderRetainers(); renderXp(); renderLedger();
     renderTravel().catch((e) => say(String(e.message || e)));
+    // The Activities tab (activities.js) draws from the same party and actors.
+    window.osrParty = { party, docs };
+    window.dispatchEvent(new CustomEvent('osr-party'));
   }
 
   /** Watch the members, and the retainers, mounts and vehicles travelling with them. */
@@ -437,8 +394,7 @@
   document.querySelectorAll('nav.tabs button').forEach((b) =>
     b.addEventListener('click', () => {
       document.querySelectorAll('nav.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-      for (const id of ['members', 'retainers', 'travel', 'xp', 'sessions']) $(id).hidden = id !== b.dataset.tab;
-      if (b.dataset.tab === 'sessions') renderSessions().catch((e) => say(String(e.message || e)));
+      for (const id of ['members', 'retainers', 'travel', 'xp', 'activities']) $(id).hidden = id !== b.dataset.tab;
     }));
   $('monster-xp').addEventListener('input', renderXp);
   $('award').addEventListener('click', async () => {
