@@ -402,3 +402,7 @@
 .wr-homebrew .hb-ticks { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: .3rem 0; font-size: .8rem; }
 .wr-homebrew .hb-ticks label { display: inline-flex; align-items: center; gap: .3rem; }
 .wr-homebrew .hb-ticks input[type='number'] { width: 4rem; }
+
+/* ---- Race as class (B/X Elf): the class in the Ancestry slot; an ancestry beside it set aside (ui/character.js) ---- */
+.wr-actor .ancestry-slot .race-class .slot-note { font-size: 0.7rem; color: var(--wr-text-dim); margin-left: 0.3rem; font-style: italic; }
+.wr-actor .ancestry-slot .is-aside { opacity: 0.55; text-decoration: line-through; }

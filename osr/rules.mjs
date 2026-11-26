@@ -576,7 +576,13 @@ function syncGrants(actorId) {
   const classes = heldBy('osr.class', actorId);
   const active = classes.filter((c) => c.data.active !== false);
   const ownLevel = active.length ? Math.max(...active.map((c) => Number(c.data.level) || 0)) : Number(actor.data.level) || 1;
-  const granters = [...classes, ...heldBy('osr.ancestry', actorId)];
+  // A race-as-class class (B/X Elf), while active, is the ancestry: an ancestry the character
+  // has grants nothing and its effects are off (switched back on when it's no longer set aside,
+  // unless the switch was someone else's).
+  const ancestries = heldBy('osr.ancestry', actorId);
+  const raceClass = active.some((c) => c.data.raceAsClass);
+  setAncestriesAside(ancestries, raceClass);
+  const granters = [...classes, ...(raceClass ? [] : ancestries)];
   const owned = heldBy('osr.ability', actorId);
   const templates = new Set();
   let changed = 0;
@@ -594,12 +600,30 @@ function syncGrants(actorId) {
     try { tavern.documents.createMany(entries(true), { into: actorId }); } catch { tavern.documents.createMany(entries(false), { into: actorId }); }
     changed += add.length;
   }
+  // Copies an ancestry set aside gave.
+  if (raceClass) {
+    const aside = new Set(ancestries.map((a) => a.id));
+    for (const a of owned) if (a.data.grantedFrom && aside.has(a.data.grantedBy)) { tavern.documents.delete(a.id); changed++; }
+  }
   // A copy whose template has gone (deleted while this ran, or before).
   const granterIds = new Set(granters.map((g) => g.id));
   for (const a of owned) {
     if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) { tavern.documents.delete(a.id); changed++; }
   }
   return changed;
+}
+
+/**
+ * An ancestry's effects off while a race-as-class class stands in for it, and back on after. Only
+ * an ancestry these rules switched off (`flags.osr.setAside`) is switched on again: one the GM
+ * switched off stays off.
+ */
+function setAncestriesAside(ancestries, aside) {
+  for (const a of ancestries) {
+    const mine = !!a.flags?.osr?.setAside;
+    if (aside && a.data.effectsOn !== false && !mine) tavern.documents.update(a.id, { data: { effectsOn: false }, flags: { osr: { ...(a.flags?.osr ?? {}), setAside: true } } });
+    else if (!aside && mine) tavern.documents.update(a.id, { data: { effectsOn: true }, flags: { osr: { ...(a.flags?.osr ?? {}), setAside: false } } });
+  }
 }
 
 tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
@@ -628,7 +652,7 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
   if (GRANTER_TYPES.includes(doc.type) && doc.parentId !== previous?.parentId) { syncGrants(doc.parentId); return; }
   // A class's level (or its being active) changed: its abilities, and the ancestry's.
   if (doc.type === 'osr.class') {
-    if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active) syncGrants(doc.parentId);
+    if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active || doc.data?.raceAsClass !== previous?.data?.raceAsClass) syncGrants(doc.parentId);
     return;
   }
   // A template's level changed, in a class or ancestry a character has.
@@ -1562,11 +1586,15 @@ tavern.actions.register('builder-pick', (ctx) => {
   if (locked) return locked;
   const option = optionsOnOffer(builderConfig(), kind === 'class' ? 'osr.class' : 'osr.ancestry').find((o) => o.key === ctx.args.key);
   if (!option) return { error: `That ${kind} isn't on offer.` };
+  if (kind === 'ancestry' && draft.raceAsClass) return { error: `${builderConfig().options[draft.class]?.name ?? 'Your class'} is a race as well as a class: it's the ancestry. Pick another class to choose an ancestry.` };
   if (kind === 'class' && draft.class !== option.key) {
-    // The class's prime requisites, read from its archive entry now; the player types the % next.
+    // The class's prime requisites (the player types the % next), and whether it's a race as
+    // well (B/X Elf), read from its archive entry now. A race-as-class class is the ancestry.
     let entry = null;
     try { entry = tavern.archives.get({ archive: option.archive, entry: option.entry }); } catch { entry = null; }
     draft.prime = { abilities: primeRequisitesOf(entry?.data?.primeRequisites), value: null };
+    draft.raceAsClass = !!entry?.data?.raceAsClass;
+    if (draft.raceAsClass) draft.ancestry = null;
   }
   draft[kind] = option.key;
   saveDraft(ctx.user.id, draft);
@@ -1761,7 +1789,7 @@ function makeOwnedCharacter(user, name, data) {
  */
 function unreadableChoices(config, draft) {
   const shut = [];
-  for (const key of [draft.ancestry, draft.class]) {
+  for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
     const o = config.options[key];
     let access = null;
     try { access = tavern.archives.accessOf(o.archive); } catch { access = null; }
@@ -1791,7 +1819,7 @@ tavern.actions.register('builder-finish', (ctx) => {
   if (made.error) return made;
   // The ancestry and class, with their abilities (the grant hooks copy those reached at level 1).
   const imported = [];
-  for (const key of [draft.ancestry, draft.class]) {
+  for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
     const o = config.options[key];
     try { imported.push(...tavern.archives.import({ archive: o.archive, entry: o.entry }, { into: made.id })); }
     catch (e) { tavern.chat.post(`Couldn't bring in ${o.name}: ${e?.message ?? e}. The GM can add it to ${name}.`); }
@@ -1816,7 +1844,7 @@ tavern.actions.register('builder-finish', (ctx) => {
   }
   if (user.role !== 'gm') spendAllowance(user.id);
   saveDraft(user.id, null);
-  const anc = config.options[draft.ancestry]?.name ?? '';
+  const anc = draft.raceAsClass ? '' : config.options[draft.ancestry]?.name ?? '';
   const cls = config.options[draft.class]?.name ?? '';
   tavern.chat.card({ title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
     rows: [

@@ -55,7 +55,7 @@ export function builderConfigOf(stored) {
   for (const [k, o] of Object.entries(s.options ?? {})) {
     if (!o || typeof o !== 'object' || !o.archive || !o.entry) continue;
     if (o.type !== 'osr.class' && o.type !== 'osr.ancestry') continue;
-    options[k] = { archive: String(o.archive), entry: String(o.entry), type: o.type, name: String(o.name ?? o.entry), hitDice: String(o.hitDice ?? ''), enabled: o.enabled !== false };
+    options[k] = { archive: String(o.archive), entry: String(o.entry), type: o.type, name: String(o.name ?? o.entry), hitDice: String(o.hitDice ?? ''), raceAsClass: !!o.raceAsClass, enabled: o.enabled !== false };
   }
   const allowances = {};
   for (const [user, a] of Object.entries(s.allowances ?? {})) {
@@ -221,7 +221,8 @@ export function draftStep(draft, config = null) {
   if (!draft) return 'start';
   if (draft.pending) return 'choose';
   if (!scoresOf(draft)) return draft.assign ? 'assign' : 'scores';
-  if (!draft.ancestry) return 'ancestry';
+  // A race-as-class class (B/X Elf) is the ancestry too: none to pick.
+  if (!draft.ancestry && !draft.raceAsClass) return 'ancestry';
   if (!draft.class) return 'class';
   if (hasPrimeStep(draft) && !Number.isInteger(draft.prime.value)) return 'prime';
   if (!draft.hp) return 'hp';

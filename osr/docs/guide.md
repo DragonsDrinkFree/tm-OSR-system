@@ -434,6 +434,21 @@ A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's i
 - **Later edits:** changing the class in the directory doesn't change characters who already
   have it.
 
+## Race as class
+
+For B/X's demihuman classes (Elf, Dwarf, Halfling), where the class is the race, tick **Race as
+Class** on the class's Details tab. While a character has that class, active:
+
+- **The sheet's Ancestry slot** shows the class (marked *class*).
+- **An ancestry they also have** is set aside: shown struck through, it grants none of its
+  abilities (copies it gave are taken off), and its effects are switched off. Switch the class
+  off or take it away, and the ancestry's abilities and effects come back (an ancestry whose
+  **Effects apply** the GM switched off themselves stays off).
+- **The Character Builder** doesn't ask for an ancestry: picking the class clears one picked,
+  and the Ancestry step says why. Picking another class asks again. Only the class comes onto
+  the character. The class list marks such classes *race as class* once the GM has read the
+  archives again.
+
 ## Spellcasting from an ability
 
 Magic doesn't have to come from a class. An ability can hold spellcasting systems too, on its

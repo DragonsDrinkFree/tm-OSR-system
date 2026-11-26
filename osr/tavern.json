@@ -679,6 +679,7 @@
   "permissions": [
     "documents.write:osr.character",
     "documents.write:osr.class",
+    "documents.write:osr.ancestry",
     "documents.write:osr.ability",
     "documents.write:osr.resource",
     "documents.write:osr.treasure",
@@ -2344,6 +2345,13 @@
           ],
           "max": 6,
           "hint": "The abilities the class's XP adjustment looks at. The Character Builder shows them with the character's scores, and the player types the % their rules give"
+        },
+        {
+          "key": "raceAsClass",
+          "type": "boolean",
+          "label": "Race as class",
+          "default": false,
+          "hint": "B/X's Elf, Dwarf, Halfling: the class is the character's ancestry too. An ancestry they have gives no abilities or effects while it's active"
         },
         {
           "key": "levels",

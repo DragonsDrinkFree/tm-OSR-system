@@ -103,7 +103,7 @@ function scoresSection(draft) {
 function optionList(type, chosen, locked) {
   const list = optionsOnOffer(S.config, type);
   if (!list.length) return `<p class="hint">The GM hasn't offered any ${type === 'osr.class' ? 'classes' : 'ancestries'} yet.</p>`;
-  return `<div class="bld-options">${list.map((o) => `<button type="button" class="bld-option${o.key === chosen ? ' is-chosen' : ''}" data-action="pick" data-kind="${type === 'osr.class' ? 'class' : 'ancestry'}" data-key="${esc(o.key)}"${locked ? ' disabled' : ''}><span class="bld-option-name">${esc(o.name)}</span>${type === 'osr.class' ? `<span class="bld-option-meta">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="bld-options">${list.map((o) => `<button type="button" class="bld-option${o.key === chosen ? ' is-chosen' : ''}" data-action="pick" data-kind="${type === 'osr.class' ? 'class' : 'ancestry'}" data-key="${esc(o.key)}"${locked ? ' disabled' : ''}><span class="bld-option-name">${esc(o.name)}</span>${type === 'osr.class' ? `<span class="bld-option-meta">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}${o.raceAsClass ? ' · race as class' : ''}</span>` : ''}</button>`).join('')}</div>`;
 }
 
 function section(n, title, meta, body, done, disabled = false) {
@@ -141,7 +141,9 @@ function buildView() {
   const n = (k) => k + (prime && k >= 4 ? 1 : 0);
   return `${allowance}<div class="bld-steps">
     ${scoresSection(draft)}
-    ${section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone || !!hp), !!draft.ancestry, !scoresDone)}
+    ${draft.raceAsClass
+    ? section(2, 'Ancestry', esc(cls?.name ?? ''), `<p class="hint">${esc(cls?.name ?? 'The class')} is a race as well as a class: it's the character's ancestry. Pick another class to choose an ancestry.</p>`, true, false)
+    : section(2, 'Ancestry', draft.ancestry ? esc(S.config.options[draft.ancestry]?.name ?? '') : '', optionList('osr.ancestry', draft.ancestry, !scoresDone || !!hp), !!draft.ancestry, !scoresDone)}
     ${section(3, 'Class', cls ? esc(cls.name) : '', optionList('osr.class', draft.class, !scoresDone || !!hp), !!draft.class, !scoresDone)}
     ${prime ? primeSection(draft, 4) : ''}
     ${section(n(4), 'Hit points', '', hpBody, !!hp, !(scoresDone && cls) || step === 'prime')}
@@ -391,7 +393,8 @@ async function refreshLists() {
           const key = optionKey(archive, e.id);
           const before = S.config.options[key];
           const hitDice = type === 'osr.class' ? String(e.data?.hitDice ?? before?.hitDice ?? '') : before?.hitDice ?? '';
-          next[key] = { archive, entry: e.id, type, name: e.name, hitDice, enabled: before ? before.enabled : true };
+          const raceAsClass = type === 'osr.class' ? !!(e.data ? e.data.raceAsClass : before?.raceAsClass) : false;
+          next[key] = { archive, entry: e.id, type, name: e.name, hitDice, raceAsClass, enabled: before ? before.enabled : true };
         }
       }
     }

@@ -96,6 +96,8 @@ function context() {
   const req = classes.reduce((n, c) => n + c.required, 0);
   ctx.xpSummary = { current: cur, required: req, pct: pct(cur, req) };
   ctx.ancestry = items.find((i) => i.type === 'osr.ancestry' && i.parentId === S.doc.id) ?? null;
+  // A race-as-class class (B/X Elf), while active, is the ancestry; one they have is set aside.
+  ctx.raceClass = items.find((i) => i.type === 'osr.class' && i.parentId === S.doc.id && i.data.active !== false && i.data.raceAsClass) ?? null;
 
   ctx.resources = items.filter((i) => i.type === 'osr.resource').map((i) => {
     const slug = normalizeSlug(i.data.identifier || i.name);
@@ -356,8 +358,9 @@ function header(ctx) {
   return `<header class="sheet-header"><div class="header-fields">
     <div class="identity-line">
       <div class="slot ancestry-slot" data-drop-target="ancestry"><span class="slot-label">Ancestry:</span>
-        ${c.ancestry ? `<span class="slot-box filled" data-item-id="${c.ancestry.id}"><a class="slot-item-name" data-action="editItem">${esc(c.ancestry.name)}</a>${ed() ? `<a class="slot-item-remove" data-action="deleteItemConfirm" title="Delete">${icon('times')}</a>` : ''}</span>`
-          : '<span class="slot-box empty">Ancestry</span>'}</div>
+        ${c.raceClass ? `<span class="slot-box filled race-class" data-item-id="${c.raceClass.id}" title="${esc(c.raceClass.name)} is a race as well as a class"><a class="slot-item-name" data-action="editItem">${esc(c.raceClass.name)}</a><span class="slot-note">class</span></span>` : ''}
+        ${c.ancestry ? `<span class="slot-box filled${c.raceClass ? ' is-aside' : ''}" data-item-id="${c.ancestry.id}"${c.raceClass ? ` title="Set aside: ${esc(c.raceClass.name)} is the ancestry. It gives no abilities or effects while that class is active."` : ''}><a class="slot-item-name" data-action="editItem">${esc(c.ancestry.name)}</a>${ed() ? `<a class="slot-item-remove" data-action="deleteItemConfirm" title="Delete">${icon('times')}</a>` : ''}</span>`
+          : c.raceClass ? '' : '<span class="slot-box empty">Ancestry</span>'}</div>
       <div class="slot background-slot"><label class="slot-label">Background:</label><input class="background-input" type="text" data-field="background" value="${esc(S.doc.data.background ?? '')}"${dis(ed())} /></div>
     </div>
     <div class="identity-line class-line"><div class="class-line-top">
@@ -516,6 +519,25 @@ function categoryGroup(group, compact) {
     <ul class="ability-list">${group.entries.map((e) => (e.kind === 'weapon' ? weaponFavRow(e) : abilityRow(e, compact))).join('')}</ul></details>`;
 }
 
+/**
+ * A save in the saves bar: a dropdown with a modifier, the optional bonuses to tick, and Standard
+ * Roll / vs Magic. One no class provides is just the box.
+ */
+function saveDrop(s) {
+  const box = `<span class="save-label">${s.label}</span><span class="save-value">${s.value ?? '&mdash;'}</span>`;
+  if (s.value == null) return `<span class="save unset" title="No class provides this save">${box}</span>`;
+  if (!ed()) return `<span class="save">${box}</span>`;
+  const b = D().saveBonuses?.[s.key] ?? { always: 0, optional: [] };
+  return `<details class="save save-drop stat-drop" data-sync="save-${s.key}"><summary title="Roll this save">${box}</summary>
+    <div class="stat-menu save-menu" popover="manual" data-anchor=".save-drop" data-align="center" data-save="${s.key}">
+      <span class="menu-title">${esc(SAVES[s.key] ?? s.label)} Save</span>
+      ${b.always ? `<div class="source-row"><span class="source-label">Always applied</span><span class="source-value">${signed(b.always)}</span></div>` : ''}
+      <label class="source-row save-mod-row"><span class="source-label">Modifier</span><input class="save-mod" type="number" value="0" /></label>
+      ${b.optional.map((o, i) => `<label class="source-row save-opt"><span class="source-label"><input type="checkbox" class="save-opt-box" data-opt="${i}" /> ${esc(o.label)}</span><span class="source-value">${signed(o.value)}</span></label>`).join('')}
+      <div class="item-card-attack-row save-roll-row"><a class="item-card-attack" data-action="rollSave" data-mode="standard">${icon('dice-d20')} Standard Roll</a><a class="item-card-attack" data-action="rollSave" data-mode="magic" title="Adds Magic Resist">vs Magic</a></div>
+    </div></details>`;
+}
+
 function coreTab(ctx) {
   const mr = ctx.magicResist;
   const ac = D().ac ?? { value: 10, sources: [] };
@@ -527,7 +549,7 @@ function coreTab(ctx) {
         ${a.sources.map((s) => `<div class="source-row"><span>${esc(s.label)}</span><span>${signed(s.value)}</span></div>`).join('')}<div class="source-row total"><span>Effective</span><span>${a.effective}</span></div></div>
       <div class="menu-block"><span class="menu-title">Modifier ${signed(a.mod)}</span><ul class="applications">${a.applications.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         ${a.systemShock ? `<div class="source-row"><span>System Shock</span><span>${a.systemShock}%</span></div>` : ''}</div></div></details></li>`;
-  return tab('core', `<div class="saves-bar">${ctx.saves.map((s) => `<a class="save${s.value == null ? ' unset' : ''}" data-action="rollSave" data-save="${s.key}" title="Roll this save (dialog)"><span class="save-label">${s.label}</span><span class="save-value">${s.value ?? '&mdash;'}</span></a>`).join('')}
+  return tab('core', `<div class="saves-bar">${ctx.saves.map(saveDrop).join('')}
     <details class="save magic-resist stat-drop" data-sync="magic-resist"><summary title="Magic Resist: Wisdom plus bonuses; added to saves made against magic"><span class="save-label">Magic Res</span><span class="save-value">${signed(mr.value)}</span></summary>
       <div class="stat-menu" popover="manual" data-align="right">${mr.sources.map(sourceRow).join('')}</div></details></div>
     <div class="core-layout">
@@ -843,17 +865,19 @@ const ACTIONS = {
     if (!r?.button) return;
     runAction('ability-check', { ability: key, modifier: Number(r.values.modifier) || 0 });
   },
-  rollSave: async (el) => {
-    const key = el.dataset.save;
-    if (D().saves?.[key] == null) return toast('No class provides this save.');
-    const b = D().saveBonuses?.[key] ?? { always: 0, optional: [] };
-    const fields = [{ type: 'number', key: 'modifier', label: 'Modifier', default: 0 }, ...b.optional.map((o, i) => ({ type: 'checkbox', key: `opt${i}`, label: `${o.label} ${signed(o.value)}` }))];
-    const r = await tavern.ui.dialog({
-      title: `${SAVES[key]} Save`, body: b.always ? `Always applied: **${signed(b.always)}**` : undefined, fields,
-      buttons: [{ id: 'standard', label: 'Standard Roll', kind: 'primary' }, { id: 'magic', label: 'vs Magic' }],
-    });
-    if (!r?.button) return;
-    runAction('save', { key, mode: r.button, modifier: Number(r.values.modifier) || 0, optional: b.optional.map((_, i) => i).filter((i) => r.values[`opt${i}`]) });
+  // From a save's dropdown: its modifier and ticked bonuses, then the menu closes (reset for next time).
+  rollSave: (el) => {
+    const menu = el.closest('.save-menu');
+    if (!menu) return;
+    const key = menu.dataset.save;
+    const mod = menu.querySelector('.save-mod');
+    const boxes = [...menu.querySelectorAll('.save-opt-box')];
+    const args = { key, mode: el.dataset.mode === 'magic' ? 'magic' : 'standard', modifier: Number(mod?.value) || 0, optional: boxes.filter((b) => b.checked).map((b) => Number(b.dataset.opt)) };
+    if (mod) mod.value = '0';
+    for (const b of boxes) b.checked = false;
+    const d = menu.closest('details');
+    if (d) d.open = false;
+    runAction('save', args);
   },
   rollWeapon: async (el) => {
     closeCard(el);
@@ -1084,6 +1108,13 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (!el.closest('#sheet') || !ed()) return;
   if (el.dataset.field) setPath(S.doc.id, el.dataset.field, inputValue(el));
+});
+// Enter in a save's modifier makes the Standard Roll.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.classList?.contains('save-mod')) return;
+  e.preventDefault();
+  const btn = e.target.closest('.save-menu')?.querySelector('[data-mode="standard"]');
+  if (btn) ACTIONS.rollSave(btn);
 });
 // Number inputs don't tick on the scroll wheel (the sheet scrolls instead).
 document.addEventListener('wheel', (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'number' && document.activeElement === e.target) e.target.blur(); }, { passive: true });
