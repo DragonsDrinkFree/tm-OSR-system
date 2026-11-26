@@ -141,7 +141,22 @@ export function hitDieMax(formula) {
 // `kit` marks a step as part of the starting kit: it's skipped when the character buys their
 // equipment instead (the campaign's `equipment`: kit, buy, or the player's choice).
 // A table is a campaign table's id, or an archived one's link (`archive:<archive>/<entry>`).
-export const STEP_KINDS = { roll: 'Roll on a table', choose: 'Choose from a table' };
+// `either` (roll or choose) gives `times` results, each one rolled or picked as the player likes:
+// 2 rolls and 2 picks, 4 picks, … Its results so far are the draft's `partials[key]` until all are had.
+export const STEP_KINDS = { roll: 'Roll on a table', choose: 'Choose from a table', either: 'Roll or choose from a table' };
+/** A step's default title. */
+export const stepKindTitle = (kind) => ({ roll: 'Roll', choose: 'Choose', either: 'Roll or choose' }[kind] ?? 'Step');
+/**
+ * A rolled line that gives nothing: no document, and text that's blank or says so ("None",
+ * "Nothing", "—", "n/a"). It shows as None and isn't listed for the GM to add.
+ */
+export const isNoneLine = (l) => !l?.link && /^\s*(none|nothing|no\s+\w+|n\/a|-+|—|–)?\s*\.?\s*$/i.test(String(l?.text ?? ''));
+
+/** What an either step has so far: `{ lines, sigs, used }` (used: how many of its `times` are had). */
+export const partialOf = (draft, key) => {
+  const p = draft?.partials?.[key];
+  return { lines: Array.isArray(p?.lines) ? p.lines : [], sigs: Array.isArray(p?.sigs) ? p.sigs : [], used: Math.max(0, Math.trunc(Number(p?.used)) || 0) };
+};
 export const EQUIPMENT_MODES = { kit: 'Starting kit (the kit steps)', buy: 'Buy with starting gold', choice: "Player's choice" };
 const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const stepId = () => `s${Math.random().toString(36).slice(2, 9)}`;

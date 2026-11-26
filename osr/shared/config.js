@@ -17,6 +17,19 @@ export const ABILITY_APPLICATIONS = {
 /** The five saving throws, in display order. A save succeeds when the roll meets or beats the target. */
 export const SAVES = { death: 'Death', ray: 'Ray', hold: 'Hold', breath: 'Breath', spell: 'Spell' };
 
+/**
+ * What the five saves are called (Home Brew ▸ General ▸ Saving throws). Only the names change: the
+ * keys stay `death ray hold breath spell` everywhere (classes, bonuses, embeds), so content written
+ * for one naming works under the others. `names` are the long forms, shown on hover.
+ */
+export const SAVE_PRESETS = {
+  osr: { label: 'OSR (Death, Ray, Hold, Breath, Spell)', labels: { ...SAVES }, names: { death: 'Death or Poison', ray: 'Rays and Wands', hold: 'Paralysis or Petrification', breath: 'Breath Attacks', spell: 'Spells, Rods and Staves' } },
+  bx: { label: 'B/X (Death, Wands, Paralysis, Breath, Spell)', labels: { death: 'Death', ray: 'Wands', hold: 'Paralysis', breath: 'Breath', spell: 'Spell' }, names: { death: 'Death Ray or Poison', ray: 'Magic Wands', hold: 'Paralysis or Turn to Stone', breath: 'Dragon Breath', spell: 'Rods, Staves or Spells' } },
+  dolmenwood: { label: 'Dolmenwood (Doom, Ray, Hold, Blast, Spell)', labels: { death: 'Doom', ray: 'Ray', hold: 'Hold', breath: 'Blast', spell: 'Spell' }, names: { death: 'Doom', ray: 'Ray', hold: 'Hold', breath: 'Blast', spell: 'Spell' } },
+};
+/** The save naming choices: the presets, then the GM's own. */
+export const SAVE_NAMINGS = { ...Object.fromEntries(Object.entries(SAVE_PRESETS).map(([k, p]) => [k, p.label])), custom: 'Custom' };
+
 /** Refresh cadences shared by ability uses, resources and casting. `custom` is manual-only. */
 export const REFRESH_PERIODS = { turn: 'Turn', hour: 'Hour', day: 'Day', week: 'Week', year: 'Year', custom: 'Custom' };
 

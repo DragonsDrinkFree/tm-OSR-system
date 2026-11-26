@@ -1,6 +1,6 @@
 // The Foundry original's enrichers as Tavern Moot embeds (ADR 0111): the pure parts the rules script uses
 // (formula variables, save names, attack bonuses, result bands), kept here so they can be tested.
-import { ABILITIES, SAVES } from './config.js';
+import { ABILITIES, SAVES, SAVE_PRESETS } from './config.js';
 
 /** The `@attack[mode]` modes: flat / bonus / melee / ranged. */
 export const ATTACK_MODES = { flat: 'Flat', bonus: 'Attack Bonus', melee: 'Melee', ranged: 'Ranged' };
@@ -53,18 +53,29 @@ export function bakeLevels(text, vars) {
   return text.replace(EMBED, (embed) => embed.replace(/@(casterlevel|charlevel|level)\b/gi, (w, n) => String(levels[n.toLowerCase()] ?? w)));
 }
 
-/** A save's key from what was written (`spell`, `Death`, `doom`, `blast`, `paralysis` …). */
-export function saveKey(written) {
-  const s = String(written ?? '').trim().toLowerCase();
+/**
+ * A save's key from what was written, under any naming: the key (`breath`), an OSR, B/X or
+ * Dolmenwood name, short or long (`Blast`, `Wands`, `Paralysis or Turn to Stone`, `Death Ray or
+ * Poison`), or the campaign's own names (`labels`, from Home Brew). So `@save[blast]` and
+ * `@save[breath]` are the same save whichever naming the campaign uses.
+ */
+export function saveKey(written, labels = null) {
+  const s = String(written ?? '').trim().toLowerCase().replace(/^(save\s+)?(vs\.?|versus)\s+/, '').replace(/\s+save$/, '');
+  if (!s) return null;
   if (s in SAVES) return s;
-  const starts = [
+  for (const [key, label] of Object.entries(labels ?? {})) if (String(label).trim().toLowerCase() === s) return key;
+  for (const p of Object.values(SAVE_PRESETS)) {
+    for (const key of Object.keys(SAVES)) if (p.labels[key].toLowerCase() === s || p.names[key].toLowerCase() === s) return key;
+  }
+  // Words, in this order (so "Magic Wands" is Wands, not magic: Spell).
+  const words = [
+    ['ray', ['wand', 'ray']],
     ['death', ['death', 'doom', 'poison']],
-    ['ray', ['ray', 'wand']],
     ['hold', ['hold', 'para', 'petri', 'stone']],
     ['breath', ['breath', 'blast', 'dragon']],
-    ['spell', ['spell', 'magic', 'staff', 'rod']],
+    ['spell', ['spell', 'magic', 'staff', 'staves', 'rod']],
   ];
-  for (const [key, words] of starts) if (words.some((w) => s.startsWith(w))) return key;
+  for (const [key, ws] of words) if (ws.some((w) => s.startsWith(w) || s.includes(` ${w}`))) return key;
   return null;
 }
 

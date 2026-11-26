@@ -6,7 +6,7 @@ import {
   ARMOR_TYPES, WEAPON_QUALITIES, WEAPON_MODES, AMMO_RECOVERABILITY, SPELL_LEVELS, PHYSICAL_TYPES, normalizeSlug,
 } from '../shared/config.js';
 import {
-  homebrewOf, castingsOf, castingEntry, isPreparing, spellAvailability, heldSpellSlugs, heldBookIds, canAccess, poolCost,
+  homebrewOf, saveLabel, castingsOf, castingEntry, isPreparing, spellAvailability, heldSpellSlugs, heldBookIds, canAccess, poolCost,
   learnChance, visibleTagLabels, compactPrepared, emptySlotCount, spellSlug, STATE_LABELS, spellUseState, usesLabel,
 } from '../shared/magic.js';
 import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
@@ -76,7 +76,7 @@ function context() {
     const a = der.abilities?.[key] ?? { base: d.abilities?.[key]?.value ?? 10, bonus: 0, effective: d.abilities?.[key]?.value ?? 10, mod: 0, sources: [] };
     return { key, label: ABILITIES[key], abbr: ABILITY_ABBR[key], ...a, modified: a.bonus !== 0, applications: ABILITY_APPLICATIONS[key] };
   });
-  ctx.saves = Object.entries(SAVES).map(([key, label]) => ({ key, label, value: der.saves?.[key] ?? null }));
+  ctx.saves = Object.keys(SAVES).map((key) => ({ key, label: saveLabel(S.hb, key), name: S.hb.saves?.names?.[key] ?? saveLabel(S.hb, key), value: der.saves?.[key] ?? null }));
   ctx.magicResist = der.magicResist ?? { value: 0, sources: [] };
 
   const classes = items.filter((i) => i.type === 'osr.class' && i.parentId === S.doc.id).map((i) => {
@@ -524,13 +524,13 @@ function categoryGroup(group, compact) {
  * Roll / vs Magic. One no class provides is just the box.
  */
 function saveDrop(s) {
-  const box = `<span class="save-label">${s.label}</span><span class="save-value">${s.value ?? '&mdash;'}</span>`;
+  const box = `<span class="save-label">${esc(s.label)}</span><span class="save-value">${s.value ?? '&mdash;'}</span>`;
   if (s.value == null) return `<span class="save unset" title="No class provides this save">${box}</span>`;
-  if (!ed()) return `<span class="save">${box}</span>`;
+  if (!ed()) return `<span class="save" title="${esc(s.name)}">${box}</span>`;
   const b = D().saveBonuses?.[s.key] ?? { always: 0, optional: [] };
-  return `<details class="save save-drop stat-drop" data-sync="save-${s.key}"><summary title="Roll this save">${box}</summary>
+  return `<details class="save save-drop stat-drop" data-sync="save-${s.key}"><summary title="${esc(s.name)}: roll this save">${box}</summary>
     <div class="stat-menu save-menu" popover="manual" data-anchor=".save-drop" data-align="center" data-save="${s.key}">
-      <span class="menu-title">${esc(SAVES[s.key] ?? s.label)} Save</span>
+      <span class="menu-title">${esc(s.name)}</span>
       ${b.always ? `<div class="source-row"><span class="source-label">Always applied</span><span class="source-value">${signed(b.always)}</span></div>` : ''}
       <label class="source-row save-mod-row"><span class="source-label">Modifier</span><input class="save-mod" type="number" value="0" /></label>
       ${b.optional.map((o, i) => `<label class="source-row save-opt"><span class="source-label"><input type="checkbox" class="save-opt-box" data-opt="${i}" /> ${esc(o.label)}</span><span class="source-value">${signed(o.value)}</span></label>`).join('')}

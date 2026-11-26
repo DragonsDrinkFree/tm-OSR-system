@@ -3,7 +3,7 @@
 // Rolls go through the rules (creature-attack, creature-save, creature-hp, embed-morale), so the
 // cards are the same as the combat toolbar's: at your targets, with Apply buttons.
 import { PHYSICAL_TYPES, SAVES } from '../shared/config.js';
-import { homebrewOf, creatureSaveRow } from '../shared/magic.js';
+import { homebrewOf, creatureSaveRow, saveLabel } from '../shared/magic.js';
 import { saveKey } from '../shared/embeds.js';
 import { speedsLine } from '../shared/movement.js';
 import { esc, icon, signed, chk, dis, picture, loadPictures, wirePopovers, toast, guard, setPath, runAction, inputValue } from './lib.js';
@@ -73,8 +73,8 @@ const addLink = (action, label) => (ed() ? `<a class="add-inline" data-action="$
 function saves() {
   const table = creatureSaveRow(S.hb.creatureSaves, d().level);
   const own = {};
-  for (const r of d().saves ?? []) { const k = saveKey(r.label); const n = Number(r.target); if (k && n > 0) own[k] = n; }
-  return Object.entries(SAVES).map(([key, label]) => ({ key, label, table: table?.[key] ?? null, own: own[key] ?? null, value: D().saves?.[key] ?? own[key] ?? table?.[key] ?? null }));
+  for (const r of d().saves ?? []) { const k = saveKey(r.label, S.hb.saves?.labels); const n = Number(r.target); if (k && n > 0) own[k] = n; }
+  return Object.keys(SAVES).map((key) => ({ key, label: saveLabel(S.hb, key), table: table?.[key] ?? null, own: own[key] ?? null, value: D().saves?.[key] ?? own[key] ?? table?.[key] ?? null }));
 }
 
 function savesBar() {

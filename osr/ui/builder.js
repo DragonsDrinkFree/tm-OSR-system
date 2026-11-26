@@ -11,7 +11,7 @@ import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
 import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
-  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf, hasPrimeStep, PRIME_MIN, PRIME_MAX,
+  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf, stepKindTitle, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
 import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
@@ -203,11 +203,18 @@ function stepRow(draft, st, mode) {
   const tName = t?.name ?? (t?.error ? 'a table you can\'t read' : 'a table');
   const what = st.kind === 'roll'
     ? `${esc(tName)}${t?.formula ? ` (${esc(t.formula)})` : ''}${st.times > 1 ? ` × ${st.times}` : ''}${st.unique ? ', no repeats' : ''}`
-    : `choose up to ${st.count} from ${esc(tName)}`;
-  const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || (st.kind === 'roll' ? 'Roll' : 'Choose'))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
-  if (res) return `<div class="bld-choice is-done">${head}<div class="bld-got">${res.lines.length ? res.lines.map((l) => `<span class="bld-item${l.link ? '' : ' is-text'}" title="${l.link ? '' : 'Text: the GM adds it'}">${l.count !== undefined ? `${l.count} × ` : ''}${esc(l.name || l.text || '?')}</span>`).join('') : '<span class="hint">Nothing.</span>'}</div></div>`;
+    : st.kind === 'either'
+      ? `roll or choose ${st.times} from ${esc(tName)}${t?.formula ? ` (${esc(t.formula)})` : ''}${st.unique ? ', no repeats' : ''}`
+      : `choose up to ${st.count} from ${esc(tName)}`;
+  const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || stepKindTitle(st.kind))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
+  // A line with no document is text for the GM to add, or (blank, "None"…) nothing at all.
+  const gotList = (lines) => (lines.length ? lines.map((l) => (isNoneLine(l)
+    ? `<span class="bld-item is-none" title="Nothing came of this">${esc(String(l.text ?? '').trim() || 'None')}</span>`
+    : `<span class="bld-item${l.link ? '' : ' is-text'}" title="${l.link ? '' : 'Text: the GM adds it'}">${l.count !== undefined ? `${l.count} × ` : ''}${esc(l.name || l.text)}</span>`)).join('') : '<span class="hint">Nothing.</span>');
+  if (res) return `<div class="bld-choice is-done">${head}<div class="bld-got">${gotList(res.lines)}</div></div>`;
   if (!draft.hp) return `<div class="bld-choice">${head}</div>`;
   const waiting = st.kit && !mode;
+  if (st.kind === 'either') return eitherRow(draft, st, t, head, gotList, waiting);
   if (st.kind === 'roll') return `<div class="bld-choice">${head}<p class="bld-actions"><button type="button" class="bld-primary" data-action="runStep" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>${icon('dice-d20')} Roll</button>${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
   if (!t) return `<div class="bld-choice">${head}<p class="hint">Reading the table…</p></div>`;
   if (t.error) return `<div class="bld-choice">${head}<p class="bld-warn">The table ${t.error}. Ask the GM to let players see its lines.</p></div>`;
@@ -215,6 +222,37 @@ function stepRow(draft, st, mode) {
   const chips = t.choices.map((ch) => `<button type="button" class="bld-item bld-pickable${picked.includes(ch.link) ? ' is-chosen' : ''}" data-action="togglePick" data-key="${esc(st.key)}" data-link="${esc(ch.link)}"${waiting ? ' disabled' : ''}>${ch.count !== null && ch.count !== undefined && ch.count !== '' ? `${esc(ch.count)} × ` : ''}${esc(ch.name)}</button>`).join('');
   return `<div class="bld-choice">${head}<div class="bld-got">${chips || '<span class="hint">The table has no document lines.</span>'}</div>
     <p class="bld-actions"><button type="button" class="bld-primary" data-action="keepPicks" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>Keep ${picked.length ? 'these' : 'none'} (${picked.length}/${st.count})</button></p></div>`;
+}
+
+/**
+ * A roll-or-choose step: what's had so far, how many are left, a Roll button (one result), the
+ * table's lines to pick from (up to what's left), and Finish to keep what's had.
+ */
+function eitherRow(draft, st, t, head, gotList, waiting) {
+  const p = partialOf(draft, st.key);
+  const left = Math.max(0, st.times - p.used);
+  const off = waiting ? ' disabled' : '';
+  const picked = S.picks[st.key] ?? [];
+  const had = new Set(p.sigs);
+  let pickBlock;
+  if (!t) pickBlock = '<p class="hint">Reading the table…</p>';
+  else if (t.error) pickBlock = `<p class="hint">You can't see the table's lines (${esc(t.error)}), so you can only roll. Ask the GM to let players see them to choose.</p>`;
+  else {
+    const chips = t.choices.map((ch) => {
+      const gone = st.unique && had.has(ch.link);
+      return `<button type="button" class="bld-item bld-pickable${picked.includes(ch.link) ? ' is-chosen' : ''}" data-action="togglePick" data-key="${esc(st.key)}" data-link="${esc(ch.link)}"${waiting || gone ? ' disabled' : ''}${gone ? ' title="Already had"' : ''}>${ch.count !== null && ch.count !== undefined && ch.count !== '' ? `${esc(ch.count)} × ` : ''}${esc(ch.name)}</button>`;
+    }).join('');
+    pickBlock = `<div class="bld-got">${chips || '<span class="hint">The table has no document lines to choose.</span>'}</div>`;
+  }
+  return `<div class="bld-choice bld-either">${head}
+    ${p.used ? `<div class="bld-either-had"><span class="hint">So far:</span><div class="bld-got">${gotList(p.lines)}</div></div>` : ''}
+    <p class="bld-either-left"><b>${left}</b> of ${st.times} left: roll for any of them, or choose.</p>
+    ${pickBlock}
+    <p class="bld-actions">
+      <button type="button" class="bld-primary" data-action="eitherRoll" data-key="${esc(st.key)}"${off}>${icon('dice-d20')} Roll one</button>
+      ${t && !t.error ? `<button type="button" class="bld-primary" data-action="eitherPick" data-key="${esc(st.key)}"${off || !picked.length ? ' disabled' : ''}>Keep ${picked.length ? `these (${picked.length})` : 'chosen'}</button>` : ''}
+      <button type="button" data-action="eitherFinish" data-key="${esc(st.key)}"${off} title="Keep what you have and give up the rest">Finish${left < st.times ? ` with ${p.lines.length ? 'these' : 'nothing'}` : ' without any'}</button>
+      ${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
 }
 
 function choicesSection(draft, n) {
@@ -423,11 +461,25 @@ const ACTIONS = {
     const key = el.dataset.key;
     const st = (myDraft()?.steps ?? []).find((x) => x.key === key);
     const list = new Set(S.picks[key] ?? []);
+    // A roll-or-choose step: up to what's left of it.
+    const most = st?.kind === 'either' ? Math.max(0, st.times - partialOf(myDraft(), key).used) : (st?.count ?? 1);
     if (list.has(el.dataset.link)) list.delete(el.dataset.link);
-    else if (list.size < (st?.count ?? 1)) list.add(el.dataset.link);
-    else return toast(`Choose up to ${st?.count ?? 1}.`);
+    else if (list.size < most) list.add(el.dataset.link);
+    else return toast(st?.kind === 'either' ? `Only ${most} left.` : `Choose up to ${most}.`);
     S.picks[key] = [...list];
     render();
+  },
+  eitherRoll: (el) => runAction('builder-step', { key: el.dataset.key, how: 'roll' }),
+  eitherPick: async (el) => {
+    const r = await runAction('builder-step', { key: el.dataset.key, how: 'pick', picks: S.picks[el.dataset.key] ?? [] });
+    if (r?.ok) delete S.picks[el.dataset.key];
+  },
+  eitherFinish: async (el) => {
+    const st = (myDraft()?.steps ?? []).find((x) => x.key === el.dataset.key);
+    const left = st ? st.times - partialOf(myDraft(), st.key).used : 0;
+    if (left > 0 && !(await tavern.ui.confirm(`Finish with ${left} left unused? They can't be had later.`, { ok: 'Finish' }))) return;
+    const r = await runAction('builder-step', { key: el.dataset.key, how: 'finish' });
+    if (r?.ok) delete S.picks[el.dataset.key];
   },
   keepPicks: async (el) => {
     const r = await runAction('builder-step', { key: el.dataset.key, picks: S.picks[el.dataset.key] ?? [] });

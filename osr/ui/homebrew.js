@@ -3,8 +3,8 @@
 // for the GM, sized to its content (ADR 0110). The registries live in the package store's `homebrew`
 // area (GM writes, everyone reads), where the sheets and the rules script read them live. Every change
 // saves at once; rows without a key are dropped and keys are slugified, as in the original.
-import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, SAVES, slugify } from '../shared/config.js';
-import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable } from '../shared/magic.js';
+import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, SAVES, SAVE_PRESETS, SAVE_NAMINGS, slugify } from '../shared/config.js';
+import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable, savesOf } from '../shared/magic.js';
 import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
@@ -71,7 +71,7 @@ function creatures() {
     return `${from >= r.upTo ? `${r.upTo}` : `${Math.max(from, 1)}–${r.upTo}`} HD`;
   };
   return `<div class="homebrew-settings-body"><p class="hint">What a creature saves at, by its Hit Dice. A creature sheet shows all five saves from this table; a save typed on the sheet is the creature's own and replaces that one. The default is B/X (OSE): monsters save as a Fighter of their Hit Dice, and under 1 HD as a normal human. Fractions round down (½ HD is under 1).</p>
-    <div class="hb-save-table"><div class="hb-save-head"><span>Up to HD</span>${Object.values(SAVES).map((l) => `<span>${esc(l)}</span>`).join('')}<span>Covers</span><span></span></div>
+    <div class="hb-save-table"><div class="hb-save-head"><span>Up to HD</span>${Object.keys(SAVES).map((k) => `<span>${esc(hb.saves.labels[k])}</span>`).join('')}<span>Covers</span><span></span></div>
     ${rows.map((r, i) => `<div class="hb-save-row" data-save-row="${i}"><input type="number" data-save="upTo" value="${r.upTo}" min="0" step="1" />
       ${Object.keys(SAVES).map((k) => `<input type="number" data-save="${k}" value="${r[k]}" min="1" max="30" step="1" />`).join('')}
       <span class="hint" title="${r.upTo === 0 ? 'A normal human' : ''}">${esc(range(r, i))}</span><a class="row-remove" data-action="removeSaveRow" title="Delete">${icon('trash')}</a></div>`).join('')}</div>
@@ -91,7 +91,13 @@ function currency() {
     ${hb.currencies.map((c, i) => `<div class="hb-row" data-registry="currencies" data-index="${i}">${keyLabel(c)}<input class="hb-value" type="number" data-key="value" value="${esc(c.value)}" step="any" min="0" /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
     ${add('currencies', 'Add denomination')}</div>`;
 }
-const general = () => `<div class="homebrew-settings-body"><div class="sidebar-field"><label>Ability checks</label>
+/** Saving throws: what the five are called. Content keys stay fixed, so embeds read every naming. */
+const savesField = () => `<div class="sidebar-field hb-saves"><label>Saving throws</label>
+    <select data-saves="preset">${options(SAVE_NAMINGS, hb.saves.preset)}</select>
+    <div class="hb-save-names">${Object.keys(SAVES).map((k) => `<label><span class="hint">${esc(k)}</span><input type="text" data-saves="${k}" value="${esc(hb.saves.labels[k])}" maxlength="24" title="${esc(hb.saves.names[k])}" /></label>`).join('')}</div>
+    <p class="hint">What the saves are called on sheets, cards and tables. Typing a name makes it Custom. Only the names change: classes, bonuses and spells keep pointing at the same five saves, so <code>@save[blast]</code>, <code>@save[breath]</code> and <code>@save[Dragon Breath]</code> are one save, and content written for B/X or Dolmenwood works under either naming.</p></div>`;
+
+const general = () => `<div class="homebrew-settings-body">${savesField()}<div class="sidebar-field"><label>Ability checks</label>
     <select data-single="checkRules">${options(CHECK_RULES, hb.checkRules)}</select>
     <p class="hint">${esc(checkRulesHint(hb.checkRules))} Click an ability on a character sheet, or write <code>@check[str]</code>.</p></div>
   <div class="sidebar-field"><label>Movement rules</label>
@@ -164,6 +170,7 @@ function clean() {
     creatureSaves: creatureSaveTable(hb.creatureSaves),
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
     activities: activitiesOf(hb.activities),
+    saves: (({ preset, labels }) => (preset === 'custom' ? { preset, labels } : { preset }))(savesOf(hb.saves)),
   };
 }
 function validFormula(v) {
@@ -187,7 +194,7 @@ function validDie(v) {
 }
 async function save(rerender = false) {
   const next = clean();
-  hb = { ...hb, ...next };
+  hb = { ...hb, ...next, saves: savesOf(next.saves) };
   await guard(tavern.store.set('homebrew', next));
   if (rerender) tavern.viewer.get().then((v) => { isGM = v?.role === 'gm'; render(); }).catch(() => render());
 render();
@@ -226,9 +233,9 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
-    for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : structuredClone(HOMEBREW_DEFAULTS[k]);
+    for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
   },
 };
@@ -251,6 +258,13 @@ document.addEventListener('change', (e) => {
   if (!isGM) return;
   if (el.dataset.ap) return save(changeActivity(hb, el));
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
+  // A preset fills in its names; a name typed over one makes the naming Custom.
+  if (el.dataset.saves) {
+    hb.saves = el.dataset.saves === 'preset'
+      ? (el.value === 'custom' ? { preset: 'custom', labels: { ...hb.saves.labels } } : savesOf({ preset: el.value }))
+      : { preset: 'custom', labels: { ...hb.saves.labels, [el.dataset.saves]: el.value } };
+    return save(true);
+  }
   if (el.dataset.save) {
     const r = el.closest('[data-save-row]');
     hb.creatureSaves[Number(r.dataset.saveRow)][el.dataset.save] = Number(el.value);

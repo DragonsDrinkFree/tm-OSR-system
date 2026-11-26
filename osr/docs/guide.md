@@ -16,10 +16,11 @@ tome or chat. Each is a button.
   (+ DEX). Each targeted token is marked **Hit** or **Miss** by its own Armor Class.
 - `@damage[formula]` and `@heal[formula]` roll an amount. The card gets **Apply** buttons
   (damage: Apply, Double, Half).
-- `@save[category]` has every targeted token roll its own save (death, ray, hold, breath,
-  spell) against its own number. With nothing targeted, you save. When some passed and some
-  failed, the card has **Target failed** and **Target passed** buttons that re-target just that
-  group: a fireball's damage on the failed, then Half on the passed.
+- `@save[category]` has every targeted token roll its own save against its own number. With
+  nothing targeted, you save. The category can be written in any naming (see Saving throws):
+  `breath`, `blast` and `Dragon Breath` are the same save. When some passed and some failed, the
+  card has **Target failed** and **Target passed** buttons that re-target just that group: a
+  fireball's damage on the failed, then Half on the passed.
 - `@check[str]` is an ability check (see Ability checks). On a character's text the character
   checks; otherwise each targeted character does.
 - `@reaction` and `@morale` are the B/X reaction roll and morale check.
@@ -204,7 +205,8 @@ the conditions at any stage, **Cancel camp** (top right) stops it at any stage, 
      cook's player ticks what goes in, **Use the ticked**, and the GM approves it. Then the
      check, by default Wisdom; Home Brew can use an ability the character has instead, a
      Cooking skill say. One of each ingredient is used up. Success: everyone +1 to rest. A natural
-     failure: the cook saves (vs Doom), or the meal is ruined. The GM can then give the
+     failure: the cook saves (by default the Death save, Doom in Dolmenwood's naming), or the meal
+     is ruined. The GM can then give the
      **Hunger** ability to those with nothing else to eat.
    - **Camaraderie:** a Charisma check, or one of the checks Home Brew lists. Success:
      everyone +1. A natural failure: they save, or take −1 to their own rest. Home Brew can
@@ -365,6 +367,59 @@ inside a container is stowed. Coins weigh 1 coin each, whatever their item says.
   limits underneath. The band the load is in is lit, and a needle marks the load. Gear slots get
   two bars, Equipped and Stowed, and the character moves at the slower.
 
+## Saving throws
+
+### Rolling a save
+
+Click a save on the character sheet's saves bar. A small menu opens under it:
+- **Modifier:** added to the roll. Enter rolls straight away.
+- **Always applied:** a bonus that always counts, shown when the character has one.
+- **Optional bonuses:** tick the ones that apply this time ("vs poison", say).
+- **Standard Roll** or **vs Magic**. vs Magic also adds Magic Resist.
+
+The roll succeeds at or above the save's number. A save no class gives shows a dash and can't be
+rolled. A creature's saves roll in one click, by its own number.
+
+### What the saves are called
+
+Home Brew ▸ General ▸ **Saving throws** picks a naming:
+
+| Naming | Names |
+| --- | --- |
+| **OSR** (the default) | Death, Ray, Hold, Breath, Spell |
+| **B/X** | Death, Wands, Paralysis, Breath, Spell |
+| **Dolmenwood** | Doom, Ray, Hold, Blast, Spell |
+| **Custom** | Your own: typing over any name switches to Custom |
+
+Hover over a save on a sheet for its long name, such as "Paralysis or Turn to Stone".
+
+Only the names change. Underneath there are always the same five saves, in the same order. Class
+save columns, save bonuses, ability saves and `@save` embeds all point at those five. So content
+written for one game works under any naming, and switching naming never changes a number.
+
+### Writing a save in an embed
+
+`@save[...]` accepts any of these for a save, upper or lower case:
+
+| Save | Accepted |
+| --- | --- |
+| 1st | `death`, `doom`, `poison`, `Death Ray or Poison` |
+| 2nd | `ray`, `wands`, `Magic Wands`, `Rays and Wands` |
+| 3rd | `hold`, `paralysis`, `petrification`, `Turn to Stone` |
+| 4th | `breath`, `blast`, `Dragon Breath` |
+| 5th | `spell`, `spells`, `magic`, `Rods, Staves or Spells` |
+
+It also accepts "vs Blast" or "Blast save" wording, and the campaign's Custom names. A creature's
+own saves, typed on its sheet, are read the same way.
+
+### Where the names show
+
+- **The chosen names:** the saves bar and its menu, creature saves, chat cards, class level tables,
+  an ability's save picker, the Home Brew Creatures table and the camping save pickers.
+- **Always the OSR names:** the right-click **Saving throw** menus and the effects list of save
+  bonuses ("Breath save (always)"). Those come from the system's fixed definitions. They name the
+  same five saves, in the same order.
+
 ## Ability checks
 
 Click an ability's name on the character sheet (STR, DEX…), choose a modifier (+ easier,
@@ -381,7 +436,7 @@ A creature's sheet is its stat block: hit points, level, AC, morale and XP acros
 movement under them, and four tabs.
 
 - **Combat:** its saves (click one to roll it), its attacks and its special abilities.
-  - **Saves:** all five, from **Home Brew ▸ Creatures** by its Hit Dice (by default B/X: a
+  - **Saves:** all five, under the campaign's save names (see Saving throws), from **Home Brew ▸ Creatures** by its Hit Dice (by default B/X: a
     Fighter of its HD, under 1 HD a normal human). The pencil gives it its own: a number typed
     replaces that save (it's underlined on the bar), and clearing it goes back to the table.
     Creatures made before keep the saves they had.
@@ -512,6 +567,10 @@ to make one.
    starting spell, a glamour, adventuring items.
    - **Roll** rolls the step's table in chat (as many times as it says).
    - **Choose** picks up to its number from the table's lines, then **Keep these**.
+   - **Roll or choose** gives its number of results, each one rolled or chosen as the player
+     likes: with 4, say, 2 rolls and 2 picks, or all 4 picked. **Roll one** rolls for one;
+     picking lines and **Keep these** uses up that many. What's had so far shows on the step,
+     and it's done when none are left. **Finish** keeps what's had and gives up the rest.
    - Where the GM lets players choose, pick **Starting kit** or **Buy with starting gold** first.
      Buying skips the kit steps; the builder has no shop yet, so the GM adds what's bought.
 6. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
@@ -541,9 +600,17 @@ another.
     **Create character**, and nothing is made.
   - Browsing also lets players look through the archive themselves. Keep house-only and NPC-only
     classes in a separate archive the builder isn't given.
-- **Starting choices:** steps that use core tables (the Tables tool). There are two kinds:
+- **Starting choices:** steps that use core tables (the Tables tool). There are three kinds:
   - **Roll on a table:** a number of times, optionally with no repeats.
   - **Choose from a table:** up to a number of its document lines.
+  - **Roll or choose from a table:** a number of results, each rolled or chosen as the player
+    likes. **No repeats** means nothing twice: a roll goes again on something already had, and
+    a line already had can't be picked. Choosing needs players to be able to see the table's
+    lines; without that they can only roll.
+
+  A line that gives nothing (no armour on a kit table) can be a text line, "None", or a line with
+  no document. It shows as **None** and isn't left for the GM to add. Other text lines are listed
+  on the chat card for the GM.
 
   Where steps are set:
   - **A class's or ancestry's own:** on its sheet's **Starting choices** tab. They're part of the

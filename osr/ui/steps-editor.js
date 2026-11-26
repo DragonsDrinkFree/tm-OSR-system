@@ -8,6 +8,13 @@
 // far too many tables to scroll through. It asks core for tables by part of their name, in the
 // campaign and in every archive the viewer may browse.
 import { STEP_KINDS, recipeOf, stepOf, blankStep, archiveLink } from '../shared/builder.js';
+
+/** A step's number box: how many rolls (roll), how many picks at most (choose), how many results (either). */
+const STEP_NUM = {
+  roll: { title: 'How many times to roll', label: '×', field: 'times' },
+  choose: { title: 'How many may be chosen, at most', label: 'Up to', field: 'count' },
+  either: { title: 'How many results: each one rolled or chosen, as the player likes', label: '×', field: 'times' },
+};
 import { esc, icon, options, modal } from './lib.js';
 
 const SHOWN = 50;
@@ -63,8 +70,8 @@ export function stepsEditor(scope, recipe, { editable = true } = {}) {
     <select data-sf="kind" title="What the step does"${off}>${options(STEP_KINDS, st.kind)}</select>
     <input type="text" data-sf="label" value="${esc(st.label)}" placeholder="Label (Armour, Starting spell…)"${off} />
     ${tableButton(st.table, editable)}
-    <label class="step-num" title="${st.kind === 'roll' ? 'How many times to roll' : 'How many may be chosen, at most'}"><span>${st.kind === 'roll' ? '×' : 'Up to'}</span><input type="number" min="1" max="20" step="1" data-sf="${st.kind === 'roll' ? 'times' : 'count'}" value="${st.kind === 'roll' ? st.times : st.count}"${off} /></label>
-    ${st.kind === 'roll' ? `<label class="step-tick" title="Roll again when the same thing comes up"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
+    <label class="step-num" title="${STEP_NUM[st.kind].title}"><span>${STEP_NUM[st.kind].label}</span><input type="number" min="1" max="20" step="1" data-sf="${STEP_NUM[st.kind].field}" value="${st[STEP_NUM[st.kind].field]}"${off} /></label>
+    ${st.kind !== 'choose' ? `<label class="step-tick" title="${st.kind === 'either' ? 'Nothing twice: a roll goes again on something already had, and a pick can\'t be one' : 'Roll again when the same thing comes up'}"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
     <label class="step-tick" title="Part of the starting kit: skipped when the character buys equipment instead"><input type="checkbox" data-sf="kit"${st.kit ? ' checked' : ''}${off} />Kit</label>
     <label class="step-num" title="The level it's for: 1 is when the character is made (later levels are for levelling up)"><span>Lvl</span><input type="number" min="1" max="20" step="1" data-sf="level" value="${st.level}"${off} /></label>
     ${editable ? `<a class="step-remove" data-action="removeStep" title="Delete">${icon('trash')}</a>` : '<span></span>'}</div>`).join('');

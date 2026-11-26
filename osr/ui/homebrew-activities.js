@@ -42,7 +42,7 @@ function checkRows(path, checks) {
 
 function camping(c) {
   const P = 'camping';
-  const saves = Object.fromEntries(Object.entries(SAVES));
+  const saves = { ...SAVES, ...(names ?? {}) };
   const seasonsHead = Object.values(SEASONS).map((s) => `<span>${esc(s)}</span>`).join('');
   const sleepRows = Object.keys(FIRE_STATES).flatMap((fire) => Object.keys(BED_STATES).map((bed) => `<div class="hb-sleep-row"><span>${esc(FIRE_STATES[fire])}</span><span>${esc(BED_STATES[bed])}</span>
     ${Object.keys(SEASONS).map((season) => sel(`${P}.sleepTable.${fire}.${bed}.${season}`, DIFFICULTIES, c.sleepTable[fire][bed][season])).join('')}</div>`)).join('');
@@ -89,7 +89,9 @@ function camping(c) {
 const BODIES = { camping };
 
 /** The Activities tab. */
+let names = null; // the campaign's save names, for the crit save pickers
 export function activitiesTab(hb) {
+  names = hb.saves?.labels ?? null;
   const acts = hb.activities;
   const groups = Object.entries(ACTIVITY_SOURCES).map(([src, label]) => {
     const list = ACTIVITIES.filter((a) => a.source === src);

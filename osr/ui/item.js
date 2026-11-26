@@ -8,7 +8,7 @@ import {
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
 import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
-import { homebrewOf, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
+import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
 
@@ -129,7 +129,7 @@ function abilityBody() {
   if (res === 'formula') block = `<legend>Formula</legend><div class="field-row"><label class="field-label">Formula</label>${txt('formula', s.formula, ' placeholder="1d20"')}</div>${modifier}`;
   if (res === 'target') block = `<legend>Target Number</legend><div class="field-row"><label class="field-label">Formula</label>${txt('formula', s.formula, ' placeholder="1d20"')}</div>
     <div class="field-row"><label class="field-label">Target</label>${select('comparison', TARGET_COMPARISONS, s.comparison ?? 'gte')}${num('target', s.target, ' class="target-number"')}</div>${modifier}`;
-  if (res === 'save') block = `<legend>Saving Throw</legend><div class="field-row"><label class="field-label">Save</label>${select('save', SAVES, s.save ?? '', { blank: '' })}</div>${modifier}`;
+  if (res === 'save') block = `<legend>Saving Throw</legend><div class="field-row"><label class="field-label">Save</label>${select('save', S.hb.saves?.labels ?? SAVES, s.save ?? '', { blank: '' })}</div>${modifier}`;
   return `<div class="item-layout"><div class="item-sidebar">
       <div class="sidebar-field"><label>Resolution</label>${select('resolution', ABILITY_RESOLUTIONS, res)}</div>
       <fieldset class="uses-block"><legend>Uses</legend><div class="uses-line">
@@ -162,7 +162,7 @@ function classBody() {
     <div class="field-row"><label class="field-label">Level</label>${num('level', s.level ?? 1, ' class="class-xp" min="0"')}<span class="hint">Advanced by Level Up on the character sheet</span></div>
     <div class="field-row"><label class="field-label">Active</label><input type="checkbox" data-field="active"${chk(s.active !== false)}${dis(ed())} /></div>
     <fieldset class="level-chart"><legend>Level Chart <a class="smart-toggle${S.smart ? ' is-on' : ''}" data-action="toggleSmartFill" title="Smart fill: a change also fills the rows below that still held the old value">${icon('wand-magic-sparkles')} Smart</a></legend>
-      <table class="levels"><thead><tr><th>Level</th><th>XP</th><th>Attack</th>${Object.values(SAVES).map((l) => `<th>${l}</th>`).join('')}${ed() ? '<th></th>' : ''}</tr></thead>
+      <table class="levels"><thead><tr><th>Level</th><th>XP</th><th>Attack</th>${Object.keys(SAVES).map((k) => `<th title="${esc(S.hb.saves?.names?.[k] ?? '')}">${esc(saveLabel(S.hb, k))}</th>`).join('')}${ed() ? '<th></th>' : ''}</tr></thead>
         <tbody>${levels.map((row, i) => `<tr class="level-row"><td class="level-number">${i + 1}</td>${LEVEL_COLS.map((c) => `<td><input type="number" data-level-row="${i}" data-level-col="${c}" value="${esc(row[c] ?? (c === 'xp' || c === 'attack' ? 0 : 18))}" data-dtype="Number"${c in SAVES ? ' min="0" max="20"' : ''}${dis(ed())} /></td>`).join('')}
           ${ed() ? `<td><a class="row-remove" data-action="removeLevel" data-index="${i}" title="Remove level">${icon('trash')}</a></td>` : ''}</tr>`).join('')}</tbody></table>
       ${ed() ? `<button type="button" class="add-level" data-action="addLevel">${icon('plus')} Add Level</button>` : ''}</fieldset>

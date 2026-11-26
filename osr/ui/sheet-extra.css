@@ -406,3 +406,17 @@
 /* ---- Race as class (B/X Elf): the class in the Ancestry slot; an ancestry beside it set aside (ui/character.js) ---- */
 .wr-actor .ancestry-slot .race-class .slot-note { font-size: 0.7rem; color: var(--wr-text-dim); margin-left: 0.3rem; font-style: italic; }
 .wr-actor .ancestry-slot .is-aside { opacity: 0.55; text-decoration: line-through; }
+
+/* ---- Home Brew ▸ General ▸ Saving throws: the naming and the five names (ui/homebrew.js savesField) ---- */
+.hb-saves .hb-save-names { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.4rem; }
+.hb-saves .hb-save-names label { display: flex; flex-direction: column; gap: 0.1rem; font-weight: normal; }
+.hb-saves .hb-save-names input { width: 100%; min-width: 0; }
+
+/* ---- Character Builder: a roll-or-choose step (ui/builder.js eitherRow) ---- */
+.bld-either .bld-either-had { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; margin: 0.3rem 0; }
+.bld-either .bld-either-left { margin: 0.35rem 0 0.25rem; font-size: 0.85rem; }
+.bld-either .bld-either-left b { color: var(--wr-gold-bright); }
+.bld-either .bld-pickable:disabled { opacity: 0.45; cursor: default; }
+
+/* A rolled line that gave nothing ("None" on a kit table): plain, not a warning (ui/builder.js). */
+.wr-builder .bld-item.is-none { border-style: dotted; color: var(--wr-text-dim); font-style: italic; }

@@ -7,7 +7,7 @@ import {
   dexInitiative,
 } from './shared/config.js';
 import {
-  homebrewOf, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
+  homebrewOf, saveLabel, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
   poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
 } from './shared/magic.js';
 import { carriedWeight } from './shared/containers.js';
@@ -20,7 +20,7 @@ import {
 } from './shared/embeds.js';
 import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
-  hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, archiveLink, equipmentOf, EQUIPMENT_MODES,
+  hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, stepKindTitle, partialOf, isNoneLine, archiveLink, equipmentOf, EQUIPMENT_MODES,
   primeRequisitesOf, primePercentOf, hasPrimeStep,
 } from './shared/builder.js';
 import {
@@ -221,7 +221,7 @@ tavern.actions.register('save', (ctx) => {
   for (const o of chosen) footer.push(`${o.label} ${signed(o.value)}`);
   if (vsMagic) footer.push(`vs Magic ${signed(mr)}`);
   if (modifier) footer.push(`Modifier ${signed(modifier)}`);
-  const label = SAVES[key] ?? key;
+  const label = saveLabel(homebrew(), key);
   return rolledCard(
     { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(footer) },
     [{ formula: total ? `${die()} + ${total}` : die(), label: `${label} save` }],
@@ -408,7 +408,7 @@ tavern.actions.register('ability', (ctx) => {
   }
   if (a.resolution === 'save' && a.save) {
     const target = actor.derived.saves?.[a.save];
-    return rolledCard(card, [{ formula: withMod(die()), label: `${SAVES[a.save]} save` }], target == null ? null
+    return rolledCard(card, [{ formula: withMod(die()), label: `${saveLabel(homebrew(), a.save)} save` }], target == null ? null
       : ([r]) => ({ tone: r.total >= target ? 'success' : 'danger', rows: [{ label: `Target ${target}`, value: r.total >= target ? 'Success' : 'Failure', tone: r.total >= target ? 'success' : 'danger' }, ...footerRows(footer)] }));
   }
   return tavern.chat.card(card);
@@ -1012,9 +1012,10 @@ tavern.actions.register('embed-attack', (ctx) => {
 });
 
 tavern.actions.register('embed-save', (ctx) => {
-  const key = saveKey(ctx.args.save);
-  if (!key) return { error: `Not a save: "${ctx.args.save}". Use death, ray, hold, breath or spell.` };
-  const label = `${SAVES[key]} save`;
+  const names = homebrew().saves;
+  const key = saveKey(ctx.args.save, names.labels);
+  if (!key) return { error: `Not a save: "${ctx.args.save}". Use ${Object.values(names.labels).join(', ')} (or death, ray, hold, breath, spell).` };
+  const label = `${names.labels[key]} save`;
   const bonusFormula = typeof ctx.args.bonus === 'string' ? ctx.args.bonus.trim() : '';
   const { actor: self, item } = embedContext(ctx);
   const { targets, refs } = currentTargets(ctx);
@@ -1039,7 +1040,7 @@ tavern.actions.register('embed-save', (ctx) => {
       const ok = need !== null && r.total >= need;
       if (ok) saved++;
       if (need !== null) counts[ok ? 'passed' : 'failed']++;
-      const verdict = need === null ? `No ${SAVES[key]} save` : `${ok ? 'Saved' : 'Failed'} (${need}+)`;
+      const verdict = need === null ? `No ${names.labels[key]} save` : `${ok ? 'Saved' : 'Failed'} (${need}+)`;
       // The outcome is kept on the target's row (`data`), for the Target passed / failed buttons.
       tavern.chat.updateTarget(messageId, i, {
         result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: need === null ? 'info' : ok ? 'success' : 'danger',
@@ -1050,7 +1051,7 @@ tavern.actions.register('embed-save', (ctx) => {
     const r = tavern.rolls.onCard(messageId, { formula, label });
     const ok = need !== null && r.total >= need;
     if (ok) saved++;
-    tavern.chat.updateCard(messageId, need === null ? { rows: [{ label: 'Target', value: `No ${SAVES[key]} save` }] }
+    tavern.chat.updateCard(messageId, need === null ? { rows: [{ label: 'Target', value: `No ${names.labels[key]} save` }] }
       : { tone: ok ? 'success' : 'danger', rows: [{ label: `Target ${need}`, value: ok ? 'Saved' : 'Failed', tone: ok ? 'success' : 'danger' }] });
   });
   // The original's Target Passed / Target Failed: re-target just that group (when there's one of each),
@@ -1453,7 +1454,7 @@ tavern.actions.register('creature-save', (ctx) => {
   const target = Number(actor.derived?.saves?.[key]) || 0;
   if (!(key in SAVES) || !target) return { error: 'No such save.' };
   const modifier = Math.trunc(Number(ctx.args.modifier) || 0);
-  const label = SAVES[key];
+  const label = saveLabel(homebrew(), key);
   return rolledCard(
     { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(modifier ? [`Modifier ${signed(modifier)}`] : []) },
     [{ formula: modifier ? `${die()} + ${modifier}` : die(), label: `${label} save` }],
@@ -1634,6 +1635,7 @@ tavern.actions.register('builder-hp', (ctx) => {
     ancestryRecipe: ownRecipe(config.options[draft.ancestry]), classRecipe: ownRecipe(cls),
   });
   draft.results = {};
+  draft.partials = {};
   saveDraft(ctx.user.id, draft);
   return { ok: true, hp: draft.hp.total };
 });
@@ -1654,15 +1656,14 @@ function linkedName(link) {
   const a = archiveLink(link);
   try { return (a ? tavern.archives.get(a) : tavern.documents.get(link))?.name ?? ''; } catch { return ''; }
 }
-const stepTitle = (step) => step.label || (step.kind === 'roll' ? 'Roll' : 'Choose');
+const stepTitle = (step) => step.label || stepKindTitle(step.kind);
 
 /**
  * Roll a step's table its number of times, in chat; on a repeat a unique step rolls again (a few
  * tries). A campaign table or an archived one (TM F49); each line's count comes back (F50).
  */
-function rollStep(step) {
+function rollStep(step, seen = new Set()) {
   const lines = [];
-  const seen = new Set();
   for (let i = 0; i < step.times; i++) {
     let got = [];
     for (let tries = 0; tries < (step.unique ? 8 : 1); tries++) {
@@ -1670,7 +1671,7 @@ function rollStep(step) {
       if (!r.lines) return { error: `${stepTitle(step)}: the table's roll is hidden from you, so it can't be used. Ask the GM to change the table's visibility.` };
       // What came up: documents and text, not the tables rolled on the way (their lines come too).
       got = r.lines.filter((l) => l.link?.type !== 'core.table').map((l) => ({
-        link: l.link?.id ?? null, name: l.link?.name ?? '', type: l.link?.type ?? '', text: l.text ?? '', ...(Number.isFinite(l.count) ? { count: l.count } : {}),
+        link: l.link?.id ?? null, name: l.link?.name ?? '', type: l.link?.type ?? '', text: l.text || (l.link ? '' : lineText(step.table, l)), ...(Number.isFinite(l.count) ? { count: l.count } : {}),
       }));
       const sig = got.map((l) => l.link ?? l.text).join('|');
       if (!step.unique || !seen.has(sig)) { seen.add(sig); break; }
@@ -1678,6 +1679,20 @@ function rollStep(step) {
     lines.push(...got);
   }
   return { lines };
+}
+
+/**
+ * The text of a rolled line that came back with neither a document nor text: a document line left
+ * without one ("None" on a weapon table, say). Its own text from the table, read by its range, if
+ * the member may read the table and it's the table's own line (not a nested one); else blank,
+ * which shows as None.
+ */
+function lineText(tableRef, line) {
+  if (line.depth) return '';
+  const rows = readTable(tableRef)?.data?.rows;
+  if (!Array.isArray(rows)) return '';
+  const row = rows.find((r) => (r.min === r.max ? String(r.min) : `${r.min}–${r.max}`) === line.range);
+  return String(row?.text ?? '').trim();
 }
 
 /**
@@ -1711,7 +1726,7 @@ tavern.actions.register('builder-equipment', (ctx) => {
   const config = builderConfig();
   if (config.equipment !== 'choice') return { error: 'The GM has set how equipment is had.' };
   const mode = ctx.args.mode === 'buy' ? 'buy' : 'kit';
-  if (draft.equipment && Object.keys(draft.results ?? {}).some((k) => draft.steps.find((s) => s.key === k)?.kit)) return { error: 'A kit step is already done.' };
+  if (draft.equipment && Object.keys({ ...(draft.results ?? {}), ...(draft.partials ?? {}) }).some((k) => draft.steps.find((s) => s.key === k)?.kit)) return { error: 'A kit step is already under way.' };
   draft.equipment = mode;
   saveDraft(ctx.user.id, draft);
   return { ok: true };
@@ -1725,6 +1740,7 @@ tavern.actions.register('builder-step', (ctx) => {
   if (!step) return { error: 'That step is done, or not yours to do.' };
   if (step.kit && !equipmentOf(config, draft)) return { error: 'Choose a starting kit or buying first.' };
   if (!step.table) return { error: `${stepTitle(step)} has no table. Ask the GM.` };
+  if (step.kind === 'either') return eitherStep(ctx, draft, step);
   let lines;
   if (step.kind === 'roll') {
     let r;
@@ -1743,6 +1759,50 @@ tavern.actions.register('builder-step', (ctx) => {
   saveDraft(ctx.user.id, draft);
   return { ok: true };
 });
+
+/**
+ * One go at a roll-or-choose step: `how` roll (once), pick (`picks`, up to what's left) or finish
+ * (keep what's had, the rest given up). It's done once all `times` are had. With No repeats, a
+ * roll goes again on something already had, and a pick can't be one.
+ */
+function eitherStep(ctx, draft, step) {
+  const p = partialOf(draft, step.key);
+  const left = step.times - p.used;
+  const how = ['roll', 'pick', 'finish'].includes(ctx.args.how) ? ctx.args.how : null;
+  if (!how) return { error: 'Roll, choose or finish.' };
+  if (how === 'roll') {
+    if (left < 1) return { error: 'Nothing left to roll.' };
+    let r;
+    try { r = rollStep({ ...step, times: 1 }, new Set(p.sigs)); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
+    if (r.error) return r;
+    p.lines.push(...r.lines);
+    p.sigs.push(r.lines.map((l) => l.link ?? l.text).join('|'));
+    p.used += 1;
+  } else if (how === 'pick') {
+    const choices = tableChoices(step);
+    if (!choices) return { error: `${stepTitle(step)}: you can't read its table. Ask the GM to let players see its lines.` };
+    const picks = [...new Set((Array.isArray(ctx.args.picks) ? ctx.args.picks : []).map(String))];
+    if (!picks.length) return { error: 'Choose something first.' };
+    if (picks.length > left) return { error: `Only ${left} left.` };
+    if (picks.some((l) => !choices.has(l))) return { error: "That isn't on the table." };
+    if (step.unique && picks.some((l) => p.sigs.includes(l))) return { error: 'You already have that.' };
+    for (const link of picks) {
+      const count = countOf(choices.get(link));
+      p.lines.push({ link, name: linkedName(link), type: '', text: '', ...(count !== undefined ? { count } : {}) });
+      p.sigs.push(link);
+    }
+    p.used += picks.length;
+  }
+  if (how === 'finish' || p.used >= step.times) {
+    draft.results = { ...(draft.results ?? {}), [step.key]: { lines: p.lines } };
+    const { [step.key]: _, ...rest } = draft.partials ?? {};
+    draft.partials = rest;
+  } else {
+    draft.partials = { ...(draft.partials ?? {}), [step.key]: p };
+  }
+  saveDraft(ctx.user.id, draft);
+  return { ok: true, left: Math.max(0, step.times - p.used) };
+}
 
 /**
  * Copy a linked document (with what it holds) onto the character: an archive entry is imported; a
@@ -1837,7 +1897,7 @@ tavern.actions.register('builder-finish', (ctx) => {
     if (step.kit && mode === 'buy') continue;
     for (const l of draft.results?.[step.key]?.lines ?? []) {
       const times = l.count !== undefined ? `${l.count} × ` : '';
-      if (!l.link) { if (l.text) byHand.push(`${times}${l.text}`); continue; }
+      if (!l.link) { if (!isNoneLine(l)) byHand.push(`${times}${l.text}`); continue; }
       try { bringOnto(made.id, l.link, l.count); got.push(`${times}${l.name || 'an item'}`); }
       catch (e) { byHand.push(`${l.name || l.link} (${e?.message ?? e})`); }
     }
@@ -1987,7 +2047,8 @@ function personSave(person, key, title) {
   if (target == null) return { ok: false, none: true };
   const always = actor.derived.saveBonuses?.[key]?.always ?? 0;
   let ok = false;
-  rolledCard({ title, subtitle: `${person.name} · ${SAVES[key] ?? key} save · Target ${target}` }, [{ formula: always ? `${die()} + ${always}` : die(), label: `${SAVES[key] ?? key} save` }], ([r]) => {
+  const sl = saveLabel(homebrew(), key);
+  rolledCard({ title, subtitle: `${person.name} · ${sl} save · Target ${target}` }, [{ formula: always ? `${die()} + ${always}` : die(), label: `${sl} save` }], ([r]) => {
     ok = r.total >= target;
     return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }] };
   }, speakAs(person));

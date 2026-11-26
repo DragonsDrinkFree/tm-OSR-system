@@ -12,8 +12,8 @@
     "examples": ["@heal[1d6 + 1]", "@heal[1d8 + @casterlevel]{Cure Light Wounds}"]
   },
   "save": {
-    "description": "A saving throw: death, ray, hold, breath or spell (Dolmenwood's doom and blast work too). Each targeted token (or, on a spell or ability card, each token its caster targeted) rolls its own save against its own save number, and its row says Saved or Failed. When some passed and some failed, the card has Target failed / Target passed buttons that re-target just that group (for a follow-up @damage's Apply). With nothing targeted, the character the text is about saves. `bonus` is an extra formula, read from each target's own level and scores.",
-    "examples": ["@save[spell]", "@save[breath]{Dragon's breath}", "@save[hold](bonus: \"-2\")"]
+    "description": "A saving throw. Name the save in any naming the system knows: OSR (death, ray, hold, breath, spell), B/X (death, wands, paralysis, breath, spell) or Dolmenwood (doom, ray, hold, blast, spell), short or long (\"Dragon Breath\", \"Magic Wands\", \"Paralysis or Turn to Stone\"), or the campaign's Custom names. They all reach the same five saves, so @save[blast] and @save[breath] are one save whichever naming Home Brew uses; the card shows the campaign's names. Each targeted token (or, on a spell or ability card, each token its caster targeted) rolls its own save against its own save number, and its row says Saved or Failed. When some passed and some failed, the card has Target failed / Target passed buttons that re-target just that group (for a follow-up @damage's Apply). With nothing targeted, the character the text is about saves. `bonus` is an extra formula, read from each target's own level and scores.",
+    "examples": ["@save[spell]", "@save[breath]{Dragon's breath}", "@save[blast]", "@save[wands]", "@save[hold](bonus: \"-2\")"]
   },
   "reaction": {
     "description": "A B/X reaction roll: 2d6 plus the speaker's CHA modifier, shown as Hostile, Unfriendly, Neutral, Indifferent or Friendly.",

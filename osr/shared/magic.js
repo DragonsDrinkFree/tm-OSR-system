@@ -5,7 +5,7 @@
 //
 // Code branches on a Casting Method's dial values (acquisition / preparation / resource), never on its
 // key or label, so GM-defined methods behave like the shipped presets.
-import { SPELL_LEVELS, SPELL_PERIODS, slugify } from './config.js';
+import { SPELL_LEVELS, SPELL_PERIODS, SAVES, SAVE_PRESETS, slugify } from './config.js';
 import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 import { activitiesOf } from './activities.js';
 
@@ -103,8 +103,23 @@ export function homebrewOf(stored) {
     creatureSaves: creatureSaveTable(s.creatureSaves),
     abilityMethods: abilityMethodsOf(s.abilityMethods),
     activities: activitiesOf(s.activities),
+    saves: savesOf(s.saves),
   };
 }
+
+/**
+ * The save naming, cleaned: `{ preset, labels, names }`. A preset gives its own labels; `custom` keeps
+ * the GM's (a blank one falls back to the OSR name). Only names: the save keys never change.
+ */
+export function savesOf(stored) {
+  const s = stored && typeof stored === 'object' ? stored : {};
+  const preset = s.preset === 'custom' || SAVE_PRESETS[s.preset] ? s.preset : 'osr';
+  if (preset !== 'custom') return { preset, labels: { ...SAVE_PRESETS[preset].labels }, names: { ...SAVE_PRESETS[preset].names } };
+  const labels = Object.fromEntries(Object.keys(SAVES).map((k) => [k, String(s.labels?.[k] ?? '').trim().slice(0, 24) || SAVES[k]]));
+  return { preset, labels, names: { ...labels } };
+}
+/** A save's name under the campaign's naming (`hb` from homebrewOf). */
+export const saveLabel = (hb, key) => hb?.saves?.labels?.[key] ?? SAVES[key] ?? key;
 
 const SAVE_KEYS = ['death', 'ray', 'hold', 'breath', 'spell'];
 /** The Creatures save table, cleaned: whole numbers, sorted by HD, none repeated; empty: the default. */
