@@ -10,7 +10,7 @@ import {
   homebrewOf, saveLabel, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
   poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
 } from './shared/magic.js';
-import { carriedWeight } from './shared/containers.js';
+import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel } from './shared/currency.js';
@@ -143,7 +143,7 @@ tavern.documents.prepare('osr.character', (doc) => {
   for (const r of effectSources(doc.effects, 'bonuses.attackMissile')) attackSources.push({ label: `${r.label} (Missile)`, value: r.value, conditional: true });
   out.attack = { value: attackValue, sources: attackSources };
 
-  out.carriedWeight = Math.round(carriedWeight(doc.id, held) * 100) / 100;
+  out.carriedWeight = Math.round(carriedWeight(doc.id, held, coinWeightOf(hb)) * 100) / 100;
   // Encumbrance slows base movement; then speeds on each movement scale, by the campaign's movement
   // rules (the tokens' modes read these).
   out.encumbrance = encumbranceOf(doc.id, held, d.movement?.base, hb);
@@ -970,7 +970,8 @@ tavern.rolls.register('damage', (doc, ctx) => {
 tavern.rolls.register('hitdice', (doc) => ({ formula: doc.data.hpDice || '1d8', label: `${doc.name} hit points` }));
 tavern.documents.prepare('osr.vehicle', (doc) => {
   let cargo = 0;
-  for (const h of doc.held ?? []) cargo += (Number(h.data.weight) || 0) * (Number(h.data.quantity) || 1);
+  const coin = coinWeightOf(homebrew());
+  for (const h of doc.held ?? []) cargo += unitWeight(h, coin) * (Number(h.data.quantity) || 1);
   return { cargoLoad: cargo, speeds: speedsOf(doc.data.movement, homebrew().movementRules) };
 });
 

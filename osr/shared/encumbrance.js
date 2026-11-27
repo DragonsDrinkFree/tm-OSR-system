@@ -27,7 +27,7 @@ export const ENCUMBRANCE_RULES = {
   weight: 'Detailed: weight of everything carried (OSE, Dolmenwood)',
   slots: 'Gear slots (Dolmenwood)',
 };
-export const WEIGHT_UNITS = { lb: 'Pounds (10 coins = 1 lb)', cn: 'Coins' };
+export const WEIGHT_UNITS = { cn: 'Coins', lb: 'Pounds (10 coins = 1 lb)' };
 export const ARMOUR_BULK = { auto: 'By AC', none: 'None', light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 
 const BULK_ORDER = { none: 0, light: 1, medium: 2, heavy: 3 };
@@ -118,7 +118,7 @@ export function encumbranceOf(actorId, items, movementBase, hb = {}) {
   const result = (rate, extra) => ({ rules, rate, unencumbered, base: Math.floor((unencumbered * rate) / 120), over: rate === 0, ...extra });
   if (rules === 'none') return { rules, rate: 120, unencumbered, base: unencumbered, over: false, text: '' };
 
-  const perUnit = hb.weightUnit === 'cn' ? 1 : 10;
+  const perUnit = hb.weightUnit === 'lb' ? 10 : 1;
   const carried = carriedItems(actorId, items);
   const round = (n) => Math.round(n);
 

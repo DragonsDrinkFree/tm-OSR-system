@@ -1,7 +1,7 @@
 // Run: node osr/test/shared.test.mjs
 // The OSR rules engine in osr/shared/: container weight (real nesting), access, availability,
 // pool cost, bonus slots and learning chance.
-import { carriedWeight, childrenIndex, effectiveWeight, contentsWeight, wouldCycle, canHold } from '../shared/containers.js';
+import { carriedWeight, childrenIndex, effectiveWeight, contentsWeight, wouldCycle, canHold, coinWeightOf } from '../shared/containers.js';
 import {
   homebrewOf, accessMaxLevel, castingEntry, computeCasting, spellAvailability, heldSpellSlugs, poolCost, evaluateArithmetic,
   learnChance, lookupScoreRow, parseSlots, compactPrepared, usesLabel, spellUseState, spellPeriod, addProgressionRow,
@@ -168,7 +168,7 @@ eq('dropped and ignored containers', encumbranceOf(PC, [it('osr.item', PC, { sta
 // Basic (armour and treasure).
 const chain = it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 14, bulk: 'auto' });
 const gold = (n, parentId = PC) => it('osr.coins', parentId, { quantity: n, weight: 0.02 });
-const armourHb = { encumbranceRules: 'armour', treasureLoad: 800 };
+const armourHb = { encumbranceRules: 'armour', weightUnit: 'lb', treasureLoad: 800 };
 eq('armour: unarmoured, light, medium', [encumbranceOf(PC, [], 120, armourHb).rate, encumbranceOf(PC, [it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 12 })], 120, armourHb).rate, encumbranceOf(PC, [chain], 120, armourHb).rate], [120, 90, 60]);
 eq('armour: chain with 900 coins', encumbranceOf(PC, [chain, gold(900)], 120, armourHb).rate, 30);
 eq('armour: stowed armour doesn\'t count', encumbranceOf(PC, [{ ...chain, data: { ...chain.data, state: 'carried' } }], 120, armourHb).rate, 120);
@@ -176,32 +176,32 @@ eq('armour: over 1600 treasure', encumbranceOf(PC, [gold(1601)], 120, armourHb).
 eq('armour: gems by weight (lb)', encumbranceOf(PC, [it('osr.treasure', PC, { quantity: 10, weight: 10 })], 120, armourHb).treasure, 1000);
 
 // B/X Basic: 300 / 700 plus treasure.
-const bxb = { encumbranceRules: 'bx-basic' };
+const bxb = { encumbranceRules: 'bx-basic', weightUnit: 'lb' };
 eq('bx-basic: metal armour + 100 coins = 800: 90', [encumbranceOf(PC, [chain, gold(100)], 120, bxb).load, encumbranceOf(PC, [chain, gold(100)], 120, bxb).rate], [800, 90]);
 eq('bx-basic: unarmoured + 100 = 400: 120', encumbranceOf(PC, [gold(100)], 120, bxb).rate, 120);
 eq('bx-basic: 2400 more is 0', [encumbranceOf(PC, [gold(2100)], 120, bxb).rate, encumbranceOf(PC, [gold(2101)], 120, bxb).rate], [15, 0]);
 
 // Detailed by weight (OSE table) and BECMI: Detailed (B/X table); pounds by default.
 const heavy = [it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 16, weight: 50 }), it('osr.weapon', PC, { weight: 6 }), it('osr.item', PC, { weight: 5 }), gold(100)];
-eq('weight: 500+60+50+100 = 710: 60', [encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' }).load, encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' }).rate], [710, 60]);
-eq('bx-weight: same load: 90', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'bx-weight' }).rate, 90);
-eq('weight: gear allowance 80', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', gearAllowance: 80 }).load, 740);
+eq('weight: 500+60+50+100 = 710: 60', [encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', weightUnit: 'lb' }).load, encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', weightUnit: 'lb' }).rate], [710, 60]);
+eq('bx-weight: same load: 90', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'bx-weight', weightUnit: 'lb' }).rate, 90);
+eq('weight: gear allowance 80', encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', weightUnit: 'lb', gearAllowance: 80 }).load, 740);
 eq('weight: coin unit', encumbranceOf(PC, [it('osr.item', PC, { weight: 450 })], 120, { encumbranceRules: 'weight', weightUnit: 'cn' }).rate, 90);
 const bag2 = it('osr.container', PC, { weightReduction: 50 });
-eq('weight: container reduction', encumbranceOf(PC, [bag2, it('osr.item', bag2.id, { weight: 100 })], 120, { encumbranceRules: 'weight' }).load, 500);
-eq('weight: share of own base (90 at the 90 rate)', encumbranceOf(PC, [it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight' }).base, 67);
+eq('weight: container reduction', encumbranceOf(PC, [bag2, it('osr.item', bag2.id, { weight: 100 })], 120, { encumbranceRules: 'weight', weightUnit: 'lb' }).load, 500);
+eq('weight: share of own base (90 at the 90 rate)', encumbranceOf(PC, [it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight', weightUnit: 'lb' }).base, 67);
 eq('none: base as entered', [encumbranceOf(PC, heavy, 120, {}).base, encumbranceLine(encumbranceOf(PC, heavy, 120, {}))], [120, '']);
-eq('line', encumbranceLine(encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight' })), "60' a turn (710 of 1600 coins)");
+eq('line', encumbranceLine(encumbranceOf(PC, heavy, 120, { encumbranceRules: 'weight', weightUnit: 'lb' })), "60' a turn (710 of 1600 coins)");
 eq('homebrew encumbrance', [homebrewOf(null).encumbranceRules, homebrewOf({ encumbranceRules: 'slots' }).encumbranceRules, homebrewOf({ encumbranceRules: 'x' }).encumbranceRules, homebrewOf({ gearAllowance: -5 }).gearAllowance, homebrewOf(null).treasureLoad], ['none', 'slots', 'none', 0, 800]);
 
 // Bars for the sheet: bands with the movement each leaves, and the band the load is in.
 const barOfLoad = (items, base, hb) => encumbranceOf(PC, items, base, hb).bars;
-eq('bar: weight bands at a 90 base', barOfLoad([it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight' }).map((b) => [b.value, b.max, b.current, b.bands.map((x) => [x.to, x.move])]),
+eq('bar: weight bands at a 90 base', barOfLoad([it('osr.item', PC, { weight: 45 })], 90, { encumbranceRules: 'weight', weightUnit: 'lb' }).map((b) => [b.value, b.max, b.current, b.bands.map((x) => [x.to, x.move])]),
   [[450, 1600, 1, [[400, 90], [600, 67], [800, 45], [1600, 22]]]]);
-eq('bar: B/X past the end', barOfLoad([gold(2500)], 120, { encumbranceRules: 'bx-weight' })[0].current, -1);
+eq('bar: B/X past the end', barOfLoad([gold(2500)], 120, { encumbranceRules: 'bx-weight', weightUnit: 'lb' })[0].current, -1);
 eq('bar: armour bands for chain, laden', barOfLoad([chain, gold(900)], 120, armourHb).map((b) => [b.label, b.current, b.bands.map((x) => [x.from, x.to, x.move])]),
   [['Treasure (medium armour)', 1, [[0, 800, 60], [800, 1600, 30]]]]);
-eq('bar: armour, any treasure laden', barOfLoad([gold(5)], 120, { encumbranceRules: 'armour', treasureLoad: 0 })[0].bands.length, 1);
+eq('bar: armour, any treasure laden', barOfLoad([gold(5)], 120, { encumbranceRules: 'armour', weightUnit: 'lb', treasureLoad: 0 })[0].bands.length, 1);
 eq('bar: slots, two bars', barOfLoad([plate, shieldI, sword, pack, ...packed], 120, slotsHb).map((b) => [b.id, b.value, b.max, b.current]), [['equipped', 5, 10, 1], ['stowed', 7, 16, 0]]);
 eq('bar: none has no bars', encumbranceOf(PC, [], 120, {}).bars, undefined);
 
@@ -310,6 +310,17 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
     c('e', 'pc', { quantity: 4, givesXp: true, xpAwarded: true, denomination: 'sp' }),
   ]).map((g) => g.map((x) => x.id)), [['a', 'b']]);
   eq('mint: an unknown reason is found', mintedData({ reason: 'bounty', data: {} }), { givesXp: true, xpAwarded: false });
+}
+
+// A coin weighs a coin, whatever its denomination or its item says: 0.1 lb, or 1 in coins.
+{
+  const items = [
+    { id: 'bag', type: 'osr.container', parentId: 'pc', data: { quantity: 1, weight: 1, state: 'carried' } },
+    { id: 'gp', type: 'osr.coins', parentId: 'bag', data: { quantity: 50, denomination: 'gp', weight: 5 } },
+    { id: 'pp', type: 'osr.coins', parentId: 'pc', data: { quantity: 30, denomination: 'pp', state: 'carried' } },
+  ];
+  eq('coins weigh a coin: pounds', Math.round(carriedWeight('pc', items, coinWeightOf({ weightUnit: 'lb' })) * 100) / 100, 9);
+  eq('coins weigh a coin: coins', carriedWeight('pc', items, coinWeightOf({ weightUnit: 'cn' })), 81);
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

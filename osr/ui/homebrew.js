@@ -118,7 +118,7 @@ const general = () => `<div class="homebrew-settings-body">${savesField()}<div c
     <select data-single="encumbranceRules">${options(ENCUMBRANCE_RULES, hb.encumbranceRules)}</select>
     <p class="hint">${esc(ENCUMBRANCE_HINTS[hb.encumbranceRules] ?? '')} Readied items are equipped; everything else not dropped is stowed. Coins weigh 1 coin each.</p></div>
   ${['bx-basic', 'bx-weight', 'weight', 'armour'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Item weights are in</label>
-    <select data-single="weightUnit">${options(WEIGHT_UNITS, hb.weightUnit)}</select><p class="hint">Pounds are 10 coins to the pound.</p></div>` : ''}
+    <select data-single="weightUnit">${options(WEIGHT_UNITS, hb.weightUnit)}</select><p class="hint">Coins by default; pounds are 10 coins to the pound.</p></div>` : ''}
   ${['bx-weight', 'weight'].includes(hb.encumbranceRules) ? `<div class="sidebar-field"><label>Adventuring gear counts as (coins)</label>
     <input type="number" data-single="gearAllowance" value="${esc(hb.gearAllowance)}" min="0" step="10" />
     <p class="hint">0 weighs every item. Otherwise gear, containers and ammunition aren't weighed and count as this much together (OSE 80, Dolmenwood 100); armour, weapons and treasure are still weighed.</p></div>` : ''}
@@ -173,7 +173,7 @@ function clean() {
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
     encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
-    weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'lb',
+    weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'cn',
     gearAllowance: Math.max(0, Math.round(Number(hb.gearAllowance) || 0)),
     treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
     creatureSaves: creatureSaveTable(hb.creatureSaves),

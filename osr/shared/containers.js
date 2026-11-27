@@ -15,20 +15,28 @@ export function childrenIndex(items) {
   return map;
 }
 
+/**
+ * One coin's weight in the campaign's weight unit (Home Brew): a coin weighs a coin, whatever its
+ * denomination, and pounds are 10 coins.
+ */
+export const coinWeightOf = (hb) => (hb?.weightUnit === 'lb' ? 0.1 : 1);
+/** One of an item's weight: coins by `coinWeight`, anything else by its own Weight. */
+export const unitWeight = (item, coinWeight = 1) => (item?.type === 'osr.coins' ? coinWeight : Number(item?.data?.weight) || 0);
+
 /** Weight an item counts for: own weight x quantity, plus (for a container) its contents reduced by its Weight Reduction %. */
-export function effectiveWeight(item, kids) {
-  let total = (Number(item.data?.weight) || 0) * (Number(item.data?.quantity) || 0);
+export function effectiveWeight(item, kids, coinWeight = 1) {
+  let total = unitWeight(item, coinWeight) * (Number(item.data?.quantity) || 0);
   const held = (kids.get(item.id) ?? []).filter(isPhysical);
   if (held.length) {
-    const contents = held.reduce((n, k) => n + effectiveWeight(k, kids), 0);
+    const contents = held.reduce((n, k) => n + effectiveWeight(k, kids, coinWeight), 0);
     total += contents * (1 - (Number(item.data?.weightReduction) || 0) / 100);
   }
   return total;
 }
 
 /** Raw (unreduced) weight of a container's contents: what Capacity is measured against. */
-export function contentsWeight(container, kids) {
-  return (kids.get(container.id) ?? []).filter(isPhysical).reduce((n, k) => n + effectiveWeight(k, kids), 0);
+export function contentsWeight(container, kids, coinWeight = 1) {
+  return (kids.get(container.id) ?? []).filter(isPhysical).reduce((n, k) => n + effectiveWeight(k, kids, coinWeight), 0);
 }
 
 /** Everything nested (any depth) inside a document. */
@@ -43,9 +51,9 @@ export function descendantIds(id, kids) {
 export const wouldCycle = (itemId, targetId, kids) => !!targetId && (targetId === itemId || descendantIds(itemId, kids).has(targetId));
 
 /** What a character carries: top-level physical items that aren't dropped, with their contents. */
-export function carriedWeight(actorId, items) {
+export function carriedWeight(actorId, items, coinWeight = 1) {
   const kids = childrenIndex(items);
-  return (kids.get(actorId) ?? []).filter((i) => isPhysical(i) && i.data?.state !== 'dropped').reduce((n, i) => n + effectiveWeight(i, kids), 0);
+  return (kids.get(actorId) ?? []).filter((i) => isPhysical(i) && i.data?.state !== 'dropped').reduce((n, i) => n + effectiveWeight(i, kids, coinWeight), 0);
 }
 
 /** Whether a container may hold a document: physical items anywhere, spells only in a spellbook. */

@@ -9,6 +9,7 @@ import {
 } from '../shared/config.js';
 import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
 import { coinLabel, coinOwesXp, COIN_STATES } from '../shared/currency.js';
+import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
@@ -122,7 +123,7 @@ function coinsBody() {
   const s = d();
   return `<div class="item-layout"><div class="item-sidebar">
       <div class="sidebar-field-row"><div class="sidebar-field"><label>Quantity</label>${num('quantity', s.quantity ?? 0, ' class="item-quantity" min="0"')}</div>
-        <div class="sidebar-field"><label title="One coin's weight">Weight (each)</label>${num('weight', s.weight ?? 0.02, ' class="item-weight" min="0" step="any"')}</div></div>
+        <div class="sidebar-field"><label title="A coin weighs a coin, whatever its denomination">Weight (each)</label><span class="derived">1 coin${S.hb?.weightUnit === 'lb' ? ' (0.1 lb)' : ''}</span></div></div>
       <div class="sidebar-field"><label title="Earns XP: still owed, paid out by the party's Award XP. No XP: given already, or never will be.">Experience</label>
         <select data-coin-xp${dis(ed() && isGM())}><option value="found"${coinOwesXp(s) ? ' selected' : ''}>Earns XP</option><option value="earned"${coinOwesXp(s) ? '' : ' selected'}>No XP</option></select></div>
     </div><div class="item-main">${markdown('description', s.description, 'Description')}</div></div>`;
@@ -294,7 +295,7 @@ function ammoTab() {
 function contentsTab() {
   const kids = S.doc.children ?? [];
   const s = d();
-  const weight = kids.reduce((n, k) => n + (Number(k.data?.weight) || 0) * (Number(k.data?.quantity) || 0), 0);
+  const weight = kids.reduce((n, k) => n + unitWeight(k, coinWeightOf(S.hb)) * (Number(k.data?.quantity) || 0), 0);
   const counted = weight * (1 - (Number(s.weightReduction) || 0) / 100);
   const over = (s.capacity ?? 0) > 0 && weight > s.capacity;
   return `<fieldset class="resolution-block container-contents-block" data-drop-target="contents"><legend>Contents</legend>

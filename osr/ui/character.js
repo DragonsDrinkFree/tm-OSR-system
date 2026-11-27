@@ -9,7 +9,7 @@ import {
   homebrewOf, saveLabel, castingsOf, castingEntry, isPreparing, spellAvailability, heldSpellSlugs, heldBookIds, canAccess, poolCost,
   learnChance, visibleTagLabels, compactPrepared, emptySlotCount, spellSlug, STATE_LABELS, spellUseState, usesLabel,
 } from '../shared/magic.js';
-import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
+import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight, coinWeightOf, unitWeight } from '../shared/containers.js';
 import { speedsLine } from '../shared/movement.js';
 import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
 import { coinLabel } from '../shared/currency.js';
@@ -155,7 +155,7 @@ function buildInventory(ctx, items) {
     const rev = revealed(i);
     const row = {
       id: i.id, type: i.type, img: s.img, name: shownName(i), identified: s.identified !== false, magic: rev && s.magic,
-      quantity: s.quantity ?? 0, weight: s.weight ?? 0, state: s.state ?? 'carried', stateIcon: ITEM_STATE_ICONS[s.state ?? 'carried'], stateLabel: ITEM_STATES[s.state ?? 'carried'],
+      quantity: s.quantity ?? 0, weight: unitWeight(i, coinWeightOf(S.hb)), state: s.state ?? 'carried', stateIcon: ITEM_STATE_ICONS[s.state ?? 'carried'], stateLabel: ITEM_STATES[s.state ?? 'carried'],
       materialLabel: rev && s.material ? ITEM_MATERIALS[s.material] : null, cost: rev ? s.costValue : null, denomination: rev ? s.costDenomination : null,
       container: i.parentId === S.doc.id ? '' : i.parentId, slots: itemSlots(i),
     };
@@ -195,12 +195,12 @@ function buildInventory(ctx, items) {
       row.compatible = (s.weaponDamages ?? []).filter((r) => r.weaponId).map((r) => ({ weaponId: r.weaponId, damage: r.damage }));
     }
     if (i.type === 'osr.container') {
-      const contents = contentsWeight(i, kids);
+      const contents = contentsWeight(i, kids, coinWeightOf(S.hb));
       row.isContainer = true;
       row.capacity = s.capacity ?? 0;
       row.weightReduction = s.weightReduction ?? 0;
       row.contentsWeight = roundWeight(contents);
-      row.effectiveWeight = roundWeight(effectiveWeight(i, kids));
+      row.effectiveWeight = roundWeight(effectiveWeight(i, kids, coinWeightOf(S.hb)));
       row.childCount = (kids.get(i.id) ?? []).length;
       row.overCapacity = row.capacity > 0 && contents > row.capacity;
       // Gear slots of everything inside, at any depth (containers themselves take none).

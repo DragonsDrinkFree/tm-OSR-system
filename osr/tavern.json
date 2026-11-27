@@ -4316,13 +4316,6 @@
           "default": 1
         },
         {
-          "key": "weight",
-          "type": "number",
-          "label": "Weight (each)",
-          "min": 0,
-          "default": 0.02
-        },
-        {
           "key": "state",
           "type": "select",
           "label": "State",

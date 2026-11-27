@@ -53,8 +53,8 @@ export const HOMEBREW_DEFAULTS = {
   checkRules: 'bx',
   /** Encumbrance (shared/encumbrance.js): none, armour, bx-basic, bx-weight, weight or slots. */
   encumbranceRules: 'none',
-  /** What item weights are in: 'lb' (10 coins to the pound) or 'cn'. */
-  weightUnit: 'lb',
+  /** What item weights are in: 'cn' (coins, the default) or 'lb' (10 coins to the pound). */
+  weightUnit: 'cn',
   /** Coins counted for all adventuring gear instead of weighing it (OSE 80, Dolmenwood 100); 0 weighs it. */
   gearAllowance: 0,
   /** Basic encumbrance: treasure (coins) from which a character counts as carrying treasure. */
@@ -102,7 +102,7 @@ export function homebrewOf(stored) {
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
     encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,
-    weightUnit: s.weightUnit === 'cn' ? 'cn' : HOMEBREW_DEFAULTS.weightUnit,
+    weightUnit: s.weightUnit === 'lb' ? 'lb' : HOMEBREW_DEFAULTS.weightUnit,
     gearAllowance: nonNegative(s.gearAllowance, HOMEBREW_DEFAULTS.gearAllowance),
     treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
     creatureSaves: creatureSaveTable(s.creatureSaves),
