@@ -11,6 +11,7 @@ import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { validScoreFormula } from '../shared/builder.js';
 import { esc, icon, options, toast, guard } from './lib.js';
 import { activitiesOf } from '../shared/activities.js';
+import { currencyProblems, treasureLogOf, TREASURE_LOG_WHO, TREASURE_LOG_EVENTS } from '../shared/currency.js';
 import { activitiesTab, wireActivities, changeActivity, activityAction, activitiesDefaults } from './homebrew-activities.js';
 
 let hb = homebrewOf(null);
@@ -86,10 +87,18 @@ function characters() {
     ${add('abilityMethods', 'Add method')}</div>`;
 }
 function currency() {
-  return `<div class="homebrew-settings-body"><p class="hint">Denominations for item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp.</p>
+  const problems = currencyProblems(hb.currencies);
+  return `<div class="homebrew-settings-body"><p class="hint">Denominations for coins, item costs and treasure. Value is what one coin is worth in gold pieces; treasure XP is counted in gp. Coins are named by Name and Key: "Gold (gp)". Every value must be a whole number of the smallest one's (with copper at 0.01: 0.1, 0.5, 1, 5…).</p>
+    ${problems.length ? `<div class="hb-problems"><b>Coins keep the last good set until this is fixed:</b><ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
     <div class="hb-score-header"><span>Key</span><span>Name</span><span>Value (gp)</span><span></span></div>
     ${hb.currencies.map((c, i) => `<div class="hb-row" data-registry="currencies" data-index="${i}">${keyLabel(c)}<input class="hb-value" type="number" data-key="value" value="${esc(c.value)}" step="any" min="0" /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
-    ${add('currencies', 'Add denomination')}</div>`;
+    ${add('currencies', 'Add denomination')}
+    <h4 class="hb-subhead">Treasure log</h4>
+    <p class="hint">Coins and treasure changing on characters, written to their party's session log (when a session is in Prep or Active), so you have a record of who added what. Only GMs read session logs.</p>
+    <label class="checkbox-field"><input type="checkbox" data-tlog="enabled"${hb.treasureLog.enabled ? ' checked' : ''} /> Log treasure</label>
+    ${hb.treasureLog.enabled ? `<div class="hb-tlog"><label>Whose changes <select data-tlog="who">${options(TREASURE_LOG_WHO, hb.treasureLog.who)}</select></label>
+      <div class="hb-tlog-events">${Object.entries(TREASURE_LOG_EVENTS).map(([k, l]) => `<label class="checkbox-field"><input type="checkbox" data-tlog="${k}"${hb.treasureLog[k] ? ' checked' : ''} /> ${esc(l)}</label>`).join('')}</div>
+      <p class="hint">Gold merging after an XP award isn't logged. Giving part of a stack shows as less on one character and more on the other.</p></div>` : ''}</div>`;
 }
 /** Saving throws: what the five are called. Content keys stay fixed, so embeds read every naming. */
 const savesField = () => `<div class="sidebar-field hb-saves"><label>Saving throws</label>
@@ -170,6 +179,7 @@ function clean() {
     creatureSaves: creatureSaveTable(hb.creatureSaves),
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
     activities: activitiesOf(hb.activities),
+    treasureLog: treasureLogOf(hb.treasureLog),
     saves: (({ preset, labels }) => (preset === 'custom' ? { preset, labels } : { preset }))(savesOf(hb.saves)),
   };
 }
@@ -213,7 +223,13 @@ const ACTIONS = {
   tab: (el) => { tab = el.dataset.tab; render(); },
   // A new row is kept in memory until it has a key (a blank-key row would be dropped by the save).
   addRow: (el) => { hb[el.dataset.registry] = [...hb[el.dataset.registry], BLANK[el.dataset.registry]()]; render(); },
-  removeRow: (el) => { const r = el.closest('[data-registry]'); hb[r.dataset.registry].splice(Number(r.dataset.index), 1); save(true); },
+  removeRow: async (el) => {
+    const r = el.closest('[data-registry]');
+    // Coins of a denomination that's gone count as nothing (and aren't touched) until it's back.
+    if (r.dataset.registry === 'currencies' && !(await tavern.ui.confirm(`Delete ${hb.currencies[Number(r.dataset.index)]?.label || 'this denomination'}? Coins of it count as nothing until it's added back.`, { ok: 'Delete' }))) return;
+    hb[r.dataset.registry].splice(Number(r.dataset.index), 1);
+    save(true);
+  },
   addScoreRow: (el) => {
     const t = hb.scoreTables[Number(el.dataset.table)];
     const last = t.rows.at(-1);
@@ -233,7 +249,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -259,6 +275,10 @@ document.addEventListener('change', (e) => {
   if (el.dataset.ap) return save(changeActivity(hb, el));
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
   // A preset fills in its names; a name typed over one makes the naming Custom.
+  if (el.dataset.tlog) {
+    hb.treasureLog = { ...hb.treasureLog, [el.dataset.tlog]: el.type === 'checkbox' ? el.checked : el.value };
+    return save(el.dataset.tlog === 'enabled');
+  }
   if (el.dataset.saves) {
     hb.saves = el.dataset.saves === 'preset'
       ? (el.value === 'custom' ? { preset: 'custom', labels: { ...hb.saves.labels } } : savesOf({ preset: el.value }))
@@ -280,7 +300,7 @@ document.addEventListener('change', (e) => {
   if (!r || !el.dataset.key) return;
   hb[r.dataset.registry][Number(r.dataset.index)][el.dataset.key] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
   // Keys slugify on save, so show the saved form once a key changes; Refresh and Spends change what the method shows.
-  save(['key', 'period', 'resource'].includes(el.dataset.key));
+  save(['key', 'period', 'resource'].includes(el.dataset.key) || r.dataset.registry === 'currencies');
 });
 
 tavern.store.subscribe('homebrew', (v) => {

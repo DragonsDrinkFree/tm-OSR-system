@@ -672,6 +672,7 @@
         "osr.ammunition",
         "osr.container",
         "osr.treasure",
+        "osr.coins",
         "osr.spell"
       ]
     }
@@ -696,7 +697,10 @@
     "hooks.before:token.create",
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
-    "hooks.before:party.split"
+    "hooks.before:party.split",
+    "documents.write:osr.coins",
+    "hooks.before:currency.mint",
+    "hooks.before:currency.stacks"
   ],
   "store": {
     "homebrew": {
@@ -774,6 +778,7 @@
         "osr.ammunition",
         "osr.container",
         "osr.treasure",
+        "osr.coins",
         "osr.spell"
       ],
       "entry": "ui/item.html",
@@ -3109,7 +3114,11 @@
       },
       "effectsTab": false,
       "quantity": "quantity",
-      "contains": []
+      "contains": [],
+      "price": {
+        "amount": "costValue",
+        "denominationField": "costDenomination"
+      }
     },
     {
       "name": "armor",
@@ -3313,7 +3322,11 @@
       },
       "effectsTab": false,
       "quantity": "quantity",
-      "contains": []
+      "contains": [],
+      "price": {
+        "amount": "costValue",
+        "denominationField": "costDenomination"
+      }
     },
     {
       "name": "weapon",
@@ -3639,7 +3652,11 @@
       },
       "effectsTab": false,
       "quantity": "quantity",
-      "contains": []
+      "contains": [],
+      "price": {
+        "amount": "costValue",
+        "denominationField": "costDenomination"
+      }
     },
     {
       "name": "ammunition",
@@ -3861,7 +3878,11 @@
       },
       "effectsTab": false,
       "quantity": "quantity",
-      "contains": []
+      "contains": [],
+      "price": {
+        "amount": "costValue",
+        "denominationField": "costDenomination"
+      }
     },
     {
       "name": "container",
@@ -4055,7 +4076,11 @@
       "quantity": "quantity",
       "contains": [
         "item"
-      ]
+      ],
+      "price": {
+        "amount": "costValue",
+        "denominationField": "costDenomination"
+      }
     },
     {
       "name": "treasure",
@@ -4225,12 +4250,6 @@
           "default": "gp"
         },
         {
-          "key": "coin",
-          "type": "boolean",
-          "label": "Coins",
-          "default": false
-        },
-        {
           "key": "givesXp",
           "type": "boolean",
           "label": "Gives XP",
@@ -4253,6 +4272,89 @@
       "equipped": {
         "field": "effectsOn"
       },
+      "effectsTab": false,
+      "quantity": "quantity",
+      "contains": [],
+      "price": {
+        "amount": "value",
+        "denominationField": "denomination"
+      }
+    },
+    {
+      "name": "coins",
+      "category": "item",
+      "label": "Coins",
+      "labelPlural": "Coins",
+      "icon": "🪙",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "denomination",
+          "type": "text",
+          "label": "Denomination",
+          "max": 32,
+          "default": "gp",
+          "hint": "One of Home Brew ▸ Currency's keys (gp, sp…)"
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "label": "Quantity",
+          "integer": true,
+          "min": 0,
+          "default": 1
+        },
+        {
+          "key": "weight",
+          "type": "number",
+          "label": "Weight (each)",
+          "min": 0,
+          "default": 0.02
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": "State",
+          "options": [
+            {
+              "value": "readied",
+              "label": "Readied"
+            },
+            {
+              "value": "carried",
+              "label": "Stowed"
+            },
+            {
+              "value": "dropped",
+              "label": "Dropped"
+            }
+          ],
+          "default": "carried"
+        },
+        {
+          "key": "givesXp",
+          "type": "boolean",
+          "label": "Gives XP",
+          "default": true
+        },
+        {
+          "key": "xpAwarded",
+          "type": "boolean",
+          "label": "XP awarded",
+          "default": false
+        }
+      ],
       "effectsTab": false,
       "quantity": "quantity",
       "contains": []
@@ -4820,5 +4922,66 @@
         "osr.creature"
       ]
     }
-  ]
+  ],
+  "currency": {
+    "kinds": [
+      {
+        "id": "coin",
+        "label": "Coin",
+        "denominations": [
+          {
+            "id": "cp",
+            "label": "Copper (cp)",
+            "abbr": "cp",
+            "rate": 1
+          },
+          {
+            "id": "sp",
+            "label": "Silver (sp)",
+            "abbr": "sp",
+            "rate": 10
+          },
+          {
+            "id": "ep",
+            "label": "Electrum (ep)",
+            "abbr": "ep",
+            "rate": 50
+          },
+          {
+            "id": "gp",
+            "label": "Gold (gp)",
+            "abbr": "gp",
+            "rate": 100
+          },
+          {
+            "id": "pp",
+            "label": "Platinum (pp)",
+            "abbr": "pp",
+            "rate": 500
+          }
+        ],
+        "held": {
+          "as": "items",
+          "type": "osr.coins",
+          "denomination": "denomination"
+        },
+        "states": {
+          "found": {
+            "label": "Earns XP",
+            "data": {
+              "givesXp": true,
+              "xpAwarded": false
+            }
+          },
+          "earned": {
+            "label": "No XP",
+            "data": {
+              "givesXp": true,
+              "xpAwarded": true
+            }
+          }
+        }
+      }
+    ]
+  }
 }

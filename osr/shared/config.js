@@ -61,9 +61,10 @@ export const SPELL_PERIODS = { turn: 'Turn', hour: 'Hour', day: 'Day', week: 'We
 export const ACCESS_GRADES = { full: 'Full', limited: 'Limited', barred: 'Barred' };
 
 /** The item types that are physical (inventory) items. */
-export const PHYSICAL_TYPES = new Set(['osr.item', 'osr.armor', 'osr.weapon', 'osr.ammunition', 'osr.container', 'osr.treasure']);
+export const PHYSICAL_TYPES = new Set(['osr.item', 'osr.armor', 'osr.weapon', 'osr.ammunition', 'osr.container', 'osr.treasure', 'osr.coins']);
 /** The item types with identified / unidentified state. */
-export const IDENTIFIABLE_TYPES = new Set([...PHYSICAL_TYPES, 'osr.spell']);
+// Coins are always what they look like.
+export const IDENTIFIABLE_TYPES = new Set([...[...PHYSICAL_TYPES].filter((t) => t !== 'osr.coins'), 'osr.spell']);
 
 /** Core attribute modifier by score: each row applies to scores up to `max`; out-of-range clamps. */
 export const MODIFIER_TABLE = [

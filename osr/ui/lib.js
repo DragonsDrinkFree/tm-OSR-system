@@ -31,7 +31,7 @@ export function options(src, selected, { blank } = {}) {
 const pictures = new Map();
 const TYPE_GLYPH = {
   'osr.class': '📜', 'osr.ancestry': '🌳', 'osr.ability': '✨', 'osr.resource': '◈', 'osr.item': '🎒', 'osr.armor': '🛡', 'osr.weapon': '🗡',
-  'osr.ammunition': '➶', 'osr.container': '👝', 'osr.treasure': '💰', 'osr.spell': '🔮', 'osr.character': '⚔',
+  'osr.ammunition': '➶', 'osr.container': '👝', 'osr.treasure': '💰', 'osr.coins': '🪙', 'osr.spell': '🔮', 'osr.character': '⚔',
 };
 const svgFor = (glyph) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#242428"/><text x="16" y="22" font-size="17" text-anchor="middle">${glyph}</text></svg>`)}`;
 /** An <img> for a document picture: a type glyph now, its file once loaded. */

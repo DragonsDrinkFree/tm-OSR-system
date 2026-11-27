@@ -76,7 +76,7 @@ export function itemSlots(item) {
   const d = item?.data ?? {};
   if (item?.type === 'osr.container') return 0;
   if (item?.type === 'osr.armor') return (d.armorType === 'shield' ? 1 : BULK_SLOTS[bulkOf(item)]) * num(d.quantity);
-  if (item?.type === 'osr.treasure' && d.coin) return Math.ceil(num(d.quantity) / COINS_PER_SLOT);
+  if (item?.type === 'osr.coins') return Math.ceil(num(d.quantity) / COINS_PER_SLOT);
   const slots = d.slots === undefined ? 1 : num(d.slots);
   return slots * Math.ceil(num(d.quantity) / Math.max(1, Math.trunc(Number(d.bundle) || 1)));
 }
@@ -99,7 +99,7 @@ export function carriedItems(actorId, items) {
   return out;
 }
 
-const isCoin = (i) => i.type === 'osr.treasure' && !!i.data?.coin;
+const isCoin = (i) => i.type === 'osr.coins';
 const GEAR = new Set(['osr.item', 'osr.container', 'osr.ammunition']);
 
 /** Weight in coins of one carried entry (coins 1 each; else weight x quantity in the unit, times its share). */
@@ -140,7 +140,7 @@ export function encumbranceOf(actorId, items, movementBase, hb = {}) {
 
   const armour = carried.filter((c) => c.equipped && c.item.type === 'osr.armor').map((c) => bulkOf(c.item))
     .reduce((b, k) => (BULK_ORDER[k] > BULK_ORDER[b] ? k : b), 'none');
-  const treasure = round(carried.filter((c) => c.item.type === 'osr.treasure').reduce((n, c) => n + coinsOf(c, perUnit), 0));
+  const treasure = round(carried.filter((c) => c.item.type === 'osr.treasure' || isCoin(c.item)).reduce((n, c) => n + coinsOf(c, perUnit), 0));
 
   if (rules === 'armour') {
     const threshold = hb.treasureLoad === undefined ? 800 : num(hb.treasureLoad);

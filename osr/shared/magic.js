@@ -8,6 +8,7 @@
 import { SPELL_LEVELS, SPELL_PERIODS, SAVES, SAVE_PRESETS, slugify } from './config.js';
 import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 import { activitiesOf } from './activities.js';
+import { treasureLogOf, TREASURE_LOG_DEFAULTS } from './currency.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -72,10 +73,14 @@ export const HOMEBREW_DEFAULTS = {
   // Ways to roll ability scores (Home Brew ▸ Characters), for the character builder; the GM switches
   // on which may be used now on the builder itself.
   abilityMethods: ABILITY_METHOD_DEFAULTS,
+  // What's written to the session log when coins or treasure change on a character (Home Brew ▸ Currency).
+  treasureLog: TREASURE_LOG_DEFAULTS,
   // Denominations (the Home Brew Currency menu) with a value in gp, so treasure can be totalled for XP.
+  // They're core's currency register too (shared/currency.js): the manifest's `currency` matches these.
   currencies: [
     { key: 'pp', label: 'Platinum', value: 5 },
     { key: 'gp', label: 'Gold', value: 1 },
+    { key: 'ep', label: 'Electrum', value: 0.5 },
     { key: 'sp', label: 'Silver', value: 0.1 },
     { key: 'cp', label: 'Copper', value: 0.01 },
   ],
@@ -103,6 +108,7 @@ export function homebrewOf(stored) {
     creatureSaves: creatureSaveTable(s.creatureSaves),
     abilityMethods: abilityMethodsOf(s.abilityMethods),
     activities: activitiesOf(s.activities),
+    treasureLog: treasureLogOf(s.treasureLog),
     saves: savesOf(s.saves),
   };
 }

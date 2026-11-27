@@ -420,3 +420,32 @@
 
 /* A rolled line that gave nothing ("None" on a kit table): plain, not a warning (ui/builder.js). */
 .wr-builder .bld-item.is-none { border-style: dotted; color: var(--wr-text-dim); font-style: italic; }
+
+/* ---- Home Brew ▸ Currency: what core's register can't take (ui/homebrew.js currency) ---- */
+.hb-problems { margin: 0.4rem 0 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid var(--wr-danger, #d9534f); border-radius: 4px; color: var(--wr-text); font-size: 0.85rem; }
+.hb-problems ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+
+/* ---- Inventory ▸ Coins: a dropdown, not a dialog (ui/character.js coinDrop) ---- */
+.wr-actor .coin-drop { display: inline-block; }
+.wr-actor .coin-drop > summary { list-style: none; cursor: pointer; display: inline-block; }
+.wr-actor .coin-drop > summary::-webkit-details-marker { display: none; }
+.wr-actor .coin-drop[open] > summary { border-style: solid; color: var(--wr-gold-bright); }
+.wr-actor .coin-menu { min-width: 13rem; gap: 0.35rem; text-transform: none; letter-spacing: normal; font-weight: normal; }
+.wr-actor .coin-menu .coin-line { display: flex; gap: 0.3rem; }
+.wr-actor .coin-menu .coin-qty { width: 4.5rem; text-align: right; }
+.wr-actor .coin-menu .coin-den { flex: 1; min-width: 0; }
+.wr-actor .coin-menu .coin-noxp { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; color: var(--wr-text); cursor: pointer; }
+.wr-actor .coin-menu .coin-add-row { margin: 0.1rem 0 0; }
+
+/* Coins still owed as XP: a badge after the name, so why two stacks are apart shows (ui/character.js). */
+.wr-actor .xp-badge { display: inline-block; margin-left: 0.3rem; padding: 0 0.25rem; font-size: 0.6rem; font-weight: 700; line-height: 1.3; letter-spacing: 0.04em; color: var(--wr-gold-bright); border: 1px solid var(--wr-bronze); border-radius: 3px; vertical-align: middle; }
+
+/* ---- Inventory ▸ + Add: a dropdown like Coins (ui/character.js itemDrop) ---- */
+.wr-actor .item-menu { min-width: 16rem; }
+.wr-actor .item-menu .new-type { flex: 0 0 auto; }
+.wr-actor .item-menu .new-name { flex: 1; min-width: 0; }
+
+/* ---- Home Brew ▸ Currency ▸ Treasure log ---- */
+.hb-subhead { margin: 1rem 0 0.3rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-gold); }
+.hb-tlog { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.4rem 0 0 1.2rem; }
+.hb-tlog-events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem 0.8rem; }

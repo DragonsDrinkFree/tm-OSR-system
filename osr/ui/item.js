@@ -8,6 +8,7 @@ import {
   IDENTIFIABLE_TYPES, PHYSICAL_TYPES, slugify,
 } from '../shared/config.js';
 import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
+import { coinLabel, coinOwesXp, COIN_STATES } from '../shared/currency.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
@@ -59,6 +60,7 @@ function header() {
   if (type() === 'osr.weapon' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
   if (type() === 'osr.ammunition' && !hide) rows = `<div class="item-header-row">${field('recoverability', 'Recoverability', select('recoverability', AMMO_RECOVERABILITY, s.recoverability ?? 'half'))}</div>
     <div class="item-header-row">${field('hdr-bonus', 'Attack Bonus', num('attackBonus', s.attackBonus))}${field('hdr-bonus', 'Damage Bonus', num('damageBonus', s.damageBonus))}</div>`;
+  if (type() === 'osr.coins') rows = `<div class="item-header-row">${field('denomination', 'Denomination', select('denomination', denominationChoices(s.denomination), s.denomination ?? 'gp'))}</div>`;
   if (type() === 'osr.treasure' && !hide) rows = `<div class="item-header-row">${field('hdr-bonus', 'Value (each)', num('value', s.value, ' min="0" step="any"'))}
     ${field('denomination', 'Denomination', select('denomination', S.hb.currencies.map((c) => ({ key: c.key, label: `${c.label} (${c.key})` })), s.denomination ?? 'gp'))}</div>`;
   const img = picture(s.img || S.doc.picture, type(), 'item-img', 48, hide ? shown : S.doc.name).replace('<img ', '<img data-action="editImage" title="Change picture" ');
@@ -75,14 +77,19 @@ function tabList() {
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
-  t.push(['effects', 'Effects']);
+  if (type() !== 'osr.coins') t.push(['effects', 'Effects']);
   return t;
 }
 const tab = (id, inner) => `<section class="tab item-body ${id === S.tab ? 'active' : ''}" data-group="primary" data-tab="${id}">${inner}</section>`;
 
 // ---------------------------------------------------------------- details bodies
 /** Gear slots and bundle size: under slot encumbrance, on items whose slots aren't fixed (armour by bulk, coins per 100, containers none). */
-const slotsShown = () => S.hb?.encumbranceRules === 'slots' && ['osr.item', 'osr.weapon', 'osr.ammunition', 'osr.treasure'].includes(type()) && !(type() === 'osr.treasure' && d().coin);
+const slotsShown = () => S.hb?.encumbranceRules === 'slots' && ['osr.item', 'osr.weapon', 'osr.ammunition', 'osr.treasure'].includes(type());
+/** Home Brew's denominations as choices ("Gold (gp)"), keeping one that's gone so it still shows. */
+const denominationChoices = (current) => {
+  const list = S.hb.currencies.map((c) => ({ key: c.key, label: coinLabel(c) }));
+  return current && !list.some((c) => c.key === current) ? [...list, { key: current, label: `${current} (not in Home Brew: counts as nothing)` }] : list;
+};
 
 function physicalFields() {
   const s = d();
@@ -107,8 +114,18 @@ const physicalBody = (extraSidebar = '') => `<div class="item-layout"><div class
 function treasureSidebar() {
   const s = d();
   if (!showIdentified()) return '';
-  return `<div class="sidebar-field flags-row">${checkbox('coin', s.coin, 'Coins')}${checkbox('givesXp', s.givesXp !== false, 'Gives XP')}</div>
+  return `<div class="sidebar-field flags-row">${checkbox('givesXp', s.givesXp !== false, 'Gives XP')}</div>
     <div class="sidebar-field flags-row">${checkbox('xpAwarded', s.xpAwarded, 'XP awarded', ed() && isGM())}</div>`;
+}
+/** Coins: how many, each one's weight, and their experience. Worth comes from the denomination. */
+function coinsBody() {
+  const s = d();
+  return `<div class="item-layout"><div class="item-sidebar">
+      <div class="sidebar-field-row"><div class="sidebar-field"><label>Quantity</label>${num('quantity', s.quantity ?? 0, ' class="item-quantity" min="0"')}</div>
+        <div class="sidebar-field"><label title="One coin's weight">Weight (each)</label>${num('weight', s.weight ?? 0.02, ' class="item-weight" min="0" step="any"')}</div></div>
+      <div class="sidebar-field"><label title="Earns XP: still owed, paid out by the party's Award XP. No XP: given already, or never will be.">Experience</label>
+        <select data-coin-xp${dis(ed() && isGM())}><option value="found"${coinOwesXp(s) ? ' selected' : ''}>Earns XP</option><option value="earned"${coinOwesXp(s) ? '' : ' selected'}>No XP</option></select></div>
+    </div><div class="item-main">${markdown('description', s.description, 'Description')}</div></div>`;
 }
 function containerSidebar() {
   const s = d();
@@ -318,6 +335,7 @@ function details() {
     case 'osr.spell': return spellBody();
     case 'osr.container': return physicalBody(containerSidebar());
     case 'osr.treasure': return physicalBody(treasureSidebar());
+    case 'osr.coins': return coinsBody();
     default: return physicalBody();
   }
 }
@@ -552,6 +570,8 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.classList?.contains('tag-filter')) { S.tagFilter = e.target.value; applyTagFilter(); } });
 document.addEventListener('change', (e) => {
+  // A coin stack's experience: one choice, both flags (Earns XP / No XP).
+  if (e.target.matches?.('[data-coin-xp]')) { const st = COIN_STATES[e.target.value] ?? COIN_STATES.found; guard(tavern.documents.update(S.doc.id, [{ op: 'set', path: 'givesXp', value: st.data.givesXp }, { op: 'set', path: 'xpAwarded', value: st.data.xpAwarded }])); return; }
   const el = e.target;
   if (!el.closest('#sheet') || !ed() || el.classList.contains('tag-filter')) return;
   if (el.dataset.grantLevel) {

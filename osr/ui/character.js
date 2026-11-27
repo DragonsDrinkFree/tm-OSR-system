@@ -12,6 +12,7 @@ import {
 import { childrenIndex, contentsWeight, effectiveWeight, wouldCycle, canHold, roundWeight } from '../shared/containers.js';
 import { speedsLine } from '../shared/movement.js';
 import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
+import { coinLabel } from '../shared/currency.js';
 import { checkRulesHint } from '../shared/checks.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
@@ -160,8 +161,9 @@ function buildInventory(ctx, items) {
     };
     if (i.type === 'osr.armor') { row.armorTypeLabel = ARMOR_TYPES[s.armorType] ?? 'Armor'; row.ac = s.ac; }
     if (i.type === 'osr.treasure') {
-      row.treasure = { value: s.value ?? 0, denomination: s.denomination || 'gp', coin: !!s.coin, givesXp: s.givesXp !== false, xpAwarded: !!s.xpAwarded };
+      row.treasure = { value: s.value ?? 0, denomination: s.denomination || 'gp', givesXp: s.givesXp !== false, xpAwarded: !!s.xpAwarded };
     }
+    if (i.type === 'osr.coins') row.coins = { denomination: s.denomination || 'gp', givesXp: s.givesXp !== false, xpAwarded: !!s.xpAwarded };
     if (i.type === 'osr.weapon') {
       row.canRoll = rev && s.state === 'readied' && (s.quantity ?? 0) > 0;
       row.favorite = !!s.favorite;
@@ -411,6 +413,7 @@ function itemCard(row, compact) {
   let html = '<div class="item-card-info">';
   if (row.canRoll && ed()) html += `<div class="item-card-attack-row"><a class="item-card-attack" data-action="rollWeapon" data-quick="true">${icon('dice-d20')} Attack</a><a class="item-card-attack item-card-attack-modifier" data-action="rollWeapon" title="Attack with a modifier, mode and ammunition">M</a></div>`;
   if (row.type === 'osr.armor') html += `<div class="item-card-line"><span class="card-stat"><span class="card-label">AC</span>${esc(row.ac)}</span><span class="card-stat"><span class="card-label">Type</span>${esc(row.armorTypeLabel)}</span></div>`;
+  if (row.coins) html += `<div class="item-card-line"><span class="card-stat"><span class="card-label">Coins</span>${esc(row.quantity)} ${esc(row.coins.denomination)}</span><span class="card-stat"><span class="card-label">XP</span>${row.coins.givesXp && !row.coins.xpAwarded ? 'Earns XP' : 'No XP'}</span></div>`;
   if (row.treasure) html += `<div class="item-card-line"><span class="card-stat"><span class="card-label">Value</span>${esc(row.treasure.value)} ${esc(row.treasure.denomination)}</span><span class="card-stat"><span class="card-label">XP</span>${row.treasure.givesXp ? (row.treasure.xpAwarded ? 'Awarded' : 'Owed') : 'None'}</span></div>`;
   if (row.isContainer) html += `<div class="item-card-line"><span class="card-stat"><span class="card-label">Contents</span>${row.childCount}</span><span class="card-stat"><span class="card-label">Load</span>${row.contentsWeight}${row.capacity ? ` / ${row.capacity}` : ''}</span>${row.weightReduction ? `<span class="card-stat"><span class="card-label">Reduction</span>${row.weightReduction}%</span>` : ''}</div>`;
   if (row.qualityEntries?.length) {
@@ -649,7 +652,7 @@ function inventoryRow(row) {
   return `<tr class="inventory-row${row.depth ? ' container-child' : ''}${row.isContainer ? ' container-row' : ''}${row.overCapacity ? ' over-capacity' : ''}" data-item-id="${row.id}"${dragAttr(row.id)} data-drop-target="${rowDropTarget(row)}" style="--depth:${row.depth}">
     <td class="col-name"><div class="name-cell">${row.isContainer ? `<a class="container-toggle" data-action="toggleContainer" title="Show or hide contents">${icon(row.open ? 'caret-down' : 'caret-right')}</a>` : ''}
       ${row.canRoll && ed() ? `<a class="ability-use-trigger weapon-attack-trigger" data-action="rollWeapon" title="Attack"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span></a>` : icn}
-      <details class="item-card-detail" data-sync="item-card-${row.id}"><summary class="item-card-trigger"><span class="item-name">${esc(row.name)}</span>${row.magic ? icon('sparkles', 'magic-flag') : ''}${row.identified ? '' : icon('question', 'unidentified-flag')}${icon('caret-down', 'caret')}</summary>
+      <details class="item-card-detail" data-sync="item-card-${row.id}"><summary class="item-card-trigger"><span class="item-name">${esc(row.name)}</span>${row.coins?.givesXp && !row.coins.xpAwarded ? '<span class="xp-badge" title="Earns XP: owed until the party is awarded it">XP</span>' : ''}${row.magic ? icon('sparkles', 'magic-flag') : ''}${row.identified ? '' : icon('question', 'unidentified-flag')}${icon('caret-down', 'caret')}</summary>
         <div class="item-card" popover="manual" data-anchor=".col-name">${itemCard(row, false)}</div></details>
       ${row.isContainer ? (slotMode() ? `<span class="container-load" title="Gear slots inside">${row.contentsSlots}${row.slotCapacity ? `/${row.slotCapacity}` : ''} slots</span>`
         : `<span class="container-load" title="Contents weight">${row.contentsWeight}${row.capacity ? `/${row.capacity}` : ''}${row.weightReduction ? `<span class="container-reduction">−${row.weightReduction}%</span>` : ''}</span>`) : ''}
@@ -680,12 +683,43 @@ function encumbranceBars(e) {
   return `<div class="encumbrance-bars" title="Encumbrance (Home Brew)">${e.bars.map(encumbranceBar).join('')}${slower}</div>`;
 }
 
+/** What + Add makes, in its list's order. */
+const NEW_ITEM_KINDS = [['osr.item', 'Item'], ['osr.weapon', 'Weapon'], ['osr.armor', 'Armor'], ['osr.ammunition', 'Ammunition'], ['osr.container', 'Container'], ['osr.treasure', 'Treasure']];
+/**
+ * The + Add button: a dropdown under it, [type] [name] on one line, then Create (or Enter). The new
+ * thing goes in Stowed and its sheet opens. A blank name: "New Weapon" and so on.
+ */
+function itemDrop() {
+  return `<details class="coin-drop item-drop" data-sync="add-item"><summary class="add-inline" title="Add an item, weapon, armor, ammunition, container or treasure">${icon('plus')} Add</summary>
+    <div class="stat-menu coin-menu item-menu" popover="manual" data-align="left">
+      <div class="coin-line"><select class="new-type" aria-label="Type">${NEW_ITEM_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+        <input class="new-name" type="text" placeholder="Name" aria-label="Name (blank: New …)" /></div>
+      <div class="item-card-attack-row coin-add-row"><a class="item-card-attack" data-action="newItem">${icon('plus')} Create</a></div>
+    </div></details>`;
+}
+
+/**
+ * The Coins button: a dropdown under it, [how many] [denomination] on one line, a No XP tick, Add.
+ * Coins go in Stowed and join a stack of the same kind (core's currency).
+ */
+function coinDrop() {
+  const dens = S.hb.currencies;
+  const pick = dens.some((c) => c.key === 'gp') ? 'gp' : dens[0]?.key;
+  return `<details class="coin-drop" data-sync="add-coins"><summary class="add-inline" title="Add coins: they join a stack of the same kind">${icon('coins')} Coins</summary>
+    <div class="stat-menu coin-menu" popover="manual" data-align="left">
+      <div class="coin-line"><input class="coin-qty" type="number" min="1" step="1" value="10" aria-label="How many" />
+        <select class="coin-den" aria-label="Denomination">${dens.map((c) => `<option value="${esc(c.key)}"${c.key === pick ? ' selected' : ''}>${esc(coinLabel(c))}</option>`).join('')}</select></div>
+      <label class="coin-noxp" title="Gold that has given its XP already, or never will"><input type="checkbox" class="coin-noxp-box" /> No XP</label>
+      <div class="item-card-attack-row coin-add-row"><a class="item-card-attack" data-action="addCoins">${icon('plus')} Add</a></div>
+    </div></details>`;
+}
+
 function inventoryTab(ctx) {
   const table = (rows) => `<table class="inventory-table"><thead><tr><th class="col-name"></th><th class="col-qty" title="Quantity">#</th>${slotMode() ? '<th class="col-weight" title="Gear slots">Slots</th>' : `<th class="col-weight" title="Weight">${icon('weight-hanging')}</th>`}<th class="col-state">State</th></tr></thead>
     <tbody>${rows.map(inventoryRow).join('') || '<tr class="inventory-empty"><td colspan="4"><p class="empty-hint">Nothing here.</p></td></tr>'}</tbody></table>`;
   const t = ctx.treasure;
   const coins = Object.entries(t.coins ?? {}).map(([k, n]) => `${n} ${esc(k)}`).join(' · ');
-  const add = ed() ? `<a class="add-inline" data-action="newItem" title="Add an item, weapon, armor, ammunition, container, treasure or coins">${icon('plus')} Add</a>` : '';
+  const add = ed() ? `${itemDrop()}${coinDrop()}` : '';
   // With encumbrance rules, the bars lead the tab and carry the load; without, the head shows the weight.
   const bars = encumbranceBars(ctx.encumbrance);
   return tab('inventory', `<div class="inventory-block">${bars}<div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() || bars ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) && !ctx.encumbrance.bars?.length ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
@@ -820,38 +854,40 @@ const ACTIONS = {
     const id = await guard(tavern.documents.create({ type, name: `New ${label}`, data }));
     if (typeof id === 'string') tavern.sheet.open(id).catch(() => undefined);
   },
-  // One "+ Add" on the Inventory tab: choose what kind of thing and name it; coins ask how many next.
-  newItem: async () => {
-    const kinds = [['osr.item', 'Item'], ['osr.weapon', 'Weapon'], ['osr.armor', 'Armor'], ['osr.ammunition', 'Ammunition'], ['osr.container', 'Container'], ['osr.treasure', 'Treasure'], ['coins', 'Coins']];
-    const r = await tavern.ui.dialog({
-      title: 'New item',
-      fields: [
-        { type: 'select', key: 'type', label: 'Type', options: kinds.map(([value, label]) => ({ value, label })), default: 'osr.item' },
-        { type: 'text', key: 'name', label: 'Name (blank: "New …")' },
-        { type: 'select', key: 'state', label: 'State', options: [{ value: 'carried', label: 'Stowed' }, { value: 'readied', label: 'Readied' }, { value: 'dropped', label: 'Dropped' }], default: 'carried' },
-      ],
-      buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Create', kind: 'primary' }],
-    });
-    if (r?.button !== 'ok') return;
-    const type = String(r.values.type || 'osr.item');
-    if (type === 'coins') return ACTIONS.addCoins(String(r.values.state || 'carried'));
-    const label = kinds.find(([k]) => k === type)?.[1] ?? 'Item';
-    const data = { state: String(r.values.state || 'carried'), ...(type === 'osr.weapon' ? { qualities: { melee: true } } : {}) };
-    const id = await guard(tavern.documents.create({ type, name: String(r.values.name || '').trim() || `New ${label}`, data }));
+  // "+ Add" on the Inventory tab: choose what kind of thing and name it. Coins have their own button.
+  // From the + Add dropdown: stowed, named (or "New …"), and its sheet opened. The menu closes and resets.
+  newItem: async (el) => {
+    const menu = el.closest('.item-menu');
+    if (!menu) return;
+    const typeEl = menu.querySelector('.new-type');
+    const nameEl = menu.querySelector('.new-name');
+    const type = NEW_ITEM_KINDS.some(([k]) => k === typeEl?.value) ? typeEl.value : 'osr.item';
+    const label = NEW_ITEM_KINDS.find(([k]) => k === type)?.[1] ?? 'Item';
+    const name = String(nameEl?.value || '').trim() || `New ${label}`;
+    if (nameEl) nameEl.value = '';
+    const d = menu.closest('details');
+    if (d) d.open = false;
+    const data = { state: 'carried', ...(type === 'osr.weapon' ? { qualities: { melee: true } } : {}) };
+    const id = await guard(tavern.documents.create({ type, name, data }));
     if (typeof id === 'string') tavern.sheet.open(id).catch(() => undefined);
   },
-  addCoins: async (state = 'carried') => {
-    const r = await tavern.ui.dialog({
-      title: 'Add coins', fields: [
-        { type: 'select', key: 'denomination', label: 'Denomination', options: S.hb.currencies.map((c) => ({ value: c.key, label: `${c.label} (${c.key})` })), default: 'gp' },
-        { type: 'number', key: 'quantity', label: 'How many', default: 10, min: 0 },
-        { type: 'checkbox', key: 'givesXp', label: 'Gives XP when awarded', default: true },
-      ], buttons: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Add', kind: 'primary' }],
-    });
-    if (r?.button !== 'ok') return;
-    const den = String(r.values.denomination || 'gp');
-    const cur = S.hb.currencies.find((c) => c.key === den);
-    guard(tavern.documents.create({ type: 'osr.treasure', name: `${cur?.label ?? den} coins`, data: { coin: true, value: 1, denomination: den, quantity: Number(r.values.quantity) || 0, weight: 0.02, givesXp: !!r.values.givesXp, state: typeof state === 'string' ? state : 'carried' } }));
+  // Coins come from core's currency (TM ADR 0157): they join a stack of the same kind (same XP state,
+  // not dropped), named as Home Brew calls them ("Gold (gp)").
+  // From the Coins dropdown: stowed, Earns XP unless No XP is ticked. The menu closes and resets.
+  addCoins: (el) => {
+    const menu = el.closest('.coin-menu');
+    if (!menu) return;
+    const qty = menu.querySelector('.coin-qty');
+    const n = Math.trunc(Number(qty?.value));
+    if (!(n > 0)) return toast('How many coins?');
+    const den = menu.querySelector('.coin-den')?.value || 'gp';
+    const noXp = menu.querySelector('.coin-noxp-box');
+    const state = noXp?.checked ? 'earned' : 'found';
+    if (qty) qty.value = '10';
+    if (noXp) noXp.checked = false;
+    const d = menu.closest('details');
+    if (d) d.open = false;
+    guard(tavern.currency.award(S.doc.id, n, den, { reason: 'award', state }));
   },
   toggleClassActive: (el) => { const it = itemOf(el); if (it) guard(tavern.documents.update(it.id, [{ op: 'set', path: 'active', value: it.data.active === false }, { op: 'set', path: 'effectsOn', value: it.data.active === false }])); },
   levelUpClass: (el) => { const it = itemOf(el); if (it) runAction('levelup', { itemId: it.id }); },
@@ -1109,8 +1145,20 @@ document.addEventListener('change', (e) => {
   if (!el.closest('#sheet') || !ed()) return;
   if (el.dataset.field) setPath(S.doc.id, el.dataset.field, inputValue(el));
 });
-// Enter in a save's modifier makes the Standard Roll.
+// Enter in a save's modifier makes the Standard Roll; in the Coins dropdown, adds them.
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.classList?.contains('new-name')) {
+    e.preventDefault();
+    const btn = e.target.closest('.item-menu')?.querySelector('[data-action="newItem"]');
+    if (btn) ACTIONS.newItem(btn);
+    return;
+  }
+  if (e.key === 'Enter' && e.target.classList?.contains('coin-qty')) {
+    e.preventDefault();
+    const btn = e.target.closest('.coin-menu')?.querySelector('[data-action="addCoins"]');
+    if (btn) ACTIONS.addCoins(btn);
+    return;
+  }
   if (e.key !== 'Enter' || !e.target.classList?.contains('save-mod')) return;
   e.preventDefault();
   const btn = e.target.closest('.save-menu')?.querySelector('[data-mode="standard"]');

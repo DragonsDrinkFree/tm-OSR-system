@@ -16,6 +16,7 @@ import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
+import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES } from '../shared/currency.js';
 import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft, primeRequisitesOf, primePercentOf, draftStep } from '../shared/builder.js';
 
 let failures = 0;
@@ -156,17 +157,17 @@ const slotsHb = { encumbranceRules: 'slots' };
 let e = encumbranceOf(PC, kit, 120, slotsHb);
 eq('slots: Dolmenwood example', [e.equipped.value, e.stowed.value, e.rate, e.base], [5, 7, 90, 90]);
 const sack = it('osr.container', PC, { state: 'carried' });
-kit = [...kit, sack, it('osr.treasure', sack.id, { coin: true, quantity: 600, denomination: 'gp' })];
+kit = [...kit, sack, it('osr.coins', sack.id, { quantity: 600, denomination: 'gp' })];
 e = encumbranceOf(PC, kit, 120, slotsHb);
 eq('slots: plus a sack of 600gp: Speed 20', [e.stowed.value, e.rate, e.base], [13, 60, 60]);
 eq('slots: over 16 stowed can\'t move', encumbranceOf(PC, [...kit, it('osr.item', PC, { quantity: 4 })], 120, slotsHb).over, true);
-eq('item slots', [itemSlots(it('osr.item', PC, { quantity: 7, bundle: 3 })), itemSlots(it('osr.item', PC, { slots: 2, quantity: 1 })), itemSlots(it('osr.treasure', PC, { coin: true, quantity: 101 })), itemSlots(pack), itemSlots(it('osr.armor', PC, { armorType: 'armor', ac: 14 }))], [3, 2, 2, 0, 2]);
+eq('item slots', [itemSlots(it('osr.item', PC, { quantity: 7, bundle: 3 })), itemSlots(it('osr.item', PC, { slots: 2, quantity: 1 })), itemSlots(it('osr.coins', PC, { quantity: 101 })), itemSlots(pack), itemSlots(it('osr.armor', PC, { armorType: 'armor', ac: 14 }))], [3, 2, 2, 0, 2]);
 eq('bulk by AC', [12, 13, 14, 15].map((ac) => bulkOf({ data: { armorType: 'armor', ac, bulk: 'auto' } })), ['light', 'medium', 'medium', 'heavy']);
 eq('dropped and ignored containers', encumbranceOf(PC, [it('osr.item', PC, { state: 'dropped', quantity: 30 }), (() => { const bag = it('osr.container', PC, { weightReduction: 100 }); return bag; })()], 120, slotsHb).stowed.value, 0);
 
 // Basic (armour and treasure).
 const chain = it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 14, bulk: 'auto' });
-const gold = (n, parentId = PC) => it('osr.treasure', parentId, { coin: true, quantity: n, weight: 0.02 });
+const gold = (n, parentId = PC) => it('osr.coins', parentId, { quantity: n, weight: 0.02 });
 const armourHb = { encumbranceRules: 'armour', treasureLoad: 800 };
 eq('armour: unarmoured, light, medium', [encumbranceOf(PC, [], 120, armourHb).rate, encumbranceOf(PC, [it('osr.armor', PC, { state: 'readied', armorType: 'armor', ac: 12 })], 120, armourHb).rate, encumbranceOf(PC, [chain], 120, armourHb).rate], [120, 90, 60]);
 eq('armour: chain with 900 coins', encumbranceOf(PC, [chain, gold(900)], 120, armourHb).rate, 30);
@@ -285,6 +286,31 @@ eq('sleep: the table', [sleepDifficulty(cg, { fire: true, bedroll: true, tent: t
 eq('sleep: what each asks', [sleepCheck(cg, 'easy'), sleepCheck(cg, 'impossible'), sleepCheck(cg, 'difficult', 1)], [{ mode: 'pass' }, { mode: 'fail' }, { mode: 'check', modifier: -1 }]);
 eq('items: matched by origin, else type and name', [matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'x', name: 'Other', flags: { core: { origin: 'o1' } } }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'y', type: 'osr.item', name: ' log ' }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'z', type: 'osr.weapon', name: 'Log' })], [true, true, false]);
 eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, wood, fireChance])(newCamp({ people: [], season: 'nope', wood: 'damp', fireChance: 9 }, cg)), ['setup', 'autumn', 'damp', 6]);
+
+// ---- money (TM ADR 0157): Home Brew's denominations as core's register
+{
+  const rows = homebrewOf(null).currencies;
+  const kind = currencyKindOf(rows);
+  eq('currency: the defaults, smallest first, rated in copper', kind.denominations.map((d) => [d.id, d.rate, d.label, d.abbr]), [['cp', 1, 'Copper (cp)', 'cp'], ['sp', 10, 'Silver (sp)', 'sp'], ['ep', 50, 'Electrum (ep)', 'ep'], ['gp', 100, 'Gold (gp)', 'gp'], ['pp', 500, 'Platinum (pp)', 'pp']]);
+  eq('currency: held as osr.coins', kind.held, { as: 'items', type: 'osr.coins', denomination: 'denomination' });
+  eq('currency: the defaults are fine', currencyProblems(rows), []);
+  eq('currency: a value not whole in the smallest', currencyProblems([{ key: 'cp', label: 'Copper', value: 0.01 }, { key: 'odd', label: 'Odd', value: 0.015 }]).length, 1);
+  eq('currency: bad key, twice, equal worth, none', [currencyProblems([{ key: '9x', label: 'A', value: 1 }]).length, currencyProblems([{ key: 'gp', label: 'A', value: 1 }, { key: 'gp', label: 'B', value: 2 }]).length, currencyProblems([{ key: 'a', label: 'A', value: 1 }, { key: 'b', label: 'B', value: 1 }]).length, currencyProblems([]).length], [1, 1, 1, 1]);
+  eq("currency: core can't take it, no kind", currencyKindOf([{ key: 'Gold', label: 'G', value: 1 }]), null);
+  eq('currency: a Dolmenwood-ish set (pellucidium 100 gp)', currencyKindOf([{ key: 'cp', label: 'Copper', value: 0.01 }, { key: 'pd', label: 'Pellucidium', value: 100 }]).denominations.map((d) => d.rate), [1, 10000]);
+  eq('currency: same kind', [sameKind(kind, currencyKindOf(rows)), sameKind(kind, currencyKindOf(rows.map((r) => (r.key === 'gp' ? { ...r, label: 'Crown' } : r))))], [true, false]);
+  eq('currency: coin label', coinLabel({ key: 'gp', label: 'Gold' }), 'Gold (gp)');
+  eq('mint: loot is found, a sale earned', [mintedData({ reason: 'loot', data: { state: 'carried' } }), mintedData({ reason: 'sale', data: {} })], [{ state: 'carried', givesXp: true, xpAwarded: false }, { givesXp: true, xpAwarded: true }]);
+  eq('mint: change keeps what it came from', mintedData({ reason: 'change', from: { id: 's', data: { xpAwarded: false } }, data: { givesXp: false, xpAwarded: false } }), { givesXp: false, xpAwarded: false });
+  eq('coins: two XP states', Object.keys(COIN_STATES), ['found', 'earned']);
+  const c = (id, parentId, data) => ({ id, parentId, data: { denomination: 'gp', state: 'carried', ...data } });
+  eq('coins: what merges', mergeableCoins([
+    c('a', 'pc', { quantity: 5, givesXp: true, xpAwarded: true }), c('b', 'pc', { quantity: 3, givesXp: false, xpAwarded: false }),
+    c('c', 'pc', { quantity: 2, givesXp: true, xpAwarded: false }), c('d', 'bag', { quantity: 1, givesXp: true, xpAwarded: true }),
+    c('e', 'pc', { quantity: 4, givesXp: true, xpAwarded: true, denomination: 'sp' }),
+  ]).map((g) => g.map((x) => x.id)), [['a', 'b']]);
+  eq('mint: an unknown reason is found', mintedData({ reason: 'bounty', data: {} }), { givesXp: true, xpAwarded: false });
+}
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);

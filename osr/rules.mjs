@@ -13,6 +13,7 @@ import {
 import { carriedWeight } from './shared/containers.js';
 import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
+import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -152,12 +153,17 @@ tavern.documents.prepare('osr.character', (doc) => {
   let worth = 0;
   let unawardedXp = 0;
   const coins = {};
-  for (const t of held.filter((i) => i.type === 'osr.treasure')) {
-    const each = (Number(t.data.value) || 0) * currencyValue(hb, t.data.denomination);
+  // Coins are worth their denomination (one Home Brew no longer has: nothing, as core counts them);
+  // gems and art their value each.
+  const known = new Set(hb.currencies.map((c) => c.key));
+  for (const t of held.filter((i) => i.type === 'osr.treasure' || i.type === COIN_TYPE)) {
+    const coin = t.type === COIN_TYPE;
+    const den = t.data.denomination || 'gp';
+    const each = coin ? (known.has(den) ? currencyValue(hb, den) : 0) : (Number(t.data.value) || 0) * currencyValue(hb, den);
     const total = each * (Number(t.data.quantity) || 0);
     worth += total;
     if (t.data.givesXp !== false && !t.data.xpAwarded) unawardedXp += total;
-    if (t.data.coin) coins[t.data.denomination || 'gp'] = (coins[t.data.denomination || 'gp'] ?? 0) + (Number(t.data.quantity) || 0);
+    if (coin) coins[den] = (coins[den] ?? 0) + (Number(t.data.quantity) || 0);
   }
   out.treasure = { worth: Math.round(worth * 100) / 100, unawardedXp: Math.floor(unawardedXp), coins };
 
@@ -261,6 +267,85 @@ tavern.actions.register('ability-check', (ctx) => {
 });
 
 // ---- tokens: a placed creature or vehicle that isn't unique rolls its own hit points from its Hit Dice ----
+// ---- money (TM ADR 0157): coins are `osr.coins`, in the GM's denominations ----
+/**
+ * Core's register follows Home Brew ▸ Currency: when the GM saves it, the denominations become the
+ * `coin` kind (shared/currency.js). Core keeps it with the campaign. Rows core couldn't take aren't
+ * sent (Home Brew shows what's wrong); the last good register stays.
+ */
+function syncCurrency() {
+  const kind = currencyKindOf(homebrew().currencies);
+  if (!kind) return;
+  let now = null;
+  try { now = tavern.currency.kinds().find((k) => k.id === COIN_KIND) ?? null; } catch { now = null; }
+  if (sameKind(now, kind)) return;
+  try { tavern.currency.define([kind]); } catch (e) { console.warn(`Currency not defined: ${e?.message ?? e}`); }
+}
+tavern.hooks.on('store.changed', ({ paths }) => {
+  if ((paths ?? []).some((p) => p === 'homebrew' || String(p).startsWith('homebrew.'))) syncCurrency();
+});
+/**
+ * Coin stacks in one place that are now the same (gold whose XP was given beside gold that gives
+ * none) become one: the oldest keeps the lot.
+ */
+function mergeCoins(parentId) {
+  const stacks = tavern.documents.list({ type: COIN_TYPE, parentId }).map((x) => tavern.documents.get(x.id)).filter(Boolean);
+  for (const [keep, ...rest] of mergeableCoins(stacks)) {
+    const total = [keep, ...rest].reduce((n, s) => n + (Number(s.data.quantity) || 0), 0);
+    // Not news for the treasure log: the same gold, in one stack.
+    quietTreasure.set(keep.id, total);
+    for (const s of rest) quietTreasure.set(s.id, 'deleted');
+    tavern.documents.update(keep.id, [{ op: 'set', path: 'quantity', value: total }]);
+    for (const s of rest) tavern.documents.delete(s.id);
+  }
+}
+
+// ---- the treasure log (Home Brew ▸ Currency): coins and treasure changing on characters ----
+/** Changes the rules make themselves (merging), not logged: a stack's id → the quantity it's set to, or 'deleted'. */
+const quietTreasure = new Map();
+/** The character a document is on, however deep (in a pouch in a pack), or null. */
+function characterHolding(parentId) {
+  for (let id = parentId, n = 0; id && n < 12; n++) {
+    const d = tavern.documents.get(id);
+    if (!d) return null;
+    if (d.type === 'osr.character') return d;
+    id = d.parentId;
+  }
+  return null;
+}
+/**
+ * Who did it, as the log names them, and whether they're a player. Core's own currency work carries
+ * the member it was for, raised to GM, so the member's role is looked up by id. No one: the rules.
+ */
+function changedBy(actor) {
+  if (!actor?.id) return { name: '', player: false };
+  let m = null;
+  try { m = tavern.members.get(actor.id); } catch { m = null; }
+  return { name: m?.name ?? '', player: (m?.role ?? actor.role) === 'player' };
+}
+function logTreasure(kind, { actor, doc, previous }) {
+  if (!doc || (doc.type !== COIN_TYPE && doc.type !== 'osr.treasure')) return;
+  const quiet = quietTreasure.get(doc.id);
+  if (quiet !== undefined && (quiet === 'deleted' ? kind === 'deleted' : Number(doc.data?.quantity) === quiet)) { quietTreasure.delete(doc.id); return; }
+  const hb = homebrew();
+  if (!hb.treasureLog.enabled) return;
+  const who = changedBy(actor);
+  if (hb.treasureLog.who === 'players' && !who.player) return;
+  const holder = characterHolding(doc.parentId);
+  const from = kind === 'updated' && previous?.parentId !== doc.parentId ? characterHolding(previous?.parentId) : null;
+  if (!holder) return;
+  const names = new Map(hb.currencies.map((c) => [c.key, coinLabel(c)]));
+  const line = treasureLogLine({ kind, doc, previous, where: { name: holder.name, fromName: from?.name ?? '' }, byName: who.name, denomination: (k) => names.get(k) ?? k }, hb.treasureLog);
+  if (line) logToSession(line, ['treasure', characterTag(holder.name)], partyOf(holder.id)?.id ?? null);
+}
+tavern.hooks.on('document.created', (p) => { try { logTreasure('created', p); } catch { /* the log is a record, never a blocker */ } });
+tavern.hooks.on('document.updated', (p) => { try { logTreasure('updated', p); } catch { /* as above */ } });
+tavern.hooks.on('document.deleted', (p) => { try { logTreasure('deleted', p); } catch { /* as above */ } });
+/** New coins: Earns XP for loot and awards, No XP from a sale; change keeps what it came from. */
+tavern.hooks.before('currency.mint', (p) => (p.kind === COIN_KIND ? { ...p, data: mintedData(p) } : p));
+/** Coins arriving never join a dropped stack. */
+tavern.hooks.before('currency.stacks', (p) => (p.stack?.data?.state === 'dropped' ? { ...p, merge: false } : p));
+
 tavern.hooks.before('token.create', (p) => {
   if (p.unique || !['osr.creature', 'osr.vehicle'].includes(p.doc?.type)) return undefined;
   const formula = String(p.data?.hpDice ?? '').trim();
@@ -655,6 +740,8 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
     if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active || doc.data?.raceAsClass !== previous?.data?.raceAsClass) syncGrants(doc.parentId);
     return;
   }
+  // Coins whose XP was given (the party's award, or the GM's tick): they join the No XP gold.
+  if (doc.type === COIN_TYPE && (doc.data?.xpAwarded !== previous?.data?.xpAwarded || doc.data?.givesXp !== previous?.data?.givesXp)) { mergeCoins(doc.parentId); return; }
   // A template's level changed, in a class or ancestry a character has.
   if (doc.type === 'osr.ability' && doc.data?.grantLevel !== previous?.data?.grantLevel) {
     const holder = tavern.documents.get(doc.parentId);
@@ -852,8 +939,9 @@ function awardXp(party, monster, { treasure: withTreasure = true, label = '' } =
   // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again.
   let marked = 0;
   if (withTreasure) {
-    for (const doc of members.flatMap((m) => heldDocs(m.id, 'osr.treasure'))) {
-      if (doc.data.givesXp !== false && !doc.data.xpAwarded) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
+    for (const doc of members.flatMap((m) => [...heldDocs(m.id, 'osr.treasure'), ...heldDocs(m.id, COIN_TYPE)])) {
+      // (A coin stack marked may merge into another as it's marked: one already gone is skipped.)
+      if (doc.data.givesXp !== false && !doc.data.xpAwarded && tavern.documents.get(doc.id)) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
     }
   }
   // The session log (TM ADR 0141): this party's session being played (Active, else Prep).

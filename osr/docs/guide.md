@@ -334,6 +334,74 @@ A GM also has **Morale check** on a creature.
 Combat for every new combat. Edit the Declarations step's actions there; a phase can **need** one.
 Keep `cast` and the Magic phase's need for it.
 
+## Money and treasure
+
+**Coins** are their own item, **Coins**, one stack per denomination: how many, and whether they
+still owe experience. **Gems, art and other valuables** are **Treasure** items, worth a value each in a
+denomination. Both count towards a character's treasure and the XP it still owes.
+
+- **Adding coins:** the Inventory's **◎ Coins** button, beside **+ Add**, opens a small menu: how
+  many and the denomination, a **No XP** tick, and **Add** (or Enter). Coins go in Stowed.
+  - **Earns XP** (the default): treasure from the dungeon, owed as XP until the party is awarded it.
+  - **No XP:** gold that has given its XP already, or never will (pay, a sale's takings).
+
+  New coins join a stack of the same denomination and experience, so 30 gp found and then 20 more
+  make one stack of 50. They never join a dropped stack. When XP is awarded, Earns XP gold becomes
+  No XP and merges with the No XP gold beside it. A GM can also switch a stack on its sheet.
+- **Names:** stacks are named by Home Brew's denomination and key: "Gold (gp)".
+- **The treasure line** above the inventory shows the total worth in gp, the coins by denomination,
+  and the XP still owed. The party sheet's **Award XP** pays that out and marks the coins and treasure
+  XP awarded.
+- **A cost** on an item is for **one** of it. A stack of 20 arrows at 1 sp each has Cost 1 sp.
+
+### Denominations (Home Brew ▸ Currency)
+
+Each has a **key** (gp), a **name** (Gold) and a **value**, what one coin is worth in gold pieces. The
+defaults are platinum 5, gold 1, electrum 0.5, silver 0.1 and copper 0.01.
+
+TavernMoot keeps a list of the campaign's coins that other modules use (shops, loot, trading), and the
+system keeps it the same as Home Brew. So the GM's coins are what everything else sees. That list has
+a few rules, and Home Brew shows any row that breaks one. Until it's fixed, the last good set stays:
+- **Keys** start with a letter, then lowercase letters, digits or dashes (32 at most), each used once.
+- **Values** are all whole numbers of the smallest one's. With copper at 0.01, 0.1, 0.5, 1 and 5
+  work; 0.015 doesn't. No two may be worth the same. At most 20.
+- **Deleting** a denomination asks first. Coins of it count as nothing (no worth, no XP) until it's
+  added back, and they're left as they are.
+
+### The treasure log (Home Brew ▸ Currency)
+
+Coins and treasure changing on a character are written to their party's session log, so the GM has a
+record of who added what. Only GMs read session logs. Nothing is written unless a session is in Prep or
+Active. Each entry is tagged `treasure` and with the character (`character/Aldo`).
+
+- **Log treasure:** on or off.
+- **Whose changes:** players only (the default), or everyone, GMs too.
+- **What's logged**, each on or off:
+
+  | Event | Default | Example |
+  |---|---|---|
+  | New coins or treasure | on | **Aldo**: + 50 Gold (gp) (earns XP), by Ann |
+  | More in a stack | on | **Aldo**: Gold (gp) 50 → 80 (+30), by Ann |
+  | Less in a stack | off | **Aldo**: Gold (gp) 80 → 60 (−20), by Ann |
+  | A stack removed | off | **Aldo**: − 60 Gold (gp) (removed), by Ann |
+  | A treasure's worth changed | on | **Aldo**: Ruby worth 50 gp → 500 gp each, by Ann |
+  | A stack moved to another character | off | **Aldo** → **Bryn**: 50 Gold (gp), by Ann |
+
+It catches every way in: the Coins and + Add buttons, drops, and typing a bigger number on a stack. Gold
+merging after an XP award isn't logged: it's the same gold. Giving part of a stack shows as less on one
+character and more on the other.
+
+### For modules
+
+The system's currency is kind `coin`, held as `osr.coins` stacks (`denomination`, `quantity`). It has
+two states: `found` (Earns XP) and `earned` (No XP). Coins a module makes take a state by its reason:
+- `loot` and `award` are found;
+- `sale` is earned (No XP), since B/X gives XP for treasure recovered, not for gold from selling it;
+- change and exchange keep the state of the coins they came from.
+
+A module can name any state to choose otherwise. Every item type has a `price`: its Cost, for one,
+or a treasure's value each.
+
 ## Encumbrance
 
 Home Brew ▸ General ▸ **Encumbrance** slows a character's base movement by what they carry (off by
