@@ -53,17 +53,26 @@
       </section>
 
       <section id="xp" role="tabpanel" hidden>
-        <div class="row">
-          <label>Experience from creatures <input id="monster-xp" type="number" min="0" step="1" value="0" /></label>
-          <button type="button" class="primary" id="award" disabled>Award XP (GM)</button>
+        <div class="row" id="award-row" hidden>
+          <label>XP <input id="award-xp" type="number" min="1" step="1" placeholder="0" /></label>
+          <label>For <input id="award-label" type="text" maxlength="120" placeholder="Goblin ambush" /></label>
+          <button type="button" id="award" disabled>Award XP</button>
         </div>
+        <h2>Awarded, waiting</h2>
         <table>
-          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Award</th><th class="num">Loot share</th></tr></thead>
+          <thead><tr><th>Awarded</th><th>For</th><th class="num">XP</th><th></th></tr></thead>
+          <tbody id="pool-body"></tbody>
+          <tfoot><tr><td class="total" colspan="2">Waiting</td><td class="num total" id="t-pool">0</td><td></td></tr></tfoot>
+        </table>
+        <h2>To distribute</h2>
+        <table>
+          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Gets</th><th class="num">Loot share</th></tr></thead>
           <tbody id="xp-body"></tbody>
           <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
         </table>
-        <p class="note">Members and their character retainers share the experience. Treasure XP counts treasure they carry marked Gives XP that isn't yet XP Awarded. Awarding adds each share to the character's Awarded XP (distribute it to classes on their sheet) and marks the treasure XP Awarded. Loot share only divides the physical coin.</p>
-        <h2>Past awards</h2>
+        <div class="row"><button type="button" class="primary" id="distribute" disabled>Distribute XP (GM)</button> <span class="muted" id="t-sum"></span></div>
+        <p class="note">Award XP through play: it waits here, with the party's treasure, until you distribute it (at the end of the session, back in town, whenever suits). Distributing splits the awarded XP and the Treasure XP between the members and their character retainers by share, into each character's Awarded XP (they distribute that to their classes on their sheet), and marks the treasure XP Awarded. Treasure XP counts coins and treasure they carry that still earn XP. Loot share only divides the physical coin.</p>
+        <h2>Past distributions</h2>
         <ul id="ledger"></ul>
       </section>
       <section id="activities" role="tabpanel" hidden></section>

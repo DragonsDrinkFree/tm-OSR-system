@@ -6,7 +6,9 @@
 // - What the party's companions mean to the game is kept in the party's own flags (`flags.osr`):
 //   `retainers` (each retainer's XP and loot share) and `rides` (whether a
 //   mount or vehicle is a Mount or a Vehicle).
-// - XP & Treasure previews the award; the award itself is the `award-xp` rules action.
+// - XP & Treasure: the GM awards XP to the party's pool (`award-xp`, `unaward-xp`; the pool is the
+//   package store's `xpPool`), then pays the pool and the members' treasure out at once
+//   (`distribute-xp`). The tab previews the split.
 (() => {
   const $ = (id) => document.getElementById(id);
   const SHARES = ['full', '4/5', '3/4', '2/3', '3/5', '1/2', '2/5', '1/3', '1/4', '1/5', 'none'];
@@ -19,6 +21,7 @@
   let stop = null;
   let watched = '';
   let isGm = false;
+  let pool = []; // this party's awards waiting to be distributed
   /** Member groups the viewer has folded (`retainers:<id>`, `mounts:<id>`); kept across renders. */
   const folded = new Set();
 
@@ -197,12 +200,28 @@
     if (!groups.length && !legacy.length) $('retainers-groups').innerHTML = '<p class="muted">No members yet.</p>';
   }
 
+  function renderPool() {
+    const awarded = pool.reduce((n, e) => n + e.xp, 0);
+    $('pool-body').replaceChildren(...pool.map((e) => {
+      const remove = el('button', { type: 'button', className: 'link', textContent: 'Remove', title: 'Take this award back' });
+      remove.addEventListener('click', async () => {
+        if (!(await tavern.ui.confirm(`Take back ${e.xp} XP${e.label ? ` for ${e.label}` : ''}?`, { ok: 'Remove' }))) return;
+        guard(tavern.actions.run('unaward-xp', { id: e.id }).then((r) => say(r && r.error ? r.error : '')));
+      });
+      return el('tr', {}, cell(new Date(e.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })), cell(e.label || '—', e.label ? '' : 'muted'),
+        cell(e.xp, 'num'), el('td', {}, isGm ? remove : ''));
+    }));
+    if (!pool.length) $('pool-body').innerHTML = '<tr><td colspan="4" class="muted">Nothing awarded since the last distribution.</td></tr>';
+    $('t-pool').textContent = awarded;
+    return awarded;
+  }
+
   function renderXp() {
-    const monster = Math.max(0, Number($('monster-xp').value) || 0);
+    const awardedXp = renderPool();
     // Members and their character retainers share it.
     const earners = [...members, ...companions().filter((c) => c.role === 'retainer').map((c) => docs.get(c.actorId)).filter((d) => d && d.type === 'osr.character')];
     const treasure = earners.reduce((n, m) => n + (m.derived?.treasure?.unawardedXp ?? 0), 0);
-    const total = treasure + monster;
+    const total = treasure + awardedXp;
     const perHead = Math.floor(total / Math.max(1, earners.length));
     let awarded = 0;
     $('xp-body').replaceChildren(...earners.map((m) => {
@@ -217,7 +236,10 @@
     }));
     $('t-treasure').textContent = treasure;
     $('t-award').textContent = awarded;
-    $('award').disabled = !isGm || earners.length === 0 || total <= 0;
+    $('t-sum').textContent = total > 0 ? `${total} XP: ${awardedXp} awarded, ${treasure} from treasure.` : 'Nothing to distribute.';
+    $('award-row').hidden = !isGm;
+    $('award').disabled = !isGm || !(Math.floor(Number($('award-xp').value)) > 0);
+    $('distribute').disabled = !isGm || earners.length === 0 || total <= 0;
   }
 
   async function renderLedger() {
@@ -226,7 +248,9 @@
     try { ledger = ((await tavern.store.get('ledger')) || {})[party.id] || []; } catch (e) { /* not readable: show none */ }
     list.replaceChildren(...ledger.slice().reverse().slice(0, 10).map((e) => {
       const li = document.createElement('li');
-      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${e.label ? `${e.label}` : `${e.treasure} treasure, ${e.monster} creatures`})`;
+      const why = e.awards ? `${e.treasure} treasure, ${e.monster} awarded${e.awards.length ? `: ${e.awards.map((a) => `${a.xp}${a.label ? ` ${a.label}` : ''}`).join(', ')}` : ''}`
+        : e.label || `${e.treasure} treasure, ${e.monster} creatures`;
+      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${why})`;
       return li;
     }));
     if (!ledger.length) list.innerHTML = '<li class="muted">None yet.</li>';
@@ -385,26 +409,41 @@
   }
 
   tavern.sheet.subscribe((doc) => {
+    if (party?.id !== doc.id) tavern.store.get('xpPool').then((v) => { pool = (v && Array.isArray(v[doc.id]) ? v[doc.id] : []); renderXp(); }).catch(() => undefined);
     party = doc;
     watchMembers([...new Set([...(doc.data.members || []), ...((doc.data.companions || []).map((c) => c.actorId))])]);
     renderAll();
   });
   tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); }).catch(() => undefined);
+  // The pool and the ledger change without the party changing: follow them.
+  tavern.store.subscribe('xpPool', (v) => { pool = (party && v && Array.isArray(v[party.id]) ? v[party.id] : []); if (party) renderXp(); });
+  tavern.store.subscribe('ledger', () => { if (party) renderLedger(); });
 
   document.querySelectorAll('nav.tabs button').forEach((b) =>
     b.addEventListener('click', () => {
       document.querySelectorAll('nav.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
       for (const id of ['members', 'retainers', 'travel', 'xp', 'activities']) $(id).hidden = id !== b.dataset.tab;
     }));
-  $('monster-xp').addEventListener('input', renderXp);
-  $('award').addEventListener('click', async () => {
-    const monster = Math.max(0, Number($('monster-xp').value) || 0);
-    if (!(await tavern.ui.confirm('Award this experience to the party? Treasure will be banked.', { ok: 'Award' }))) return;
+  $('award-xp').addEventListener('input', renderXp);
+  async function award() {
+    const amount = Math.floor(Number($('award-xp').value));
+    if (!(amount > 0)) return;
     $('award').disabled = true;
     try {
-      const r = await tavern.actions.run('award-xp', { monsterXp: monster });
-      say(r && r.error ? r.error : `Awarded ${r.total} XP.`);
-      $('monster-xp').value = 0;
+      const r = await tavern.actions.run('award-xp', { amount, label: $('award-label').value.trim() });
+      if (r && r.error) say(r.error);
+      else { say(`Awarded ${r.xp} XP to the party: ${r.pending} XP waiting.`); $('award-xp').value = ''; $('award-label').value = ''; }
+    } catch (e) { say(String(e.message || e)); }
+    renderXp();
+  }
+  $('award').addEventListener('click', award);
+  for (const id of ['award-xp', 'award-label']) $(id).addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); award(); } });
+  $('distribute').addEventListener('click', async () => {
+    if (!(await tavern.ui.confirm(`Distribute ${$('t-sum').textContent} Treasure still earning XP is marked XP Awarded.`, { ok: 'Distribute' }))) return;
+    $('distribute').disabled = true;
+    try {
+      const r = await tavern.actions.run('distribute-xp', {});
+      say(r && r.error ? r.error : `Distributed ${r.total} XP.`);
     } catch (e) { say(String(e.message || e)); }
     renderXp();
   });

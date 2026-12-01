@@ -711,6 +711,10 @@
       "read": "everyone",
       "write": "rules"
     },
+    "xpPool": {
+      "read": "everyone",
+      "write": "rules"
+    },
     "builder": {
       "read": "everyone",
       "write": "gm"

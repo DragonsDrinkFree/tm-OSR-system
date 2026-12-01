@@ -124,7 +124,7 @@ function coinsBody() {
   return `<div class="item-layout"><div class="item-sidebar">
       <div class="sidebar-field-row"><div class="sidebar-field"><label>Quantity</label>${num('quantity', s.quantity ?? 0, ' class="item-quantity" min="0"')}</div>
         <div class="sidebar-field"><label title="A coin weighs a coin, whatever its denomination">Weight (each)</label><span class="derived">1 coin${S.hb?.weightUnit === 'lb' ? ' (0.1 lb)' : ''}</span></div></div>
-      <div class="sidebar-field"><label title="Earns XP: still owed, paid out by the party's Award XP. No XP: given already, or never will be.">Experience</label>
+      <div class="sidebar-field"><label title="Earns XP: still owed, paid out by the party's Distribute XP. No XP: given already, or never will be.">Experience</label>
         <select data-coin-xp${dis(ed() && isGM())}><option value="found"${coinOwesXp(s) ? ' selected' : ''}>Earns XP</option><option value="earned"${coinOwesXp(s) ? '' : ' selected'}>No XP</option></select></div>
     </div><div class="item-main">${markdown('description', s.description, 'Description')}</div></div>`;
 }

@@ -892,12 +892,26 @@ function partyMembers(party) {
   });
 }
 
+// ---- the party's XP pool: the GM awards XP through play (the party sheet, `@xp`); it waits there,
+// beside the treasure the members carry, until Distribute XP pays both out at once.
+
+/** A party's pending awards: `[{ id, at, xp, label, session }]`, oldest first. */
+function xpPool(partyId) {
+  const all = tavern.store.get('xpPool') ?? {};
+  return Array.isArray(all[partyId]) ? all[partyId] : [];
+}
+function setXpPool(partyId, list) {
+  const all = { ...(tavern.store.get('xpPool') ?? {}) };
+  if (list.length) all[partyId] = list; else delete all[partyId];
+  tavern.store.set('xpPool', all);
+}
+
 tavern.actions.register('preview-xp', (ctx) => {
   if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
   const members = partyMembers(ctx.doc);
   const treasure = members.reduce((n, m) => n + m.treasureXp, 0);
-  const monster = Number(ctx.args.monsterXp) || 0;
-  return { treasure, monster, total: treasure + monster, split: splitXp(treasure + monster, members), members };
+  const awarded = xpPool(ctx.doc.id).reduce((n, e) => n + e.xp, 0);
+  return { treasure, awarded, total: treasure + awarded, split: splitXp(treasure + awarded, members), members };
 });
 
 // ---- sessions (TM ADR 0141): each party plays its own; what happens goes in its session's log ----
@@ -926,40 +940,83 @@ function logToSession(message, tags, partyId) {
 }
 
 /**
- * Split XP over a party into each character's Awarded XP: creature XP (`monster`), plus (with
- * `treasure`) the members' unawarded treasure, which is then marked XP Awarded. Logged in the ledger.
+ * Award XP to a party's pool (nothing reaches the characters yet): `amount`, and what for. Logged
+ * to the session being played. The pending award, or `{ error }`.
  */
-function awardXp(party, monster, { treasure: withTreasure = true, label = '' } = {}) {
+function poolXp(party, amount, label = '') {
+  const xp = Math.floor(Number(amount) || 0);
+  if (xp <= 0) return { error: 'Award a number of XP above 0.' };
+  if (xp > 10_000_000) return { error: 'That is more XP than any party needs.' };
+  const pool = xpPool(party.id);
+  if (pool.length >= 200) return { error: 'The party has 200 awards waiting: distribute them first.' };
+  const text = String(label ?? '').trim().slice(0, 120);
+  const logged = logToSession(`**Experience awarded to the party:** ${xp} XP${text ? ` for ${text}` : ''} (waiting to be distributed).`, ['xp'], party.id);
+  const entry = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), xp,
+    ...(text ? { label: text } : {}), session: logged?.sessionId ?? partySession(party.id)?.id ?? null };
+  setXpPool(party.id, [...pool, entry]);
+  return { ...entry, pending: pool.reduce((n, e) => n + e.xp, 0) + xp };
+}
+
+/**
+ * Distribute a party's XP: its pool of awards plus the members' treasure still owed XP, split by
+ * share into each character's Awarded XP. The treasure is marked XP Awarded and the pool emptied.
+ * Logged in the ledger and the session log.
+ */
+function distributeXp(party) {
   const members = partyMembers(party);
   if (!members.length) return { error: 'The party has no characters.' };
-  const treasure = withTreasure ? members.reduce((n, m) => n + m.treasureXp, 0) : 0;
-  const total = treasure + monster;
+  const awards = xpPool(party.id);
+  const awarded = awards.reduce((n, e) => n + e.xp, 0);
+  const treasure = members.reduce((n, m) => n + m.treasureXp, 0);
+  const total = treasure + awarded;
+  if (total <= 0) return { error: 'There is no XP to distribute.' };
   const split = splitXp(total, members);
   for (const s of split) tavern.documents.update(s.id, [{ op: 'inc', path: 'xp.pending', by: s.xp }]);
   // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again.
   let marked = 0;
-  if (withTreasure) {
-    for (const doc of members.flatMap((m) => [...heldDocs(m.id, 'osr.treasure'), ...heldDocs(m.id, COIN_TYPE)])) {
-      // (A coin stack marked may merge into another as it's marked: one already gone is skipped.)
-      if (doc.data.givesXp !== false && !doc.data.xpAwarded && tavern.documents.get(doc.id)) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
-    }
+  for (const doc of members.flatMap((m) => [...heldDocs(m.id, 'osr.treasure'), ...heldDocs(m.id, COIN_TYPE)])) {
+    // (A coin stack marked may merge into another as it's marked: one already gone is skipped.)
+    if (doc.data.givesXp !== false && !doc.data.xpAwarded && tavern.documents.get(doc.id)) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
   }
+  setXpPool(party.id, []);
   // The session log (TM ADR 0141): this party's session being played (Active, else Prep).
-  const logged = logToSession(`**Experience awarded:** ${total} XP${label ? ` for ${label}` : withTreasure ? ` (${treasure} from treasure, ${monster} from creatures)` : ''}. `
+  const logged = logToSession(`**Experience distributed:** ${total} XP (${treasure} from treasure, ${awarded} awarded). `
     + split.map((s) => `${s.name} ${s.xp}`).join(' · '), ['xp', ...split.map((s) => characterTag(s.name))], party.id);
-  const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster, total, split, marked, ...(label ? { label } : {}) };
+  // `monster` is the awarded XP (named so before the pool, when it was creatures' XP).
+  const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster: awarded, total, split, marked, awards };
   // By party, inside the area: a party's id isn't always a store key (core allows letters, digits, _).
   const all = tavern.store.get('ledger') ?? {};
   tavern.store.set('ledger', { ...all, [party.id]: [...(all[party.id] ?? []), entry].slice(-100) });
-  const subtitle = withTreasure ? `${total} XP: ${treasure} from treasure, ${monster} from creatures.` : `${total} XP${label ? ` for ${label}` : ''}.`;
-  tavern.chat.card({ title: 'Experience awarded', subtitle, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
+  tavern.chat.card({ title: 'Experience distributed', subtitle: `${total} XP: ${treasure} from treasure, ${awarded} awarded.`, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
   return entry;
 }
 
+const partyFrom = (ctx) => (ctx.doc?.type === 'core.party' ? ctx.doc : null);
+
 tavern.actions.register('award-xp', (ctx) => {
   if (ctx.user.role !== 'gm') return { error: 'Only a GM awards XP.' };
-  if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
-  return awardXp(ctx.doc, Number(ctx.args.monsterXp) || 0);
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  return poolXp(party, ctx.args.amount, ctx.args.label);
+});
+
+tavern.actions.register('unaward-xp', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM takes back XP.' };
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  const pool = xpPool(party.id);
+  const gone = pool.find((e) => e.id === ctx.args.id);
+  if (!gone) return { error: 'That award has already gone.' };
+  setXpPool(party.id, pool.filter((e) => e !== gone));
+  logToSession(`**Experience award withdrawn:** ${gone.xp} XP${gone.label ? ` for ${gone.label}` : ''}.`, ['xp'], party.id);
+  return { removed: gone.id };
+});
+
+tavern.actions.register('distribute-xp', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM distributes XP.' };
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  return distributeXp(party);
 });
 
 // ---- creature and vehicle (kept from the first pass until they get sheets like the character's) ----
@@ -1229,7 +1286,7 @@ tavern.actions.register('embed-morale', (ctx) => {
 });
 
 // GM tools for adventure text: let time pass (the game clock moves on, and the clock.changed hook
-// above refreshes what that period restores), and award XP to the active party.
+// above refreshes what that period restores), and award XP to the active party's pool.
 tavern.actions.register('embed-refresh', (ctx) => {
   if (ctx.user.role !== 'gm') return { error: 'Only a GM lets time pass.' };
   const unit = String(ctx.args.period ?? '').trim().toLowerCase().replace(/s$/, '');
@@ -1248,7 +1305,7 @@ tavern.actions.register('embed-xp', (ctx) => {
   if (amount <= 0) return { error: '@xp needs an amount: @xp[150].' };
   const party = tavern.parties.active();
   if (!party) return { error: 'There is no active party.' };
-  return awardXp(party, amount, { treasure: false, label: embedLabel(ctx, '') });
+  return poolXp(party, amount, embedLabel(ctx, ''));
 });
 
 // ---- combat (ADR 0117, 0118) ----

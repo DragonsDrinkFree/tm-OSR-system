@@ -25,7 +25,8 @@ tome or chat. Each is a button.
   checks; otherwise each targeted character does.
 - `@reaction` and `@morale` are the B/X reaction roll and morale check.
 - `@refresh[day]` and `@xp[150]` are for the GM's adventure notes: the game clock moves on a
-  day (`@refresh[turn](count: 6)`: six turns), or XP is split over the active party.
+  day (`@refresh[turn](count: 6)`: six turns), or XP is awarded to the active party (it waits
+  there until distributed: see Experience below).
 
 The Documentation page's **Embeds** tab lists all of them with examples.
 
@@ -147,6 +148,21 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
 - **Vehicles** (Travel tab): a wagon, cart or ship the whole party travels by (drag a vehicle
   onto its list).
 
+### Experience
+
+The **XP & Treasure** tab gathers the party's experience and pays it out when the GM chooses:
+
+- **Award XP** (GM): an amount and, if you like, what it's for ("Goblin ambush"). The award waits
+  in the tab's list, so award through the session as things happen. `@xp[150]` in adventure notes
+  awards to the active party the same way. **Remove** takes an award back before it's distributed.
+- **Treasure XP:** coins and treasure each character carries that still earn XP, counted as it
+  stands.
+- **Distribute XP** (GM): pays out the awards and the Treasure XP together, at the end of the
+  session, back in town or whenever suits. The total is split between the members and their
+  character retainers by share, into each character's Awarded XP (they then distribute it to their
+  classes on their sheet). The treasure is marked XP awarded and the list of awards is emptied.
+- **Past distributions:** the last ten, with what went into each.
+
 The tab lists how the party's token moves on each scale, and who holds it back. Each way is the
 slowest of those it counts, members and retainers alike, and is offered only when someone has a
 speed for it:
@@ -166,13 +182,16 @@ Each party plays its own sessions, made and started in the Sessions window. OSR 
 one being played (its Active session, else the next in Prep), beside the GM's own entries, pins
 and chat:
 
-- **Experience awarded** (the XP tab, or `@xp`): the total, where it came from and each
+- **Experience awarded** (the XP tab, or `@xp`): the amount and what for, waiting to be
+  distributed; also an award taken back. Tagged `xp`.
+- **Experience distributed:** the total, how much was treasure and how much awarded, and each
   character's share. Tagged `xp` and `character/<name>`.
 - **Level-ups:** who reached which level in which class, and the hit points gained. Tagged
   `level-up` and `character/<name>`. A character in no party isn't logged.
 
 With no session in Prep or Active, nothing is logged. The award still happens. The session's
-**Experience** section lists what the party was awarded in it.
+**Experience** section lists what the party was awarded in it (waiting, or distributed since) and
+what was distributed.
 
 ## Activities: camping
 
@@ -350,7 +369,7 @@ denomination. Both count towards a character's treasure and the XP it still owes
   No XP and merges with the No XP gold beside it. A GM can also switch a stack on its sheet.
 - **Names:** stacks are named by Home Brew's denomination and key: "Gold (gp)".
 - **The treasure line** above the inventory shows the total worth in gp, the coins by denomination,
-  and the XP still owed. The party sheet's **Award XP** pays that out and marks the coins and treasure
+  and the XP still owed. The party sheet's **Distribute XP** pays that out and marks the coins and treasure
   XP awarded.
 - **A cost** on an item is for **one** of it. A stack of 20 arrows at 1 sp each has Cost 1 sp.
 
@@ -728,7 +747,7 @@ another.
 
 A character's **Prime Requisite** % (Details tab, beside Awarded XP) adjusts the XP each class gains
 when Awarded XP is distributed: B/X gives −20, −10, 0, +5 or +10 by the prime requisite score. It
-applies however the XP was awarded (the party sheet, `@xp`, or typed in).
+applies however the XP was awarded (distributed from the party sheet, or typed in).
 
 **On a class:** tick its **Prime Requisites** (STR … CHA) on its Details tab, one or more. Games
 work them out differently (one score, two scores that must both be high, a class's own table), so

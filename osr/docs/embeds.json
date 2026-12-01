@@ -32,7 +32,7 @@
     "examples": ["@refresh[turn]", "@refresh[day]{Rest for the night}", "@refresh[turn](count: 6){An hour of searching}"]
   },
   "xp": {
-    "description": "GM only: award XP to the active party, split by each member's share (retainers' shares from the party sheet) into their Awarded XP. Logged in the party's ledger.",
+    "description": "GM only: award XP to the active party. It waits on the party sheet (XP & Treasure) with the party's treasure until the GM distributes it, split by each member's share into their Awarded XP. Logged to the session.",
     "examples": ["@xp[150]", "@xp[600](reason: \"Ogre lair\")"]
   },
   "charlevel": {
