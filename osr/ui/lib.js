@@ -11,7 +11,7 @@ const ICONS = {
   edit: '✎', pen: '✎', times: '✕', xmark: '✕', trash: '🗑', plus: '+', 'wand-sparkles': '✦', 'book-open': '📖',
   'book-open-reader': '📗', book: '📕', check: '✓', 'treasure-chest': '▣', sparkles: '✧', question: '?', 'weight-hanging': '⚖',
   'angles-up': '⇈', 'share-nodes': '⇶', 'circle-dot': '◉', 'wand-magic-sparkles': '✨', 'circle-info': 'ⓘ', 'box-open': '☐',
-  coins: '◎', crosshairs: '⌖', 'arrow-down': '↓', search: '⌕',
+  coins: '◎', crosshairs: '⌖', 'arrow-down': '↓', search: '⌕', copy: '⧉',
 };
 export const icon = (name, cls = '') => `<i class="ic ic-${name} ${cls}" aria-hidden="true">${ICONS[name] ?? '•'}</i>`;
 

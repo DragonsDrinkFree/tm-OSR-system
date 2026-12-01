@@ -352,8 +352,41 @@
 
 /* ---- The starting-choices step editor (ui/steps-editor.js): on a class's or ancestry's sheet and the builder's settings. ---- */
 .wr .step-edits { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.3rem; }
-.wr .step-edit { display: grid; grid-template-columns: 11rem minmax(6rem, 1fr) minmax(8rem, 1.3fr) auto auto auto auto 1.2rem; gap: 0.35rem; align-items: center; }
+.wr .step-edit { display: grid; grid-template-columns: 11rem minmax(6rem, 1fr) minmax(8rem, 1.3fr) auto auto auto auto 5rem; gap: 0.35rem; align-items: center;
+  padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 45%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--wr-bronze) 6%, transparent); }
+.wr .step-edit:hover { border-color: color-mix(in srgb, var(--wr-gold) 60%, transparent); }
+.wr .step-edit .step-controls { display: inline-flex; gap: 0.5rem; justify-content: flex-end; }
+.wr .step-edit .step-controls a { cursor: pointer; }
+.wr .step-edit .step-copy, .wr .step-edit .step-move { color: var(--wr-bronze); }
+.wr .step-edit .step-move:hover { color: var(--wr-gold-bright); }
+.wr .step-edit .step-move.is-off { opacity: 0.25; cursor: default; pointer-events: none; }
+.wr .step-actions { display: flex; gap: 0.5rem; }
+.wr .step-edit .step-copy:hover { color: var(--wr-gold-bright); }
 .wr .step-edit input[type="text"], .wr .step-edit select { min-width: 0; width: 100%; }
+.wr .step-edit .step-mod { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; font-size: 0.8rem; color: var(--wr-text-dim); padding-top: 0.35rem; border-top: 1px dashed color-mix(in srgb, var(--wr-bronze) 30%, transparent); }
+.wr .step-edit .step-mod .step-bonus { display: inline-flex; align-items: center; gap: 0.3rem; }
+.wr .step-edit .step-mod .step-bonus input { width: 11rem; }
+
+/* the character sheet's level-up panel (ui/levelup.js): floats over the sheet, no backdrop */
+.lvl-panel { position: fixed; top: 4.5rem; right: 1rem; z-index: 50; width: min(38rem, calc(100vw - 2rem)); max-height: calc(100vh - 6rem); display: flex; flex-direction: column;
+  background: var(--wr-bg-raised, var(--wr-bg)); border: 1px solid var(--wr-gold); border-radius: 6px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.lvl-panel .lvl-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0.7rem; border-bottom: 1px solid color-mix(in srgb, var(--wr-bronze) 50%, transparent); color: var(--wr-gold); }
+.lvl-panel .lvl-head a { cursor: pointer; color: var(--wr-bronze); }
+.lvl-panel .lvl-head a:hover { color: var(--wr-gold-bright); }
+.lvl-panel .lvl-body { overflow-y: auto; padding: 0.5rem 0.7rem; }
+.lvl-panel .lvl-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
+.lvl-panel .lvl-row small { color: var(--wr-text-dim); }
+.lvl-panel .lvl-up { color: var(--wr-gold-bright); }
+.lvl-panel .lvl-same { color: var(--wr-text-dim); }
+.lvl-panel .lvl-saves { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.3rem; margin-top: 0.35rem; }
+.lvl-panel .lvl-save { display: flex; flex-direction: column; align-items: center; padding: 0.2rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 35%, transparent); border-radius: 4px; font-size: 0.8rem; }
+.lvl-panel .lvl-save > span:first-child { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--wr-gold); }
+.lvl-panel .lvl-save.is-changed { border-color: var(--wr-gold); }
+.lvl-panel .lvl-sub { margin-top: 0.6rem; }
+.lvl-panel .lvl-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0.7rem; border-top: 1px solid color-mix(in srgb, var(--wr-bronze) 50%, transparent); }
+.level-up-btn.is-waiting { border-color: var(--wr-gold-bright); color: var(--wr-gold-bright); }
+.wr-builder .bld-bonus { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--wr-text-dim); }
+.wr-builder .bld-bonus input { width: 3.5rem; }
 .wr .step-table { display: flex; align-items: center; gap: 0.35rem; min-width: 0; width: 100%; text-align: left; overflow: hidden; }
 .wr .step-table span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr .step-table small { color: var(--wr-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

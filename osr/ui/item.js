@@ -12,7 +12,7 @@ import { coinLabel, coinOwesXp, COIN_STATES } from '../shared/currency.js';
 import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
-import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
+import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
 
 const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
@@ -74,7 +74,7 @@ function header() {
 function tabList() {
   const t = [['details', 'Details']];
   if (CASTING_HOLDERS.includes(type())) t.push(['magic', 'Spellcasting']);
-  if (GRANTERS.has(type())) t.push(['grants', 'Abilities'], ['creation', 'Starting choices']);
+  if (GRANTERS.has(type())) t.push(['grants', 'Abilities'], ['creation', 'Progression choices']);
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
@@ -456,15 +456,16 @@ function applyTagFilter() {
   for (const l of document.querySelectorAll('[data-tag-label]')) l.hidden = !!needle && !l.dataset.tagLabel.includes(needle);
 }
 
-// ---------------------------------------------------------------- Starting choices (data.creation)
+// ---------------------------------------------------------------- Progression choices (data.creation)
 /**
- * What the Character Builder has a new character roll or choose for this class or ancestry: steps
- * that use core tables (shared/builder.js). They're this document's own, so they travel with it
- * through archives; a campaign can still use its own version, set on the builder's settings.
+ * What a character of this class or ancestry rolls or chooses, level by level: steps that use core
+ * tables (shared/builder.js). Level 1's are the Character Builder's; a class's later levels come up
+ * in the level-up panel. They're this document's own, so they travel with it through archives; a
+ * campaign can still use its own version of level 1's, set on the builder's settings.
  */
 function creationTab() {
   const what = type() === 'osr.class' ? 'class' : 'ancestry';
-  return `<div class="creation-tab"><p class="hint">What the Character Builder has a new character of this ${what} roll or choose: kit rolls, a starting spell, a glamour. <b>Roll on a table</b> rolls it (a number of times, optionally with no repeats); <b>Choose from a table</b> picks up to a number of its lines. Document lines come onto the character as copies, a line's count as their quantity. <b>Kit</b> steps are skipped when the character buys equipment instead.</p>
+  return `<div class="creation-tab"><p class="hint">What a character of this ${what} rolls or chooses, by level. <b>Lvl 1</b> steps are the Character Builder's: kit rolls, a starting spell, a glamour.${what === 'class' ? ' Steps for later levels come up when the character levels up in it (a new rune each level, say).' : ''} <b>Roll on a table</b> rolls it (a number of times, optionally with no repeats); <b>Choose from a table</b> picks up to a number of its lines. Document lines come onto the character as copies, a line's count as their quantity. <b>Kit</b> steps are skipped when the character buys equipment instead.</p>
     <p class="hint">Use tables players can roll (and, to choose from, see the lines of). If this ${what} is kept in an archive, use tables in the same archive, so they travel with it.</p>
     ${stepsEditor('own', d().creation, { editable: ed() })}</div>`;
 }
@@ -488,6 +489,9 @@ const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'grants') loadGrants(); },
   addStep: () => writeCreation(withStep(d().creation)),
   removeStep: (el) => writeCreation(withoutStep(d().creation, el)),
+  copyStep: (el) => writeCreation(withCopy(d().creation, el)),
+  moveStep: (el) => { if (!el.classList.contains('is-off')) writeCreation(withMoved(d().creation, el, Number(el.dataset.delta))); },
+  sortSteps: () => writeCreation(withSorted(d().creation)),
   pickTable: (el) => {
     const { index } = stepAt(el);
     pickTable((ref) => writeCreation(withField(d().creation, index, 'table', ref)), { current: d().creation?.steps?.[index]?.table });

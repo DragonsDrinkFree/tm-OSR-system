@@ -689,12 +689,14 @@
     "hooks.on:document.deleted",
     "hooks.on:document.updated",
     "hooks.on:token.created",
+    "hooks.on:token.modeChanged",
     "hooks.before:token.create",
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
     "hooks.before:party.modes",
     "hooks.before:party.split",
     "documents.write:osr.coins",
+    "documents.write:core.party",
     "hooks.before:currency.mint",
     "hooks.before:currency.stacks"
   ],
@@ -708,6 +710,10 @@
       "write": "rules"
     },
     "xpPool": {
+      "read": "everyone",
+      "write": "rules"
+    },
+    "levelUps": {
       "read": "everyone",
       "write": "rules"
     },

@@ -41,6 +41,12 @@ details.member-group.sub-group { margin-left: var(--space-4, 16px); }
 #vehicles-groups details.member-group.sub-group { margin-left: 0; }
 ul.chips { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; margin: 0; padding: 0; }
 ul.chips li { display: inline-flex; gap: 4px; align-items: baseline; }
+/* Party sheet, a vehicle's Aboard and Draft animals: a heading (with its picker), then a row each. */
+.vsection { margin: var(--space-2, 8px) 0; }
+.vsection-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+ul.vrows { list-style: none; margin: 0; padding: 0; }
+ul.vrows li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0 3px 8px; border-bottom: 1px solid var(--border); }
+ul.vrows li:last-child { border-bottom: none; }
 .note.warn { color: var(--warning, #b7791f); }
 details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
 

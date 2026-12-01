@@ -14,6 +14,7 @@ import { speedsLine } from '../shared/movement.js';
 import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
 import { coinLabel } from '../shared/currency.js';
 import { checkRulesHint } from '../shared/checks.js';
+import { LV, watchLevelUps, choicesWaiting, levelUpPanel } from './levelup.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
   runAction, inputValue, modal, wireFilter,
@@ -355,7 +356,8 @@ function header(ctx) {
     <div class="menu-row-main"><a class="menu-row-name" data-action="editItem" title="Edit">${picture(cls.img, 'osr.class', 'menu-row-img', 20)}<span class="menu-row-label">${esc(cls.name)}</span><span class="menu-row-level">Level ${cls.level}</span></a>
       ${ed() ? `<a class="menu-row-control" data-action="toggleClassActive" title="${cls.active ? 'Disable' : 'Enable'}">${icon(cls.active ? 'toggle-on' : 'toggle-off')}</a><a class="menu-row-control" data-action="deleteItemConfirm" title="Delete">${icon('trash')}</a>` : ''}</div>
     <div class="menu-row-xp"><span class="xp-text">${cls.xp} / ${cls.required}</span><div class="xp-bar mini"><div class="xp-bar-fill" style="width:${cls.pct}%"></div></div></div>
-    ${ed() && cls.canLevelUp ? `<button type="button" class="wr-button level-up-btn" data-action="levelUpClass">${icon('angles-up')} Level Up</button>` : ''}</div>`;
+    ${choicesWaiting(cls.id) ? `<button type="button" class="wr-button level-up-btn is-waiting" data-action="lvlOpen" title="This level's Progression Choices are still to make">${icon('angles-up')} Level ${LV.recs[cls.id].level} choices</button>`
+      : ed() && cls.canLevelUp ? `<button type="button" class="wr-button level-up-btn" data-action="levelUpClass">${icon('angles-up')} Level Up</button>` : ''}</div>`;
   // The name is core's header's, editable there (tavern.json `header: "full"`, TM ADR 0129).
   return `<header class="sheet-header"><div class="header-fields">
     <div class="identity-line">
@@ -768,7 +770,10 @@ function render() {
   const keep = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const favScroll = root.querySelector('.favorites')?.scrollTop ?? 0;
   const ctx = context();
-  root.innerHTML = header(ctx) + tabsNav(ctx) + coreTab(ctx) + abilitiesTab(ctx) + (ctx.magicSections.length ? magicTab(ctx) : '') + inventoryTab(ctx) + detailsTab(ctx) + effectsTab();
+  root.innerHTML = header(ctx) + tabsNav(ctx) + coreTab(ctx) + abilitiesTab(ctx) + (ctx.magicSections.length ? magicTab(ctx) : '') + inventoryTab(ctx) + detailsTab(ctx) + effectsTab()
+    + levelUpPanel({ name: S.doc.name, hb: S.hb, ed: ed() });
+  const panelBody = S.lvlScroll; // the level-up panel keeps its scroll across redraws
+  if (panelBody !== undefined) { const b = root.querySelector('.lvl-body'); if (b) b.scrollTop = panelBody; }
   restoreSyncs(root, open);
   wirePopovers(root);
   loadPictures(root);
@@ -831,6 +836,8 @@ document.addEventListener('dragend', () => {
 
 // ---------------------------------------------------------------- actions
 const itemOf = (el) => itemById(el.closest('[data-item-id]')?.dataset.itemId);
+/** Fold the header's Class menu (it stays open across redraws otherwise): the level-up panel takes its place. */
+const closeClassMenu = () => { for (const d of document.querySelectorAll('#sheet details[data-sync="class-menu"][open]')) d.open = false; };
 const summaryOf = (el) => D().casting?.[el.closest('[data-casting-id]')?.dataset.castingId] ?? null;
 const closeCard = (el) => { const d = el.closest('details'); if (d && d.querySelector(':scope > [popover]')) d.open = false; };
 const resourceMax = (r) => (Number(r.data.max) || 0) + (D().resourceBonuses?.[normalizeSlug(r.data.identifier || r.name)]?.value ?? 0);
@@ -890,7 +897,44 @@ const ACTIONS = {
     guard(tavern.currency.award(S.doc.id, n, den, { reason: 'award', state }));
   },
   toggleClassActive: (el) => { const it = itemOf(el); if (it) guard(tavern.documents.update(it.id, [{ op: 'set', path: 'active', value: it.data.active === false }, { op: 'set', path: 'effectsOn', value: it.data.active === false }])); },
-  levelUpClass: (el) => { const it = itemOf(el); if (it) runAction('levelup', { itemId: it.id }); },
+  levelUpClass: async (el) => {
+    const it = itemOf(el);
+    if (!it) return;
+    closeClassMenu();
+    const r = await runAction('levelup', { itemId: it.id });
+    if (r && !r.error) { LV.open = it.id; LV.picks = {}; render(); }
+  },
+  // ---- the level-up panel (ui/levelup.js): its choices go through the rules' levelup-step
+  lvlOpen: (el) => { LV.open = el.closest('[data-item-id]')?.dataset.itemId ?? null; closeClassMenu(); render(); },
+  lvlHide: () => { LV.open = null; render(); },
+  lvlRoll: (el) => runAction('levelup-step', { itemId: LV.open, key: el.dataset.key, bonus: Number(LV.bonus[el.dataset.key]) || 0 }),
+  lvlPick: (el) => {
+    const k = el.dataset.key;
+    const rec = LV.recs[LV.open];
+    const st = rec?.steps?.find((s) => s.key === k);
+    if (!st) return;
+    const max = st.kind === 'choose' ? st.count : Math.max(0, st.times - (rec.partials?.[k]?.used ?? 0));
+    const cur = LV.picks[k] ?? [];
+    LV.picks[k] = cur.includes(el.dataset.link) ? cur.filter((x) => x !== el.dataset.link) : cur.length < max ? [...cur, el.dataset.link] : cur;
+    render();
+  },
+  lvlKeep: async (el) => {
+    const k = el.dataset.key;
+    const r = await runAction('levelup-step', { itemId: LV.open, key: k, picks: LV.picks[k] ?? [] });
+    if (r && !r.error) delete LV.picks[k];
+  },
+  lvlEither: async (el) => {
+    const k = el.dataset.key;
+    const how = el.dataset.how;
+    if (how === 'finish' && !(await tavern.ui.confirm('Finish this choice with what you have? The rest is given up.', { ok: 'Finish' }))) return;
+    const r = await runAction('levelup-step', { itemId: LV.open, key: k, how, picks: how === 'pick' ? LV.picks[k] ?? [] : [], bonus: Number(LV.bonus[k]) || 0 });
+    if (r && !r.error && how === 'pick') delete LV.picks[k];
+  },
+  lvlSkip: async (el) => {
+    if (!(await tavern.ui.confirm('Skip this choice? Nothing comes of it.', { ok: 'Skip' }))) return;
+    runAction('levelup-step', { itemId: LV.open, key: el.dataset.key, skip: true });
+  },
+  lvlDone: async () => { const r = await runAction('levelup-close', { itemId: LV.open }); if (r && !r.error) { LV.open = null; render(); } },
   distributeXP: () => runAction('distribute'),
   rollCheck: async (el) => {
     const key = el.dataset.ability;
@@ -1252,6 +1296,10 @@ async function grantAbilities(sourceId, into) {
 }
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
+watchLevelUps(() => S.doc?.id, () => { if (S.doc) render(); });
+document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('lvl-body')) S.lvlScroll = e.target.scrollTop; }, true);
+// A level-up roll's bonus, kept as typed (the panel redraws as the store changes).
+document.addEventListener('input', (e) => { const k = e.target?.dataset?.bonusFor; if (k !== undefined) LV.bonus[k] = e.target.value; });
 tavern.sheet.subscribe((doc) => {
   S.doc = doc;
   document.body.classList.toggle('is-gm', isGM());

@@ -8,7 +8,7 @@ import {
 } from './shared/config.js';
 import {
   homebrewOf, saveLabel, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
-  poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
+  poolCost, learnChance, spellSlug, castingEntry, evaluateArithmetic, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
 } from './shared/magic.js';
 import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js';
 import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
@@ -23,6 +23,7 @@ import {
 import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
   hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, stepKindTitle, partialOf, isNoneLine, archiveLink, equipmentOf, EQUIPMENT_MODES,
+  levelSteps, stepHasModifier, playerBonus,
   primeRequisitesOf, primePercentOf, hasPrimeStep,
 } from './shared/builder.js';
 import {
@@ -368,8 +369,8 @@ const MOUNTED_WAY = { miles: 'mounted', 'travel-points': 'mounted-tp', forced: '
 
 // The mounted ways, as shared/travel.js works them out: each rider aboard their vehicle (if it's
 // ready), else on their Default mount, else on foot. tavern.json declares them `from: role:mount`
-// so they're offered; this gives them their real speeds. (Core counts this on the server; the
-// map's ruler and token menu show the declared speeds: TM feedback F61.)
+// so they're offered; this gives them their real speeds. Core sends the result with the party
+// (`partyModes`, TM F61), so the ruler, the token menu and `parties.movement` all show it.
 tavern.hooks.before('party.modes', (p) => {
   if (p.scale !== 'overland' || !p.modes?.some((m) => m.id in MOUNTED_MODES)) return undefined;
   const getDoc = (id) => { try { return tavern.documents.get(id); } catch { return null; } };
@@ -417,6 +418,16 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
   for (const [mapId, token] of partyTokens(doc)) {
     try { applyMounted(doc, mapId, token); } catch (e) { console.warn(`osr: couldn't switch ${doc.name}'s token on ${mapId}: ${e?.message ?? e}`); }
   }
+});
+// A party token switched from its menu (TM F60): the party's Mounted state follows, so the sheet's
+// switch says what the map does. Setting the flag then calls setMode with the mode the token already
+// has, which fires nothing, so the two don't loop.
+tavern.hooks.on('token.modeChanged', ({ token, scale, mode }) => {
+  if (scale !== 'overland' || !token?.actorId || token.baseActorId) return;
+  const party = tavern.documents.get(token.actorId);
+  if (party?.type !== 'core.party') return;
+  const mounted = isMountedWay(mode);
+  if (partyMounted(party) !== mounted) tavern.documents.update(party.id, { flags: { osr: { ...(party.flags?.osr ?? {}), mounted } } });
 });
 tavern.hooks.on('token.created', ({ mapId, token }) => {
   if (!token?.actorId || token.baseActorId) return;
@@ -668,6 +679,24 @@ function activeClasses(actorId) {
   return heldDocs(actorId, 'osr.class', 'held').filter((x) => x.data.active !== false);
 }
 
+// A level-up's record, for the character sheet's level-up panel: what the level brought (HP, attack
+// bonus, saves, before and after) and the class's Progression Choices for that level, with what each
+// came up with. Kept in the package store's `levelUps` (by character, then class) until the player
+// closes the panel with every choice made; only these actions write it.
+const allLevelUps = () => { const v = tavern.store.get('levelUps'); return v && typeof v === 'object' ? v : {}; };
+const levelUpOf = (actorId, classId) => allLevelUps()[actorId]?.[classId] ?? null;
+function saveLevelUp(actorId, classId, rec) {
+  const all = { ...allLevelUps() };
+  const mine = { ...(all[actorId] ?? {}) };
+  if (rec) mine[classId] = rec; else delete mine[classId];
+  if (Object.keys(mine).length) all[actorId] = mine; else delete all[actorId];
+  tavern.store.set('levelUps', all);
+}
+/** A level-up's choices still to make. */
+const choicesLeft = (rec) => (rec?.steps ?? []).filter((s) => !rec.results?.[s.key]);
+/** What a character's numbers are, to show before and after. */
+const levelSnapshot = (a) => ({ hp: Number(a.data.hp?.max) || 0, attack: Number(a.derived?.attack?.value) || 0, saves: { ...(a.derived?.saves ?? {}) } });
+
 tavern.actions.register('levelup', (ctx) => {
   const actor = charOf(ctx);
   const cls = heldDoc(ctx.args.itemId);
@@ -675,6 +704,9 @@ tavern.actions.register('levelup', (ctx) => {
   const c = cls.data;
   const next = (c.levels ?? [])[Number(c.level) || 0];
   if (!next || (Number(c.xp) || 0) < next.xp) return { error: 'Not enough XP to level up.' };
+  const waiting = levelUpOf(actor.id, cls.id);
+  if (choicesLeft(waiting).length) return { error: `Make level ${waiting.level}'s choices first.` };
+  const before = levelSnapshot(actor);
   const conMod = actor.derived.abilities.con.mod;
   const divisor = Math.max(1, activeClasses(actor.id).length);
   const newLevel = (Number(c.level) || 0) + 1;
@@ -688,7 +720,68 @@ tavern.actions.register('levelup', (ctx) => {
   syncGrants(actor.id); // also on the update's hook; doing it here shows the new abilities at once
   const party = partyOf(actor.id); // not in one: no session of theirs to log to
   if (party) logToSession(`**${actor.name}** reached level ${newLevel} as a ${cls.name} (+${gained} HP).`, ['level-up', characterTag(actor.name)], party.id);
-  return { gained };
+  // For the panel: before and after, and this level's Progression Choices (the class's own steps).
+  const now = tavern.documents.get(actor.id);
+  const after = now ? levelSnapshot(now) : { ...before, hp: before.hp + gained };
+  saveLevelUp(actor.id, cls.id, {
+    classId: cls.id, className: cls.name, level: newLevel, at: Date.now(),
+    hp: { roll: roll.total, conMod, divisor, gained, before: before.hp, after: after.hp },
+    attack: { before: before.attack, after: after.attack },
+    saves: { before: before.saves, after: after.saves },
+    steps: levelSteps(c.creation, newLevel), results: {}, partials: {},
+  });
+  return { gained, level: newLevel };
+});
+
+/**
+ * One of a level-up's choices (`key`): a roll, a choice (`picks`) or a roll-or-choose go (`how`),
+ * as the builder's steps work. A roll adds the step's modifier at the new level, with the player's
+ * `bonus` if it asks for one. What it comes up with goes onto the character at once; text lines
+ * are posted for the GM. `skip`: give it up (nothing).
+ */
+tavern.actions.register('levelup-step', (ctx) => {
+  const actor = charOf(ctx);
+  const rec = levelUpOf(actor.id, ctx.args.itemId);
+  if (!rec) return { error: 'No level-up waiting for that class.' };
+  const step = choicesLeft(rec).find((s) => s.key === ctx.args.key);
+  if (!step) return { error: 'That choice is made.' };
+  let left;
+  if (ctx.args.skip) {
+    rec.results = { ...rec.results, [step.key]: { lines: [], skipped: true } };
+  } else {
+    if (!step.table) return { error: `${stepTitle(step)} has no table. Ask the GM.` };
+    const cls = tavern.documents.get(rec.classId);
+    const { modifier, error: bad } = stepModifier(step, { ...formulaVars(actor, cls), classlevel: rec.level, level: rec.level }, ctx.args.bonus);
+    if (bad) return { error: bad };
+    const r = step.kind === 'either' ? eitherStep(ctx, rec, step, modifier) : takeStep(ctx, step, modifier);
+    if (r.error) return r;
+    if (step.kind !== 'either') rec.results = { ...rec.results, [step.key]: { lines: r.lines } };
+    left = r.left;
+  }
+  // Done: onto the character, and a card saying what it gave.
+  const done = rec.results?.[step.key];
+  if (done && !done.applied) {
+    const { got, byHand } = applyLines(actor.id, done.lines);
+    done.applied = true;
+    tavern.chat.card({ title: `${actor.name}: ${stepTitle(step)}`, subtitle: `${rec.className} level ${rec.level}`,
+      rows: [
+        { label: 'Gained', value: done.skipped ? 'Nothing (skipped)' : got.join(', ') || 'Nothing' },
+        ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : []),
+      ] });
+    syncGrants(actor.id);
+  }
+  saveLevelUp(actor.id, rec.classId, rec);
+  return { ok: true, ...(left !== undefined ? { left } : {}) };
+});
+
+/** Close a level-up's panel for good: once every choice is made. */
+tavern.actions.register('levelup-close', (ctx) => {
+  const actor = charOf(ctx);
+  const rec = levelUpOf(actor.id, ctx.args.itemId);
+  if (!rec) return { ok: true };
+  if (choicesLeft(rec).length) return { error: 'Make (or skip) every choice first.' };
+  saveLevelUp(actor.id, rec.classId, null);
+  return { ok: true };
 });
 
 tavern.actions.register('distribute', (ctx) => {
@@ -1856,7 +1949,7 @@ tavern.actions.register('builder-hp', (ctx) => {
   return { ok: true, hp: draft.hp.total };
 });
 
-/** A class's or ancestry's own starting choices (`data.creation`), read from its archive entry. */
+/** A class's or ancestry's own progression choices (`data.creation`), read from its archive entry. */
 function ownRecipe(option) {
   if (!option) return null;
   try { return tavern.archives.get({ archive: option.archive, entry: option.entry })?.data?.creation ?? null; } catch { return null; }
@@ -1878,12 +1971,13 @@ const stepTitle = (step) => step.label || stepKindTitle(step.kind);
  * Roll a step's table its number of times, in chat; on a repeat a unique step rolls again (a few
  * tries). A campaign table or an archived one (TM F49); each line's count comes back (F50).
  */
-function rollStep(step, seen = new Set()) {
+function rollStep(step, seen = new Set(), modifier = 0) {
   const lines = [];
   for (let i = 0; i < step.times; i++) {
     let got = [];
     for (let tries = 0; tries < (step.unique ? 8 : 1); tries++) {
-      const r = tavern.tables.roll(step.table);
+      // A modifier is core's to add (TM F62): the line is found by the modified total, ends included.
+      const r = modifier ? tavern.tables.roll(step.table, { modifier }) : tavern.tables.roll(step.table);
       if (!r.lines) return { error: `${stepTitle(step)}: the table's roll is hidden from you, so it can't be used. Ask the GM to change the table's visibility.` };
       // What came up: documents and text, not the tables rolled on the way (their lines come too).
       got = r.lines.filter((l) => l.link?.type !== 'core.table').map((l) => ({
@@ -1956,32 +2050,60 @@ tavern.actions.register('builder-step', (ctx) => {
   if (!step) return { error: 'That step is done, or not yours to do.' };
   if (step.kit && !equipmentOf(config, draft)) return { error: 'Choose a starting kit or buying first.' };
   if (!step.table) return { error: `${stepTitle(step)} has no table. Ask the GM.` };
-  if (step.kind === 'either') return eitherStep(ctx, draft, step);
-  let lines;
+  // A new character: level 1 in everything, their abilities' modifiers from the kept scores.
+  const scores = scoresOf(draft) ?? {};
+  const vars = { level: 1, classlevel: 1, charlevel: 1, casterlevel: 1, ...Object.fromEntries(Object.keys(ABILITIES).map((k) => [k, scores[k] ? getModifier(scores[k]) : 0])) };
+  const { modifier, error: bad } = stepModifier(step, vars, ctx.args.bonus);
+  if (bad) return { error: bad };
+  const r = step.kind === 'either' ? eitherStep(ctx, draft, step, modifier) : takeStep(ctx, step, modifier);
+  if (r.error) return r;
+  if (step.kind !== 'either') draft.results = { ...(draft.results ?? {}), [step.key]: { lines: r.lines } };
+  saveDraft(ctx.user.id, draft);
+  return { ok: true, ...(r.left !== undefined ? { left: r.left } : {}) };
+});
+
+/**
+ * What a step adds to its roll: its bonus formula worked out with `vars` (@classlevel, @level,
+ * @charlevel, @str…), plus the player's own bonus if it asks for one. `{ modifier }`, or `{ error }`
+ * when the formula can't be worked out.
+ */
+function stepModifier(step, vars, extra) {
+  if (!stepHasModifier(step)) return { modifier: 0 };
+  const text = String(step.bonus ?? '').trim();
+  let n = 0;
+  if (text) {
+    const bad = { error: `${stepTitle(step)}: its bonus "${text}" can't be worked out. Use numbers and @classlevel, @level, @charlevel or an ability (@str…).` };
+    try { n = Math.trunc(evaluateArithmetic(resolveVars(text, vars))); } catch { return bad; }
+    if (!Number.isFinite(n)) return bad;
+  }
+  return { modifier: Math.max(-1000, Math.min(1000, n + playerBonus(step, extra))) };
+}
+
+/**
+ * A roll or choose step taken: its lines (`picks` for a choice), or `{ error }`. Builder and
+ * level-ups alike. `modifier`: added to a roll (stepModifier).
+ */
+function takeStep(ctx, step, modifier = 0) {
   if (step.kind === 'roll') {
     let r;
-    try { r = rollStep(step); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
-    if (r.error) return r;
-    lines = r.lines;
-  } else {
-    const choices = tableChoices(step);
-    if (!choices) return { error: `${stepTitle(step)}: you can't read its table. Ask the GM to let players see its lines.` };
-    const picks = [...new Set((Array.isArray(ctx.args.picks) ? ctx.args.picks : []).map(String))];
-    if (picks.length > step.count) return { error: `Choose up to ${step.count}.` };
-    if (picks.some((p) => !choices.has(p))) return { error: "That isn't on the table." };
-    lines = picks.map((link) => { const count = countOf(choices.get(link)); return { link, name: linkedName(link), type: '', text: '', ...(count !== undefined ? { count } : {}) }; });
+    try { r = rollStep(step, new Set(), modifier); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
+    return r;
   }
-  draft.results = { ...(draft.results ?? {}), [step.key]: { lines } };
-  saveDraft(ctx.user.id, draft);
-  return { ok: true };
-});
+  const choices = tableChoices(step);
+  if (!choices) return { error: `${stepTitle(step)}: you can't read its table. Ask the GM to let players see its lines.` };
+  const picks = [...new Set((Array.isArray(ctx.args.picks) ? ctx.args.picks : []).map(String))];
+  if (picks.length > step.count) return { error: `Choose up to ${step.count}.` };
+  if (picks.some((p) => !choices.has(p))) return { error: "That isn't on the table." };
+  return { lines: picks.map((link) => { const count = countOf(choices.get(link)); return { link, name: linkedName(link), type: '', text: '', ...(count !== undefined ? { count } : {}) }; }) };
+}
 
 /**
  * One go at a roll-or-choose step: `how` roll (once), pick (`picks`, up to what's left) or finish
  * (keep what's had, the rest given up). It's done once all `times` are had. With No repeats, a
- * roll goes again on something already had, and a pick can't be one.
+ * roll goes again on something already had, and a pick can't be one. `draft` is anything with
+ * `results` and `partials` (a builder draft, a level-up); the caller saves it.
  */
-function eitherStep(ctx, draft, step) {
+function eitherStep(ctx, draft, step, modifier = 0) {
   const p = partialOf(draft, step.key);
   const left = step.times - p.used;
   const how = ['roll', 'pick', 'finish'].includes(ctx.args.how) ? ctx.args.how : null;
@@ -1989,7 +2111,7 @@ function eitherStep(ctx, draft, step) {
   if (how === 'roll') {
     if (left < 1) return { error: 'Nothing left to roll.' };
     let r;
-    try { r = rollStep({ ...step, times: 1 }, new Set(p.sigs)); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
+    try { r = rollStep({ ...step, times: 1 }, new Set(p.sigs), modifier); } catch (e) { return { error: `${stepTitle(step)}: ${e?.message ?? e}` }; }
     if (r.error) return r;
     p.lines.push(...r.lines);
     p.sigs.push(r.lines.map((l) => l.link ?? l.text).join('|'));
@@ -2016,7 +2138,6 @@ function eitherStep(ctx, draft, step) {
   } else {
     draft.partials = { ...(draft.partials ?? {}), [step.key]: p };
   }
-  saveDraft(ctx.user.id, draft);
   return { ok: true, left: Math.max(0, step.times - p.used) };
 }
 
@@ -2024,6 +2145,64 @@ function eitherStep(ctx, draft, step) {
  * Copy a linked document (with what it holds) onto the character: an archive entry is imported; a
  * campaign document is copied, parents first.
  */
+/**
+ * What a step came up with, onto a character: documents copied on (a line's count as quantity),
+ * text lines left for the GM. A spell goes to a casting system that grants (Dolmenwood's fairy
+ * runes): it's granted, and one the character already has is granted again, not copied twice.
+ * `{ got, byHand }`, for the card.
+ */
+function applyLines(charId, lines) {
+  const got = [];
+  const byHand = [];
+  for (const l of lines) {
+    const times = l.count !== undefined ? `${l.count} × ` : '';
+    if (!l.link) { if (!isNoneLine(l)) byHand.push(`${times}${l.text}`); continue; }
+    try {
+      const again = grantAgain(charId, l.link);
+      if (again) { got.push(`${l.name || again.name} (granted again: ${again.casting})`); continue; }
+      const ids = bringOnto(charId, l.link, l.count);
+      const made = ids[0] ? tavern.documents.get(ids[0]) : null;
+      const granted = made?.type === 'osr.spell' ? grantSpell(charId, made) : null;
+      got.push(`${times}${l.name || 'an item'}${granted ? ` (granted: ${granted})` : ''}`);
+    } catch (e) { byHand.push(`${l.name || l.link} (${e?.message ?? e})`); }
+  }
+  return { got, byHand };
+}
+
+/**
+ * Grant a spell the character holds in the first casting system that grants and can take it (its
+ * source, its access): a grant more each time. The casting's label, or null if none takes it.
+ */
+function grantSpell(charId, spell) {
+  const methods = homebrew().methods ?? [];
+  const holders = ['osr.class', 'osr.ability', 'osr.ancestry'].flatMap((t) => heldDocs(charId, t))
+    .sort((a, b) => (a.data?.active === false) - (b.data?.active === false)); // active classes first
+  for (const holder of holders) {
+    const castings = castingsOf(holder);
+    for (const [id, entry] of Object.entries(castings)) {
+      const method = methods.find((m) => m.key === entry.method);
+      if (method?.acquisition !== 'granted' || !canAccess(entry, spell)) continue;
+      castings[id] = { ...entry, knownSpells: [...(entry.knownSpells ?? []), spellSlug(spell)] };
+      tavern.documents.update(holder.id, { data: { castings } });
+      return method.label || 'granted';
+    }
+  }
+  return null;
+}
+
+/** A spell line the character already holds, and a granting system takes: granted again, not copied. */
+function grantAgain(charId, link) {
+  const a = archiveLink(link);
+  let doc = null;
+  try { doc = a ? tavern.archives.get(a) : tavern.documents.get(link); } catch { doc = null; }
+  if (doc?.type !== 'osr.spell') return null;
+  const slug = spellSlug(doc);
+  const held = heldDocs(charId, 'osr.spell').find((x) => spellSlug(x) === slug);
+  if (!held) return null;
+  const casting = grantSpell(charId, held);
+  return casting ? { name: held.name, casting } : null;
+}
+
 function bringOnto(charId, link, count) {
   const ids = copyOnto(charId, link);
   if (count !== undefined && ids[0]) {
@@ -2111,12 +2290,9 @@ tavern.actions.register('builder-finish', (ctx) => {
   const byHand = [];
   for (const step of draft.steps ?? []) {
     if (step.kit && mode === 'buy') continue;
-    for (const l of draft.results?.[step.key]?.lines ?? []) {
-      const times = l.count !== undefined ? `${l.count} × ` : '';
-      if (!l.link) { if (!isNoneLine(l)) byHand.push(`${times}${l.text}`); continue; }
-      try { bringOnto(made.id, l.link, l.count); got.push(`${times}${l.name || 'an item'}`); }
-      catch (e) { byHand.push(`${l.name || l.link} (${e?.message ?? e})`); }
-    }
+    const r = applyLines(made.id, draft.results?.[step.key]?.lines ?? []);
+    got.push(...r.got);
+    byHand.push(...r.byHand);
   }
   if (user.role !== 'gm') spendAllowance(user.id);
   saveDraft(user.id, null);

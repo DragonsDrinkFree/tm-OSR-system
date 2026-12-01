@@ -128,11 +128,12 @@ export function hitDieMax(formula) {
   return m ? Number(m[1]) + (Number(m[2]) || 0) : 6;
 }
 
-// ---- Starting choices: steps that use core tables ----
+// ---- Progression choices: steps that use core tables ----
 // A recipe is a list of steps, from three places: the campaign (everyone), the ancestry and the
 // class. A class's or ancestry's own recipe is its `data.creation`, so it travels with it; the GM
 // may replace it for this campaign (`builder.recipes[optionKey]`). Steps carry a level: the
-// builder runs level 1's (later levels are for levelling up).
+// builder runs level 1's; a class's later levels come up as the character levels up in it
+// (`levelSteps`, the character sheet's level-up panel).
 //
 // - roll    roll a table `times` times; `unique` rolls again on a repeat. Document lines come up
 //           as things the character gets; text lines are noted for the GM.
@@ -161,6 +162,17 @@ export const EQUIPMENT_MODES = { kit: 'Starting kit (the kit steps)', buy: 'Buy 
 const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const stepId = () => `s${Math.random().toString(36).slice(2, 9)}`;
 
+/**
+ * A step's bonus formula, as text. Steps from before it was one: `addLevel` (the class level ticked)
+ * becomes `@classlevel`, and a number bonus is added to it.
+ */
+function bonusOf(raw) {
+  if (typeof raw.bonus === 'string') return raw.bonus.trim().slice(0, 80);
+  const n = Math.trunc(Number(raw.bonus)) || 0;
+  const parts = [raw.addLevel ? '@classlevel' : '', n ? String(n) : ''].filter(Boolean);
+  return parts.join(n < 0 ? ' - ' : ' + ').replace('- -', '- ');
+}
+
 /** One step, cleaned; null if it isn't one. */
 export function stepOf(raw) {
   if (!raw || typeof raw !== 'object' || !(raw.kind in STEP_KINDS)) return null;
@@ -174,8 +186,26 @@ export function stepOf(raw) {
     unique: !!raw.unique,
     kit: !!raw.kit,
     level: clampInt(raw.level, 1, 20, 1),
+    // A roll's modifier: a `bonus` formula (a number, or with @classlevel, @level, @charlevel, @str…:
+    // the rules work it out as it's rolled), and one the player types in (`askBonus`). Dolmenwood's
+    // Rune Granted: 2d6 + the enchanter's level + any bonus is a bonus of `@classlevel`, asking.
+    bonus: bonusOf(raw),
+    askBonus: !!raw.askBonus,
   };
 }
+
+/** Whether a step's roll has a modifier: a bonus formula, or the player's own (core adds it: TM F62). */
+export const stepHasModifier = (step) => !!step && step.kind !== 'choose' && (!!String(step.bonus ?? '').trim() || !!step.askBonus);
+/** The player's own bonus, kept to a sensible size. */
+export const playerBonus = (step, extra) => (step?.askBonus ? clampInt(extra, -50, 50, 0) : 0);
+/** A step's modifier in words ("+ @classlevel", "+ your bonus"); blank: none. */
+export function modifierText(step) {
+  if (!stepHasModifier(step)) return '';
+  const b = String(step.bonus ?? '').trim();
+  return [b ? (/^[-−]/.test(b) ? b : `+ ${b}`) : '', step.askBonus ? '+ your bonus' : ''].filter(Boolean).join(' ');
+}
+/** A class's steps for one level (2 and up are its level-ups), each keyed by its id. */
+export const levelSteps = (recipe, level) => recipeOf(recipe).steps.filter((s) => s.level === level).map((s) => ({ ...s, source: 'class', key: s.id }));
 
 /** A recipe, cleaned: `{ steps }` (at most 30); anything else: none. */
 export function recipeOf(raw) {

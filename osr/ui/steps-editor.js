@@ -1,4 +1,4 @@
-// The starting-choices step editor (shared/builder.js recipes), for the pages that edit one: a
+// The progression-choices step editor (shared/builder.js recipes), for the pages that edit one: a
 // class's or ancestry's sheet (its own steps, `data.creation`) and the Character Builder's settings
 // (the campaign's steps, and this campaign's versions of a class's). Each row is a step: what it
 // does, its label, its table, how many, no repeats, kit, and the level it's for. The page owns where
@@ -60,7 +60,8 @@ function tableButton(ref, editable) {
 
 /**
  * The editor for one recipe. `scope` names it for the page's handlers (rows carry `data-scope` and
- * `data-index`, fields `data-sf`, buttons `data-action="addStep"` / `"removeStep"` / `"pickTable"`).
+ * `data-index`, fields `data-sf`, buttons `data-action="addStep"` / `"copyStep"` / `"moveStep"` (`data-delta`) /
+ * `"sortSteps"` / `"removeStep"` / `"pickTable"`).
  */
 export function stepsEditor(scope, recipe, { editable = true } = {}) {
   const off = editable ? '' : ' disabled';
@@ -74,8 +75,12 @@ export function stepsEditor(scope, recipe, { editable = true } = {}) {
     ${st.kind !== 'choose' ? `<label class="step-tick" title="${st.kind === 'either' ? 'Nothing twice: a roll goes again on something already had, and a pick can\'t be one' : 'Roll again when the same thing comes up'}"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
     <label class="step-tick" title="Part of the starting kit: skipped when the character buys equipment instead"><input type="checkbox" data-sf="kit"${st.kit ? ' checked' : ''}${off} />Kit</label>
     <label class="step-num" title="The level it's for: 1 is when the character is made (later levels are for levelling up)"><span>Lvl</span><input type="number" min="1" max="20" step="1" data-sf="level" value="${st.level}"${off} /></label>
-    ${editable ? `<a class="step-remove" data-action="removeStep" title="Delete">${icon('trash')}</a>` : '<span></span>'}</div>`).join('');
-  return `<div class="step-edits">${rows || '<p class="hint">No steps.</p>'}</div>${editable ? `<p class="step-actions"><button type="button" data-action="addStep" data-scope="${esc(scope)}">${icon('plus')} Add step</button></p>` : ''}`;
+    ${editable ? `<span class="step-controls"><a class="step-move${i === 0 ? ' is-off' : ''}" data-action="moveStep" data-delta="-1" title="Move up">↑</a><a class="step-move${i === steps.length - 1 ? ' is-off' : ''}" data-action="moveStep" data-delta="1" title="Move down">↓</a><a class="step-copy" data-action="copyStep" title="Copy it, for the next level (change its Lvl for another)">${icon('copy')}</a><a class="step-remove" data-action="removeStep" title="Delete">${icon('trash')}</a></span>` : '<span></span>'}
+    ${st.kind !== 'choose' ? `<div class="step-mod" title="Added to the table's roll (Dolmenwood's Rune Granted: 2d6 + @classlevel, asking the player)"><span>Roll +</span>
+      <label class="step-bonus" title="A number or a formula: @classlevel (this class's level), @charlevel (the character's), an ability's modifier (@str, @dex…). 1d6 tables etc. add it to their roll."><span>Bonus</span><input type="text" maxlength="80" data-sf="bonus" value="${esc(st.bonus)}" placeholder="@classlevel + 1"${off} /></label>
+      <label class="step-tick" title="The player types a bonus of their own as they roll"><input type="checkbox" data-sf="askBonus"${st.askBonus ? ' checked' : ''}${off} />Ask the player</label></div>` : ''}</div>`).join('');
+  const sorted = steps.every((st, i) => i === 0 || steps[i - 1].level <= st.level);
+  return `<div class="step-edits">${rows || '<p class="hint">No steps.</p>'}</div>${editable ? `<p class="step-actions"><button type="button" data-action="addStep" data-scope="${esc(scope)}">${icon('plus')} Add step</button>${steps.length > 1 ? `<button type="button" data-action="sortSteps" data-scope="${esc(scope)}"${sorted ? ' disabled title="Already in level order"' : ' title="Put the steps in level order (steps of the same level keep their order)"'}>Sort by level</button>` : ''}</p>` : ''}`;
 }
 
 /**
@@ -163,6 +168,30 @@ export function changeStep(recipe, el) {
 /** The recipe with step `index`'s `field` set to `value`. */
 export const withField = (recipe, index, field, value) => ({ steps: recipeOf(recipe).steps.map((st, j) => (j === index ? stepOf({ ...st, [field]: value }) : st)) });
 export const withStep = (recipe) => ({ steps: [...recipeOf(recipe).steps, blankStep('roll')] });
+/**
+ * The recipe with a step copied in just after it, for the next level (a step every level, or every
+ * few, is made once and copied). The copy is a step of its own (a new id).
+ */
+export const withCopy = (recipe, el) => {
+  const { index } = stepAt(el);
+  const steps = recipeOf(recipe).steps;
+  const src = steps[index];
+  if (!src) return { steps };
+  const { id, ...rest } = src;
+  const copy = stepOf({ ...rest, level: Math.min(20, src.level + 1) });
+  return { steps: [...steps.slice(0, index + 1), copy, ...steps.slice(index + 1)] };
+};
+/** The recipe with a step moved up (`delta` -1) or down (1) one place. */
+export const withMoved = (recipe, el, delta) => {
+  const { index } = stepAt(el);
+  const steps = [...recipeOf(recipe).steps];
+  const to = index + delta;
+  if (to < 0 || to >= steps.length) return { steps };
+  [steps[index], steps[to]] = [steps[to], steps[index]];
+  return { steps };
+};
+/** The recipe in level order; steps of the same level keep their order (a stable sort). */
+export const withSorted = (recipe) => ({ steps: [...recipeOf(recipe).steps].sort((a, b) => a.level - b.level) });
 export const withoutStep = (recipe, el) => {
   const { index } = stepAt(el);
   return { steps: recipeOf(recipe).steps.filter((_, j) => j !== index) };

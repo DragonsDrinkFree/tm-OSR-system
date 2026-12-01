@@ -11,10 +11,11 @@ import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
 import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
-  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, archiveLink, equipmentOf, stepKindTitle, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
+  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, equipmentOf, modifierText, stepKindTitle, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
-import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep } from './steps-editor.js';
+import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
+import { readTableInfo } from './table-info.js';
 
 const S = {
   viewer: null, isGM: false, tab: 'build', hb: homebrewOf(null), stored: {}, config: builderConfigOf(null), drafts: {},
@@ -22,7 +23,7 @@ const S = {
   method: null, pick: null, assignment: null, name: '', prime: null, // prime: the % being typed, not yet set
   // Starting choices: tables read for the page (by ref), the player's picks before keeping them,
   // and (GM) the tables to choose from, the recipe being edited and options' own recipes.
-  tables: {}, picks: {}, editing: null, own: {},
+  tables: {}, picks: {}, bonus: {}, editing: null, own: {},
 };
 const root = () => document.getElementById('sheet');
 const myDraft = () => (S.viewer ? S.drafts[S.viewer.id] ?? null : null);
@@ -175,36 +176,22 @@ const loadingTables = new Set();
 async function loadTable(ref) {
   if (!ref || loadingTables.has(ref)) return;
   loadingTables.add(ref);
-  try {
-    const a = archiveLink(ref);
-    const doc = a ? await tavern.archives.get(a) : await tavern.documents.get(ref);
-    if (!doc || doc.type !== 'core.table') { S.tables[ref] = { error: "can't be read" }; return; }
-    // In an archived table a plain id is an entry of the same archive (as core finds it).
-    const full = (l) => (a && !archiveLink(l) ? `archive:${a.archive}/${l}` : l);
-    const rows = (doc.data?.rows ?? []).filter((r) => r.type === 'document' && r.link);
-    const counts = Object.fromEntries(rows.map((r) => [full(r.link), r.count ?? null]));
-    const links = [...new Set(rows.map((r) => full(r.link)))];
-    const named = {};
-    const plain = links.filter((l) => !archiveLink(l));
-    for (let i = 0; i < plain.length; i += 100) (await tavern.documents.getMany(plain.slice(i, i + 100))).forEach((d, j) => { named[plain[i + j]] = d?.name ?? ''; });
-    const archived = links.filter((l) => archiveLink(l));
-    for (let i = 0; i < archived.length; i += 100) {
-      const part = archived.slice(i, i + 100);
-      (await tavern.archives.getMany(part.map(archiveLink)).catch(() => [])).forEach((d, j) => { named[part[j]] = d?.name ?? ''; });
-    }
-    S.tables[ref] = { name: doc.name, formula: doc.data?.formula ?? '', choices: links.map((link) => ({ link, name: named[link] || '(unnamed)', count: counts[link] })) };
-  } catch { S.tables[ref] = { error: "can't be read" }; } finally { render(); }
+  try { S.tables[ref] = await readTableInfo(ref); } finally { render(); }
 }
 const tableInfo = (ref) => { if (!S.tables[ref]) loadTable(ref); return S.tables[ref] ?? null; };
+
+/** The player's own bonus to a step's roll, where the step asks for one. */
+const bonusBox = (st, waiting) => (st.askBonus ? `<label class="bld-bonus" title="Your own bonus to this roll">Bonus <input type="number" step="1" min="-50" max="50" data-bonus-for="${esc(st.key)}" value="${esc(S.bonus[st.key] ?? 0)}"${waiting ? ' disabled' : ''} /></label>` : '');
 
 function stepRow(draft, st, mode) {
   const res = draft.results?.[st.key];
   const t = st.table ? tableInfo(st.table) : null;
   const tName = t?.name ?? (t?.error ? 'a table you can\'t read' : 'a table');
+  const formula = t?.formula ? ` (${esc(t.formula)}${modifierText(st) ? ` ${esc(modifierText(st))}` : ''})` : '';
   const what = st.kind === 'roll'
-    ? `${esc(tName)}${t?.formula ? ` (${esc(t.formula)})` : ''}${st.times > 1 ? ` × ${st.times}` : ''}${st.unique ? ', no repeats' : ''}`
+    ? `${esc(tName)}${formula}${st.times > 1 ? ` × ${st.times}` : ''}${st.unique ? ', no repeats' : ''}`
     : st.kind === 'either'
-      ? `roll or choose ${st.times} from ${esc(tName)}${t?.formula ? ` (${esc(t.formula)})` : ''}${st.unique ? ', no repeats' : ''}`
+      ? `roll or choose ${st.times} from ${esc(tName)}${formula}${st.unique ? ', no repeats' : ''}`
       : `choose up to ${st.count} from ${esc(tName)}`;
   const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || stepKindTitle(st.kind))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
   // A line with no document is text for the GM to add, or (blank, "None"…) nothing at all.
@@ -215,7 +202,7 @@ function stepRow(draft, st, mode) {
   if (!draft.hp) return `<div class="bld-choice">${head}</div>`;
   const waiting = st.kit && !mode;
   if (st.kind === 'either') return eitherRow(draft, st, t, head, gotList, waiting);
-  if (st.kind === 'roll') return `<div class="bld-choice">${head}<p class="bld-actions"><button type="button" class="bld-primary" data-action="runStep" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>${icon('dice-d20')} Roll</button>${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
+  if (st.kind === 'roll') return `<div class="bld-choice">${head}<p class="bld-actions">${bonusBox(st, waiting)}<button type="button" class="bld-primary" data-action="runStep" data-key="${esc(st.key)}"${waiting ? ' disabled' : ''}>${icon('dice-d20')} Roll</button>${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
   if (!t) return `<div class="bld-choice">${head}<p class="hint">Reading the table…</p></div>`;
   if (t.error) return `<div class="bld-choice">${head}<p class="bld-warn">The table ${t.error}. Ask the GM to let players see its lines.</p></div>`;
   const picked = S.picks[st.key] ?? [];
@@ -249,7 +236,7 @@ function eitherRow(draft, st, t, head, gotList, waiting) {
     <p class="bld-either-left"><b>${left}</b> of ${st.times} left: roll for any of them, or choose.</p>
     ${pickBlock}
     <p class="bld-actions">
-      <button type="button" class="bld-primary" data-action="eitherRoll" data-key="${esc(st.key)}"${off}>${icon('dice-d20')} Roll one</button>
+      ${bonusBox(st, waiting)}<button type="button" class="bld-primary" data-action="eitherRoll" data-key="${esc(st.key)}"${off}>${icon('dice-d20')} Roll one</button>
       ${t && !t.error ? `<button type="button" class="bld-primary" data-action="eitherPick" data-key="${esc(st.key)}"${off || !picked.length ? ' disabled' : ''}>Keep ${picked.length ? `these (${picked.length})` : 'chosen'}</button>` : ''}
       <button type="button" data-action="eitherFinish" data-key="${esc(st.key)}"${off} title="Keep what you have and give up the rest">Finish${left < st.times ? ` with ${p.lines.length ? 'these' : 'nothing'}` : ' without any'}</button>
       ${waiting ? '<span class="hint">Choose a kit or buying first.</span>' : ''}</p></div>`;
@@ -278,7 +265,7 @@ const writeRecipe = (scope, recipe) => (scope === 'campaign' ? write('steps', re
 
 const stepsEditor = (scope) => stepsEditorHtml(scope, recipeFor(scope));
 
-/** The starting choices of the class or ancestry being edited, under the offered lists. */
+/** The progression choices of the class or ancestry being edited, under the offered lists. */
 function recipePanel() {
   const key = S.editing;
   const o = key ? S.config.options[key] : null;
@@ -290,8 +277,8 @@ function recipePanel() {
   const source = own === undefined ? 'Reading it from its archive…'
     : override ? `This campaign's version.${ownSteps ? ` The ${kind} has its own too (${ownSteps} step${ownSteps === 1 ? '' : 's'}).` : ''}`
       : ownSteps ? `The ${kind}'s own, which came with it. Changing it here makes this campaign's version; the ${kind} itself isn't changed.` : `None yet. Add steps for this campaign here.`;
-  return `<section class="bld-panel bld-recipe"><header class="bld-recipe-head"><h3>Starting choices: ${esc(o.name)}</h3>${override ? `<button type="button" data-action="useOwn" title="Throw away this campaign's version">Use the ${kind}'s own</button>` : ''}<a data-action="closeRecipe" title="Close">✕</a></header>
-    <p class="hint">${source} A ${kind}'s own steps are edited on its sheet (<b>Starting choices</b> tab), and travel with it.</p>${own === undefined ? '' : stepsEditor(key)}</section>`;
+  return `<section class="bld-panel bld-recipe"><header class="bld-recipe-head"><h3>Progression choices: ${esc(o.name)}</h3>${override ? `<button type="button" data-action="useOwn" title="Throw away this campaign's version">Use the ${kind}'s own</button>` : ''}<a data-action="closeRecipe" title="Close">✕</a></header>
+    <p class="hint">${source} A ${kind}'s own steps are edited on its sheet (<b>Progression choices</b> tab), and travel with it. The builder takes level 1's; a class's later levels come up as characters level up.</p>${own === undefined ? '' : stepsEditor(key)}</section>`;
 }
 async function loadOwn(key) {
   const o = S.config.options[key];
@@ -312,7 +299,7 @@ function settingsView() {
   const optionRows = (type) => {
     const list = Object.entries(c.options).filter(([, o]) => o.type === type && c.archives.includes(o.archive)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
     if (!list.length) return `<p class="hint">None in the linked archives.</p>`;
-    return list.map(([k, o]) => `<label class="bld-check"><input type="checkbox" data-option="${esc(k)}"${o.enabled ? ' checked' : ''} /><b>${esc(o.name)}</b>${type === 'osr.class' ? `<span class="hint">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}<span class="hint">${esc(archiveName(o.archive))}</span><a class="bld-gear${S.editing === k ? ' is-open' : ''}" data-action="editRecipe" data-key="${esc(k)}" title="Starting choices: what a new character rolls or chooses for this">⚙${stepCount(k) ? ` ${stepCount(k)}` : ''}</a></label>`).join('');
+    return list.map(([k, o]) => `<label class="bld-check"><input type="checkbox" data-option="${esc(k)}"${o.enabled ? ' checked' : ''} /><b>${esc(o.name)}</b>${type === 'osr.class' ? `<span class="hint">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}</span>` : ''}<span class="hint">${esc(archiveName(o.archive))}</span><a class="bld-gear${S.editing === k ? ' is-open' : ''}" data-action="editRecipe" data-key="${esc(k)}" title="Progression choices: what a new character rolls or chooses for this">⚙${stepCount(k) ? ` ${stepCount(k)}` : ''}</a></label>`).join('');
   };
   const SHORT = { full: 'All', choose: 'Set', single: 'One' };
   const rr = (prefix, r, short = false) => Object.keys(REROLL_KINDS).map((k) => `<label class="bld-num" title="${esc(`${REROLL_KINDS[k].label}: ${REROLL_KINDS[k].hint}`)}"><span>${esc(short ? SHORT[k] : REROLL_KINDS[k].label)}</span><input type="number" min="0" max="99" step="1" value="${r[k]}" data-${prefix}="${k}" /></label>`).join('');
@@ -456,7 +443,7 @@ const ACTIONS = {
   hp: () => runAction('builder-hp', {}),
   finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; S.prime = null; toast('Character made.'); } },
   refreshLists,
-  runStep: (el) => runAction('builder-step', { key: el.dataset.key }),
+  runStep: (el) => runAction('builder-step', { key: el.dataset.key, bonus: Number(S.bonus[el.dataset.key]) || 0 }),
   togglePick: (el) => {
     const key = el.dataset.key;
     const st = (myDraft()?.steps ?? []).find((x) => x.key === key);
@@ -469,7 +456,7 @@ const ACTIONS = {
     S.picks[key] = [...list];
     render();
   },
-  eitherRoll: (el) => runAction('builder-step', { key: el.dataset.key, how: 'roll' }),
+  eitherRoll: (el) => runAction('builder-step', { key: el.dataset.key, how: 'roll', bonus: Number(S.bonus[el.dataset.key]) || 0 }),
   eitherPick: async (el) => {
     const r = await runAction('builder-step', { key: el.dataset.key, how: 'pick', picks: S.picks[el.dataset.key] ?? [] });
     if (r?.ok) delete S.picks[el.dataset.key];
@@ -489,7 +476,7 @@ const ACTIONS = {
   closeRecipe: () => { S.editing = null; render(); },
   useOwn: async () => {
     const o = S.config.options[S.editing];
-    if (!(await tavern.ui.confirm(`Throw away this campaign's starting choices for ${o?.name ?? 'it'}, and use its own?`, { ok: 'Use its own' }))) return;
+    if (!(await tavern.ui.confirm(`Throw away this campaign's progression choices for ${o?.name ?? 'it'}, and use its own?`, { ok: 'Use its own' }))) return;
     const { [S.editing]: _gone, ...rest } = S.config.recipes;
     return write('recipes', rest);
   },
@@ -499,6 +486,9 @@ const ACTIONS = {
     pickTable((ref) => writeRecipe(scope, withField(recipeFor(scope), index, 'table', ref)), { current: recipeFor(scope).steps[index]?.table });
   },
   removeStep: (el) => { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withoutStep(recipeFor(scope), el)); },
+  copyStep: (el) => { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withCopy(recipeFor(scope), el)); },
+  moveStep: (el) => { if (el.classList.contains('is-off')) return undefined; const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withMoved(recipeFor(scope), el, Number(el.dataset.delta))); },
+  sortSteps: (el) => { const scope = el.dataset.scope; return writeRecipe(scope, withSorted(recipeFor(scope))); },
   grant: (el) => {
     const tr = el.closest('[data-member]');
     const all = S.config.allowances;
@@ -562,6 +552,7 @@ document.addEventListener('dragend', () => {
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-name]')) S.name = e.target.value;
   if (e.target.matches('[data-prime]')) S.prime = e.target.value;
+  if (e.target.matches('[data-bonus-for]')) S.bonus[e.target.dataset.bonusFor] = e.target.value;
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('[data-name]')) ACTIONS.finish();

@@ -27,7 +27,7 @@ export function formulaVars(actor, item = null) {
   return vars;
 }
 
-const VAR = /@(casterlevel|charlevel|level|str|int|wis|dex|con|cha)\b/gi;
+const VAR = /@(casterlevel|charlevel|classlevel|level|str|int|wis|dex|con|cha)\b/gi;
 
 /** A formula with its `@level`-style variables replaced by numbers (others are left for the roller). */
 export function resolveVars(formula, vars) {

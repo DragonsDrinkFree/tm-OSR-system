@@ -189,8 +189,11 @@ The Travel tab's switch says whether the party goes **On foot** (the usual) or *
   in the wagon and F walking goes at F's pace. Whoever walks (no mount or seat, or aboard a vehicle
   that isn't ready) is named on the tab.
 - **Switching:** the party's token switches on every map it stands on, and a token placed later
-  starts the way the party travels. The token's menu can still choose any way for a while (a
-  forced march, say).
+  starts the way the party travels. The token's menu can still choose any way (a forced march,
+  say); choosing a Mounted way there, or an on-foot one, flips the switch to match.
+- **Players switching:** for a player's switch to move the token, the GM grants OSR "Change, make
+  and delete documents" for parties (`documents.write:core.party`). Without it, a player's switch
+  changes the party but not a token they don't control; a GM's always does.
 
 The tab lists how the party's token moves on each scale, and who holds it back. Each way is the
 slowest of those it counts, members and retainers alike, and is offered only when someone has a
@@ -203,9 +206,7 @@ speed for it:
 | **Encounter** | Not counted for the party: split it and move members one by one. |
 
 Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
-vehicle's speeds are their own sheets' movement; their loads don't slow them yet. Until core shows
-the rules' worked-out speeds on the map (TM feedback F61), the map's ruler and token menu show the
-Mounted ways by Default mounts alone; the Travel tab and the movement counted are right.
+vehicle's speeds are their own sheets' movement; their loads don't slow them yet.
 
 ## Sessions
 
@@ -738,7 +739,9 @@ another.
     **Create character**, and nothing is made.
   - Browsing also lets players look through the archive themselves. Keep house-only and NPC-only
     classes in a separate archive the builder isn't given.
-- **Starting choices:** steps that use core tables (the Tables tool). There are three kinds:
+- **Progression choices:** steps that use core tables (the Tables tool). Each has a **Lvl**: level
+  1's are the builder's; a class's later levels come up when a character levels up in it (see
+  Levelling up). There are three kinds:
   - **Roll on a table:** a number of times, optionally with no repeats.
   - **Choose from a table:** up to a number of its document lines.
   - **Roll or choose from a table:** a number of results, each rolled or chosen as the player
@@ -751,13 +754,18 @@ another.
   on the chat card for the GM.
 
   Where steps are set:
-  - **A class's or ancestry's own:** on its sheet's **Starting choices** tab. They're part of the
+  - **A class's or ancestry's own:** on its sheet's **Progression choices** tab. They're part of the
     class, so they travel with it through archives and exports. Edit the class in the campaign's
     directory, then put it in an archive (with the tables it uses, so they travel too).
   - **This campaign's version:** the ⚙ beside a class or ancestry in the offered lists shows its
     steps (the number is how many). Changing them there makes this campaign's version, without
     changing the class; **Use the class's own** goes back.
   - **Everyone's:** steps every new character does first (adventuring items, a trinket).
+
+  Each step is a framed row. Its buttons: **↑ ↓** move it, **⧉** copies it for the next level (a
+  step every level is set once and copied; change the copy's **Lvl** for every few levels), and
+  the bin deletes it. **Sort by level** puts them all in level order, keeping the order within a
+  level.
 
   A step's table is chosen with its table button, which opens a search: type part of the name.
   It finds tables in the campaign and in every archive you can browse, and shows where each one
@@ -793,6 +801,42 @@ another.
 - **Buying equipment** with starting gold (a shop step).
 - **Skill points.**
 - **Steps for later levels:** steps carry a level, and the builder runs level 1's.
+
+## Levelling up
+
+A class with enough XP shows **Level Up** on the character's class list. It rolls the class's Hit
+Die in chat (plus CON, split between active classes, at least 1) and opens the **level-up panel**:
+a small panel over the sheet with what the level brought:
+
+- **Hit points:** before → after, with the roll and CON.
+- **Attack bonus** and **saving throws:** before → after; the ones that changed stand out.
+- **Progression choices:** the class's steps for the new level (its **Progression choices** tab,
+  **Lvl** set to that level), made as in the builder: **Roll**, choose and **Keep**, or roll or
+  choose. What each brings goes onto the character at once (a rune, a spell, an item), with a chat
+  card; text lines are left on it for the GM. **Skip** gives one up.
+- **Granted spells:** a spell that comes from a step (here or in the Character Builder) is granted
+  in the character's first casting system that grants (Dolmenwood's **Fairy Runes**) and takes it
+  by source and access. A rune the character already has is granted again (another set of uses),
+  not copied twice. The card says so; one no system takes just comes onto the character.
+
+Closing the panel with choices left keeps them: the class shows **Level N choices** to open it
+again, and the next level up waits until they're made. **Done** closes it for good.
+
+**Rolls with a modifier.** A roll step's second line has a **Bonus**: a number or a formula, and
+**Ask the player** for a bonus of their own on top. Dolmenwood's Rune Granted (2d6 + the
+enchanter's level + any bonus) is a Bonus of `@classlevel`, asking the player. A formula can use:
+
+| | |
+|---|---|
+| `@classlevel` (or `@level`) | The class's level: its new level when levelling up, 1 in the Character Builder. |
+| `@charlevel` | The character's level (their highest class). |
+| `@str`, `@dex`, `@con`, `@int`, `@wis`, `@cha` | That ability's modifier. |
+
+with numbers, `+ - * /`, brackets and `floor`, `ceil`, `min`, `max` (`@classlevel + 1`,
+`floor(@classlevel / 2)`). A step that asks shows a **Bonus** box beside its Roll button. The chat card shows the roll with what was
+added. A total below the table's lowest line takes its first line, and above its highest its last,
+so "2 or less" and "12 or more" catch everything. A table the line leads to (lesser, greater or
+mighty runes) is rolled as written.
 
 ## Prime Requisite
 

@@ -381,19 +381,24 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
     const needs = [v.needs.crew ? `crew ${v.needs.crew}` : '', v.seats ? `seats ${v.seats}` : 'seats any number', v.needs.animals ? `${v.needs.animals} draft animal${v.needs.animals === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
     const status = v.ready ? 'Ready' : `Not ready: ${v.problems.join('; ')}`;
 
-    const aboard = el('ul', { className: 'chips' }, ...v.aboard.map((id) => {
+    /** A list row: the name (and a note), with its action at the end. */
+    const vrow = (id, note, action) => el('li', {}, el('span', { className: 'vrow-name' }, openLink(id), note ? el('span', { className: 'muted', textContent: ` ${note}` }) : ''), action || '');
+    /** A section: its heading (with its picker at the end), then its list a row each. */
+    const vsection = (label, list, pick) => el('div', { className: 'vsection' }, el('div', { className: 'vsection-head' }, el('strong', { textContent: label }), pick || ''), list);
+
+    const aboard = el('ul', { className: 'vrows' }, ...v.aboard.map((id) => {
       const own = flagsAboard[id] !== v.id; // aboard as their Default, not seated
-      return el('li', {}, openLink(id), own ? el('span', { className: 'muted', textContent: ' (their Default)' }) : '', ed && !own ? removeLink(() => seat(id, null), 'Take them off this vehicle') : '');
+      return vrow(id, own ? '(their Default)' : '', ed && !own ? removeLink(() => seat(id, null), 'Take them off this vehicle') : '');
     }));
     if (!v.aboard.length) aboard.append(el('li', { className: 'muted', textContent: 'No one.' }));
     const seatable = p.riders.filter((r) => !v.aboard.includes(r.id)).map((r) => [r.id, nameOf(r.id)]);
 
-    const team = el('ul', { className: 'chips' }, ...v.team.map((id) => {
+    const team = el('ul', { className: 'vrows' }, ...v.team.map((id) => {
       const lender = companionOf(id)?.with; // a rider's mount on loan: reclaimable by them
       const lent = lender && p.riders.some((r) => r.id === lender);
       const back = lent ? removeLink(() => reclaim(lender, id), `Give it back to ${nameOf(lender)}`) : removeLink(() => harness(id, null), 'Unharness it (it stays with the party)');
       if (lent) back.textContent = `Return to ${nameOf(lender)}`;
-      return el('li', {}, openLink(id), lent ? el('span', { className: 'muted', textContent: ` (${nameOf(lender)}'s)` }) : '', ed ? back : '');
+      return vrow(id, lent ? `(${nameOf(lender)}'s)` : '', ed ? back : '');
     }));
     if (!v.team.length) team.append(el('li', { className: 'muted', textContent: v.needs.animals ? 'None yet: drag a creature here.' : 'None needed.' }));
     const riders = new Set(p.riders.map((r) => r.id));
@@ -402,11 +407,11 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
 
     const body = [
       el('p', { className: `note${v.ready ? '' : ' warn'}`, textContent: `${needs}. ${status}.` }),
-      el('div', { className: 'row' }, el('strong', { textContent: 'Aboard' }), aboard, ed ? picker('Seat…', seatable, (id) => seat(id, v.id)) : ''),
+      vsection('Aboard', aboard, ed ? picker('Seat…', seatable, (id) => seat(id, v.id)) : ''),
     ];
     // A kind that isn't pulled (a ship) has no team to show.
     if (T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(v.id))].draftAnimals) {
-      body.push(el('div', { className: 'row' }, el('strong', { textContent: 'Draft animals' }), team, ed ? picker('Harness…', animals, (id) => harness(id, v.id)) : ''));
+      body.push(vsection('Draft animals', team, ed ? picker('Harness…', animals, (id) => harness(id, v.id)) : ''));
     }
     if (!owner && ed) body.push(el('p', {}, removeLink(() => tavern.parties.detach(party.id, v.id), 'Take it out of the party')));
     const kindLabel = T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(v.id))].label;
@@ -475,13 +480,8 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
 
     const rows = [];
     for (const [scale, label] of [['overland', 'Overland'], ['exploration', 'Exploration']]) {
-      // The mounted ways' real speeds are the rules' (their party.modes hook, which a page doesn't
-      // see: TM feedback F61): worked out here the same way, from shared/travel.js.
-      const modes = ((movement[scale] && movement[scale].modes) || []).flatMap((m) => {
-        if (scale !== 'overland' || !(m.id in T.MOUNTED_MODES)) return [m];
-        const worked = T.mountedSpeed(p, T.MOUNTED_MODES[m.id], (id) => docs.get(id) ?? null);
-        return worked ? [{ ...m, ...worked }] : [];
-      });
+      // As the server works them out, the rules' party.modes hook included (TM F61).
+      const modes = (movement[scale] && movement[scale].modes) || [];
       if (!modes.length) rows.push([label, 'Not counted', '—', 'No one in the party has a speed here']);
       // The way the party goes: overland, the first mounted way if it's Mounted; else the first offered.
       const goes = scale === 'overland' && isMounted() ? modes.find((m) => m.id.startsWith('mounted')) ?? modes[0] : modes[0];
