@@ -155,8 +155,11 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
   - **Aboard:** seat members and retainers with **Seat…**. A rider whose Default is a vehicle is
     aboard it already. A rider is aboard one vehicle at most.
   - **Draft animals:** drag a creature onto the vehicle, or **Harness…** a creature travelling
-    with the party. One dragged in from outside joins the party as a draft animal. Someone's
-    Default mount can't be harnessed.
+    with the party. One dragged in from outside joins the party as a draft animal.
+  - **Lending a mount:** a rider's mounts have a **Draft** pick: choose a vehicle and the mount
+    pulls it, still theirs. Lending their Default makes their next mount the Default (none left:
+    they walk). **Their own** (or **Return to …** on the vehicle) takes it back, as their Default
+    again if they have none. Picking it as their Default takes it back too.
   - **Ready:** its draft animals are harnessed, its crew is aboard (if anyone is), and no more are
     aboard than it seats. The header says what's missing.
 

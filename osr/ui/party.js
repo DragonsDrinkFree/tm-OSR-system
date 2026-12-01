@@ -9,6 +9,8 @@
 // - XP & Treasure: the GM awards XP to the party's pool (`award-xp`, `unaward-xp`; the pool is the
 //   package store's `xpPool`), then pays the pool and the members' treasure out at once
 //   (`distribute-xp`). The tab previews the split.
+import * as T from '../shared/travel.js'; // who rides what when Mounted
+
 (() => {
   const $ = (id) => document.getElementById(id);
   const SHARES = ['full', '4/5', '3/4', '2/3', '3/5', '1/2', '2/5', '1/3', '1/4', '1/5', 'none'];
@@ -22,9 +24,6 @@
   let watched = '';
   let isGm = false;
   let pool = []; // this party's awards waiting to be distributed
-  /** shared/travel.js (who rides what when Mounted), loaded once; the Travel tab waits for it. */
-  let T = null;
-  import('../shared/travel.js').then((m) => { T = m; if (party) renderTravel().catch((e) => say(String(e.message || e))); }).catch((e) => say(`Travel couldn't load: ${e.message || e}`));
   /** Member groups the viewer has folded (`retainers:<id>`, `mounts:<id>`); kept across renders. */
   const folded = new Set();
 
@@ -290,6 +289,7 @@
 
   /** Make one of a rider's mounts their Default (null: they go on foot). Core counts the `mount` role. */
   async function setDefault(riderId, actorId) {
+    if (actorId && (osrFlags().teams || {})[actorId]) await harness(actorId, null); // back from the vehicle it pulled
     const old = defaultRide(riderId);
     if (old && old.actorId !== actorId) await tavern.parties.attach(party.id, old.actorId, 'spare', riderId);
     if (actorId) await tavern.parties.attach(party.id, actorId, 'mount', riderId);
@@ -335,6 +335,26 @@
     if (vehicleId) next[animalId] = vehicleId; else delete next[animalId];
     return saveFlags({ teams: next });
   };
+  /**
+   * Lend one of a rider's mounts to a vehicle as a draft animal: it stays theirs (their spare), so
+   * they can reclaim it. If it was their Default, their next mount becomes it.
+   */
+  async function lendAsDraft(riderId, animalId, vehicleId) {
+    if (defaultRide(riderId)?.actorId === animalId) {
+      const next = ridesOf(riderId).find((c) => c.actorId !== animalId && !(osrFlags().teams || {})[c.actorId] && docs.get(c.actorId)?.type !== 'osr.vehicle');
+      await tavern.parties.attach(party.id, animalId, 'spare', riderId);
+      if (next) await tavern.parties.attach(party.id, next.actorId, 'mount', riderId);
+    }
+    await harness(animalId, vehicleId);
+    say('');
+  }
+  /** Take a lent mount back from its vehicle: their Default again if they're left with none. */
+  async function reclaim(riderId, animalId) {
+    await harness(animalId, null);
+    if (!defaultRide(riderId)) await tavern.parties.attach(party.id, animalId, 'mount', riderId);
+    say('');
+  }
+
   /** A creature dropped on a vehicle: into the party as its draft animal if it isn't with it already, then harnessed. */
   async function addDraft(vehicleId, actorId) {
     if (memberIds().includes(actorId)) return say("A member can't pull a vehicle.");
@@ -368,7 +388,13 @@
     if (!v.aboard.length) aboard.append(el('li', { className: 'muted', textContent: 'No one.' }));
     const seatable = p.riders.filter((r) => !v.aboard.includes(r.id)).map((r) => [r.id, nameOf(r.id)]);
 
-    const team = el('ul', { className: 'chips' }, ...v.team.map((id) => el('li', {}, openLink(id), ed ? removeLink(() => harness(id, null), 'Unharness it (it stays with the party)') : '')));
+    const team = el('ul', { className: 'chips' }, ...v.team.map((id) => {
+      const lender = companionOf(id)?.with; // a rider's mount on loan: reclaimable by them
+      const lent = lender && p.riders.some((r) => r.id === lender);
+      const back = lent ? removeLink(() => reclaim(lender, id), `Give it back to ${nameOf(lender)}`) : removeLink(() => harness(id, null), 'Unharness it (it stays with the party)');
+      if (lent) back.textContent = `Return to ${nameOf(lender)}`;
+      return el('li', {}, openLink(id), lent ? el('span', { className: 'muted', textContent: ` (${nameOf(lender)}'s)` }) : '', ed ? back : '');
+    }));
     if (!v.team.length) team.append(el('li', { className: 'muted', textContent: v.needs.animals ? 'None yet: drag a creature here.' : 'None needed.' }));
     const riders = new Set(p.riders.map((r) => r.id));
     const busy = new Set([...p.riders.map((r) => defaultRide(r.id)?.actorId).filter(Boolean), ...v.team]);
@@ -394,7 +420,18 @@
     const list = ridesOf(id);
     const def = defaultRide(id);
     const table = el('table');
-    table.append(el('thead', { innerHTML: '<tr><th>Default</th><th>Name</th><th>Kind</th><th class="num">Pace</th><th></th></tr>' }));
+    // Vehicles their creatures can pull (a kind that's pulled), for the Draft column.
+    const pulled = p.vehicles.filter((v) => T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(v.id))].draftAnimals && v.id !== id);
+    const teams = osrFlags().teams || {};
+    const draftCell = (c) => {
+      if (docs.get(c.actorId)?.type !== 'osr.creature' || !pulled.length) return cell('—', 'muted');
+      const sel = el('select', { disabled: !ed, title: 'Lend it to a vehicle as a draft animal; Their own takes it back' });
+      sel.append(new Option('Their own', ''), ...pulled.map((v) => new Option(`Pulls ${nameOf(v.id)}`, v.id)));
+      sel.value = teams[c.actorId] && pulled.some((v) => v.id === teams[c.actorId]) ? teams[c.actorId] : '';
+      sel.addEventListener('change', () => guard(sel.value ? lendAsDraft(id, c.actorId, sel.value) : reclaim(id, c.actorId)));
+      return el('td', {}, sel);
+    };
+    table.append(el('thead', { innerHTML: '<tr><th>Default</th><th>Name</th><th>Kind</th><th class="num">Pace</th><th>Draft</th><th></th></tr>' }));
     const body = el('tbody');
     const radio = (actorId) => {
       const r = el('input', { type: 'radio', name: `default-${id}`, checked: def?.actorId === actorId, disabled: !ed, title: 'Ridden when the party travels Mounted' });
@@ -403,7 +440,7 @@
     };
     for (const c of list) {
       body.append(el('tr', {}, el('td', {}, radio(c.actorId)), el('td', {}, openLink(c.actorId)), cell(kindOf(c.actorId) === 'vehicle' ? 'Vehicle' : 'Mount'),
-        cell(overland(docs.get(c.actorId)), 'num'), el('td', {}, ed ? removeLink(() => removeRide(id, c.actorId), 'Take it out of the party') : '')));
+        cell(overland(docs.get(c.actorId)), 'num'), draftCell(c), el('td', {}, ed ? removeLink(() => removeRide(id, c.actorId), 'Take it out of the party') : '')));
     }
     table.append(body);
     const foot = `on foot ${overland(docs.get(id))}`;
@@ -423,7 +460,7 @@
     for (const scale of ['overland', 'exploration']) {
       try { movement[scale] = await tavern.parties.movement(party.id, { scale }); } catch (e) { movement[scale] = null; }
     }
-    if (tick !== travelTick || !T) return; // a newer render started meanwhile, or travel.js isn't in yet
+    if (tick !== travelTick) return; // a newer render started meanwhile
     const ids = memberIds();
     const p = plan();
 
@@ -473,7 +510,7 @@
     if (where === 'retainer' && memberId && ACTOR_TYPES.includes(dropped.type)) return guard(addRetainer(memberId, dropped.id));
     if (where === 'mount' && memberId && (dropped.type === 'osr.creature' || dropped.type === 'osr.vehicle')) return guard(addRide(memberId, dropped.id));
     if (where === 'team' && memberId) {
-      if (T && !T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(memberId))].draftAnimals) return say(`${nameOf(memberId)} isn't pulled by draft animals.`);
+      if (!T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(memberId))].draftAnimals) return say(`${nameOf(memberId)} isn't pulled by draft animals.`);
       if (dropped.type === 'osr.creature') return guard(addDraft(memberId, dropped.id));
       return say('Drop a creature on a vehicle to harness it as a draft animal.');
     }
