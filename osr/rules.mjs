@@ -11,6 +11,7 @@ import {
   poolCost, learnChance, spellSlug, castingEntry, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
 } from './shared/magic.js';
 import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js';
+import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
 import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel } from './shared/currency.js';
@@ -355,19 +356,87 @@ tavern.hooks.before('token.create', (p) => {
   return { ...p, data: { ...p.data, hp: { ...(p.data.hp ?? {}), value: hp, max: hp } } };
 });
 
-// ---- a party splitting: each rider placed on their Default ride (TM ADR 0130) ----
-// The Default ride is the companion in the `mount` role with them (the party sheet's Travel tab).
-// Not in a dungeon (exploration scale): the horses wait outside. Core picks the way (Ride a
-// creature, Drive a vehicle); one that doesn't allow it leaves the rider standing beside it.
-tavern.hooks.before('party.split', (p) => {
-  if (p.scale === 'exploration') return undefined;
-  const placed = new Set(p.placing.map((x) => x.actorId));
-  const rides = (p.party?.data?.companions ?? []).filter((c) => c.role === 'mount' && c.with && placed.has(c.actorId));
-  if (!rides.length) return undefined;
-  const placing = p.placing.map((x) => {
-    const ride = x.riding ? null : rides.find((c) => c.with === x.actorId);
-    return ride ? { ...x, riding: ride.actorId } : x;
+// ---- a party's Mounted state (the party sheet's Travel tab, `flags.osr.mounted`) ----
+// Each rider has a Default mount: the companion in the `mount` role with them. The party travels
+// On foot (the first way offered, so a token placed starts so) or Mounted, on everyone's Default.
+// Switching it switches the party's token on every map it stands on; a token placed later starts
+// the way the party travels. The token menu can still pick any way.
+
+const partyMounted = (party) => !!party?.flags?.osr?.mounted;
+/** The mounted way for the way a token goes on foot (B/X miles, Dolmenwood Travel Points, forced). */
+const MOUNTED_WAY = { miles: 'mounted', 'travel-points': 'mounted-tp', forced: 'mounted-forced' };
+
+// The mounted ways, as shared/travel.js works them out: each rider aboard their vehicle (if it's
+// ready), else on their Default mount, else on foot. tavern.json declares them `from: role:mount`
+// so they're offered; this gives them their real speeds. (Core counts this on the server; the
+// map's ruler and token menu show the declared speeds: TM feedback F61.)
+tavern.hooks.before('party.modes', (p) => {
+  if (p.scale !== 'overland' || !p.modes?.some((m) => m.id in MOUNTED_MODES)) return undefined;
+  const getDoc = (id) => { try { return tavern.documents.get(id); } catch { return null; } };
+  const plan = travelPlan(p.party, getDoc);
+  const modes = p.modes.flatMap((m) => {
+    if (!(m.id in MOUNTED_MODES)) return [m];
+    const worked = mountedSpeed(plan, MOUNTED_MODES[m.id], getDoc);
+    return worked ? [{ ...m, ...worked }] : [];
   });
+  return { ...p, modes };
+});
+const isMountedWay = (id) => String(id ?? '').startsWith('mounted');
+
+/** Put one party token the way the party travels: mounted to the like way, else back to its first. */
+function applyMounted(party, mapId, token) {
+  if (!token) return;
+  const now = token.modes?.overland ?? null;
+  if (!partyMounted(party)) {
+    // A mounted forced march becomes one on foot; otherwise back to the first way (a vehicle, or on foot).
+    if (isMountedWay(now)) {
+      const offered = now === 'mounted-forced' ? (tavern.parties.movement(party.id, { scale: 'overland' })?.modes ?? []).map((m) => m.id) : [];
+      tavern.maps.setMode(mapId, token.id, offered.includes('forced') ? 'forced' : null, { scale: 'overland' });
+    }
+    return;
+  }
+  if (isMountedWay(now)) return;
+  const offered = (tavern.parties.movement(party.id, { scale: 'overland' })?.modes ?? []).map((m) => m.id);
+  const want = [MOUNTED_WAY[now ?? offered[0]], ...offered.filter(isMountedWay)].find((id) => id && offered.includes(id));
+  if (want) tavern.maps.setMode(mapId, token.id, want, { scale: 'overland' });
+}
+
+/** Every map the party's token stands on. */
+function partyTokens(party) {
+  const out = [];
+  for (const m of tavern.documents.list({ type: 'core.map' })) {
+    let token = null;
+    try { token = tavern.parties.tokenOn(m.id, party.id); } catch { token = null; }
+    if (token) out.push([m.id, token]);
+  }
+  return out;
+}
+
+tavern.hooks.on('document.updated', ({ doc, previous }) => {
+  if (doc?.type !== 'core.party' || partyMounted(doc) === partyMounted(previous)) return;
+  for (const [mapId, token] of partyTokens(doc)) {
+    try { applyMounted(doc, mapId, token); } catch (e) { console.warn(`osr: couldn't switch ${doc.name}'s token on ${mapId}: ${e?.message ?? e}`); }
+  }
+});
+tavern.hooks.on('token.created', ({ mapId, token }) => {
+  if (!token?.actorId || token.baseActorId) return;
+  const party = tavern.documents.get(token.actorId);
+  if (party?.type !== 'core.party' || !partyMounted(party)) return;
+  try { applyMounted(party, mapId, token); } catch { /* it starts on foot: the token menu can switch it */ }
+});
+
+// ---- a party splitting: each rider placed on their Default mount, if the party is Mounted (TM ADR 0130) ----
+// Not in a dungeon (exploration scale): the horses wait outside. Core picks the way (Ride a
+// creature, Drive a vehicle); one that doesn't allow it leaves the rider standing beside it. On
+// foot, everyone is placed on foot with their mounts beside them.
+tavern.hooks.before('party.split', (p) => {
+  if (p.scale === 'exploration' || !partyMounted(p.party)) return undefined;
+  const placed = new Set(p.placing.map((x) => x.actorId));
+  // Aboard a ready vehicle, else on their Default mount (shared/travel.js); their draft animals stand by.
+  const plan = travelPlan(p.party, (id) => { try { return tavern.documents.get(id); } catch { return null; } });
+  const rideOf = new Map(plan.riders.filter((r) => r.ride !== 'foot' && placed.has(r.actorId)).map((r) => [r.id, r.actorId]));
+  if (!rideOf.size) return undefined;
+  const placing = p.placing.map((x) => (!x.riding && rideOf.has(x.actorId) ? { ...x, riding: rideOf.get(x.actorId) } : x));
   return { ...p, placing };
 });
 
@@ -1019,7 +1088,7 @@ tavern.actions.register('distribute-xp', (ctx) => {
   return distributeXp(party);
 });
 
-// ---- creature and vehicle (kept from the first pass until they get sheets like the character's) ----
+// ---- creature and vehicle rolls and derived values (their sheets: ui/creature.js, ui/vehicle.js) ----
 tavern.rolls.register('damage', (doc, ctx) => {
   const row = doc.data.attacks?.[ctx.row ?? 0];
   return { formula: row?.attackDamage || '1d6', label: `${row?.attackName || 'Attack'} damage` };
@@ -1608,9 +1677,10 @@ tavern.actions.register('creature-save', (ctx) => {
   );
 });
 
-/** Roll the creature's hit points from its HP dice, and set its current and maximum to them. */
+/** Roll a creature's or vehicle's hit points from its HP dice, and set its current and maximum to them. */
 tavern.actions.register('creature-hp', (ctx) => {
-  const actor = creatureOf(ctx);
+  const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
+  if (actor?.type !== 'osr.creature' && actor?.type !== 'osr.vehicle') throw new Error('This is for creatures and vehicles.');
   const formula = String(actor.data.hpDice || '1d8').trim();
   const result = rolledCard({ title: 'Hit points', subtitle: `${actor.name} · ${formula}` }, [{ formula, label: 'Hit points' }]);
   const hp = Math.max(1, result.totals[0] || 1);

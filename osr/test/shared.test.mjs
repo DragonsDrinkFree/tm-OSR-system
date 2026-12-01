@@ -12,6 +12,7 @@ import {
   formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine } from '../shared/movement.js';
+import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
@@ -321,6 +322,47 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   ];
   eq('coins weigh a coin: pounds', Math.round(carriedWeight('pc', items, coinWeightOf({ weightUnit: 'lb' })) * 100) / 100, 9);
   eq('coins weigh a coin: coins', carriedWeight('pc', items, coinWeightOf({ weightUnit: 'cn' })), 81);
+}
+
+{
+  // Travelling Mounted: A and B on horses, C and D in the wagon, F on foot.
+  const sp = (miles) => ({ derived: { speeds: { rules: 'bx', miles, forcedMarch: Math.floor(miles * 1.5), travelPoints: 0 } } });
+  const docs = {
+    a: { type: 'osr.character', ...sp(24) }, b: { type: 'osr.character', ...sp(24) }, c: { type: 'osr.character', ...sp(24) },
+    d: { type: 'osr.character', ...sp(18) }, f: { type: 'osr.character', ...sp(12) },
+    h1: { type: 'osr.creature', ...sp(48) }, h2: { type: 'osr.creature', ...sp(36) },
+    wagon: { type: 'osr.vehicle', data: { crew: 1, passengers: 3, draftAnimals: 2 }, ...sp(18) },
+    m1: { type: 'osr.creature', ...sp(24) }, m2: { type: 'osr.creature', ...sp(24) },
+  };
+  const get = (id) => docs[id] ?? null;
+  const party = (teams, extra = {}) => ({
+    data: { members: ['a', 'b', 'c', 'd', 'f'], companions: [
+      { actorId: 'h1', role: 'mount', with: 'a' }, { actorId: 'h2', role: 'mount', with: 'b' },
+      { actorId: 'wagon', role: 'vehicle' }, { actorId: 'm1', role: 'draft' }, { actorId: 'm2', role: 'spare', with: 'c' },
+    ] },
+    flags: { osr: { mounted: true, aboard: { c: 'wagon', d: 'wagon' }, teams, ...extra } },
+  });
+  eq('vehicle needs: counts, old text too', [vehicleNeeds(docs.wagon), vehicleNeeds({ data: { animals: '2 mules' } }).animals], [{ crew: 1, passengers: 3, animals: 2 }, 2]);
+  let plan = travelPlan(party({ m1: 'wagon' }), get);
+  eq('one draft animal short: the wagon is not ready', plan.vehicles[0].problems, ['needs 2 draft animals (has 1)']);
+  eq('not ready: C and D walk', plan.riders.map((r) => r.ride), ['mount', 'mount', 'foot', 'foot', 'foot']);
+  plan = travelPlan(party({ m1: 'wagon', m2: 'wagon' }), get);
+  eq('two harnessed: ready', [plan.vehicles[0].ready, plan.vehicles[0].aboard, plan.vehicles[0].team], [true, ['c', 'd'], ['m1', 'm2']]);
+  eq('each rides their own', plan.riders.map((r) => r.actorId), ['h1', 'h2', 'wagon', 'wagon', 'f']);
+  const mounted = mountedSpeed(plan, 'miles', get);
+  eq('F on foot holds the party to 12', [mounted.speed, mounted.limiting], [12, 'f']);
+  eq('sources name who rides', mounted.sources.slice(0, 3), [{ actorId: 'h1', speed: 48, for: 'a' }, { actorId: 'h2', speed: 36, for: 'b' }, { actorId: 'wagon', speed: 18, for: 'c' }]);
+  const fRides = { ...party({ m1: 'wagon', m2: 'wagon' }), data: { ...party({}).data, companions: [...party({}).data.companions, { actorId: 'h3', role: 'mount', with: 'f' }] } };
+  docs.h3 = { type: 'osr.creature', ...sp(36) };
+  eq('F mounted too: the wagon is slowest', mountedSpeed(travelPlan(fRides, get), 'miles', get).speed, 18);
+  eq('a wagon cannot force-march', mountedSpeed(travelPlan(fRides, get), 'forcedMarch', get).speed, 18);
+  eq("someone's Default mount can't be harnessed", travelPlan(party({ m1: 'wagon', h1: 'wagon' }), get).vehicles[0].team, ['m1']);
+  const crowd = travelPlan({ ...party({ m1: 'wagon', m2: 'wagon' }), flags: { osr: { aboard: { a: 'wagon', b: 'wagon', c: 'wagon', d: 'wagon', f: 'wagon' }, teams: { m1: 'wagon', m2: 'wagon' } } } }, get);
+  eq('over its seats', crowd.vehicles[0].problems, ['seats 4 (5 aboard)']);
+  eq('a ship needs no draft animals', [vehicleNeeds({ data: { kind: 'ship', draftAnimals: 2, crew: 3 } }), vehicleKindOf({ data: { kind: 'zeppelin' } })], [{ crew: 3, passengers: 0, animals: 0 }, 'wagon']);
+  docs.wagon = { ...docs.wagon, data: { ...docs.wagon.data, kind: 'ship' } };
+  eq('a ship with no team is ready', travelPlan(party({}), get).vehicles[0].ready, true);
+  eq('nobody has a speed: null', mountedSpeed(travelPlan(party({}), (id) => (id === 'f' ? { derived: { speeds: { miles: 0 } } } : get(id))), 'miles', (id) => (id === 'f' ? { derived: { speeds: { miles: 0 } } } : get(id))), null);
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

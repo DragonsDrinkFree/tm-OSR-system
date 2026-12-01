@@ -4,8 +4,8 @@
 //   or `spare` (their other mounts and vehicles). They aren't members, so the main party is the
 //   members alone. Roles are declared in tavern.json `party.roles`; travel in `movement.party`.
 // - What the party's companions mean to the game is kept in the party's own flags (`flags.osr`):
-//   `retainers` (each retainer's XP and loot share) and `rides` (whether a
-//   mount or vehicle is a Mount or a Vehicle).
+//   `retainers` (each retainer's XP and loot share), `mounted` (On foot or Mounted), `aboard`
+//   (rider → the vehicle they're seated in) and `teams` (draft animal → the vehicle it pulls).
 // - XP & Treasure: the GM awards XP to the party's pool (`award-xp`, `unaward-xp`; the pool is the
 //   package store's `xpPool`), then pays the pool and the members' treasure out at once
 //   (`distribute-xp`). The tab previews the split.
@@ -22,6 +22,9 @@
   let watched = '';
   let isGm = false;
   let pool = []; // this party's awards waiting to be distributed
+  /** shared/travel.js (who rides what when Mounted), loaded once; the Travel tab waits for it. */
+  let T = null;
+  import('../shared/travel.js').then((m) => { T = m; if (party) renderTravel().catch((e) => say(String(e.message || e))); }).catch((e) => say(`Travel couldn't load: ${e.message || e}`));
   /** Member groups the viewer has folded (`retainers:<id>`, `mounts:<id>`); kept across renders. */
   const folded = new Set();
 
@@ -31,7 +34,6 @@
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const osrFlags = () => (party && party.flags && party.flags.osr) || {};
   const splits = () => ({ ...(osrFlags().retainers || {}) });
-  const rides = () => ({ ...(osrFlags().rides || {}) });
 
   /** Change the party's `flags.osr`, keeping what's there. */
   const saveFlags = (patch) => tavern.documents.update(party.id, { flags: { osr: { ...osrFlags(), ...patch } } });
@@ -70,7 +72,6 @@
     for (let at = c, hops = 0; at && hops < 9; hops++, at = companionOf(at.with)) if (at.with === memberId) return true;
     return false;
   });
-  const vehicles = () => companions().filter((c) => c.role === 'vehicle' && !c.with);
   const nameOf = (id) => docs.get(id)?.name ?? '(not visible)';
   /** Marked a retainer before retainers were companions: still a member, flagged in the split table. */
   const legacyRetainers = () => memberIds().filter((id) => splits()[id]?.retainer);
@@ -78,8 +79,8 @@
   const isRetainer = (id) => companionOf(id)?.role === 'retainer' || !!splits()[id]?.retainer;
   const xpShare = (id) => (isRetainer(id) ? VALUE[splits()[id]?.xpShare ?? 'full'] ?? 1 : 1);
   const lootShare = (id) => (isRetainer(id) ? VALUE[splits()[id]?.lootShare ?? 'full'] ?? 1 : 1);
-  /** A ride's kind: as marked, else by what it is (a vehicle's a Vehicle). */
-  const kindOf = (actorId) => rides()[actorId] || (docs.get(actorId)?.type === 'osr.vehicle' ? 'vehicle' : 'mount');
+  /** A ride's kind, by what it is: a vehicle's a Vehicle, anything else a Mount. */
+  const kindOf = (actorId) => (docs.get(actorId)?.type === 'osr.vehicle' ? 'vehicle' : 'mount');
 
   function openLink(id, text = nameOf(id)) {
     const b = el('button', { type: 'button', className: 'link', textContent: text, title: 'Open their sheet' });
@@ -302,8 +303,93 @@
     if (next) await tavern.parties.attach(party.id, next.actorId, 'mount', riderId);
   }
 
+  const isMounted = () => !!osrFlags().mounted;
+  /** Who rides what when Mounted (shared/travel.js), as this viewer sees the actors. */
+  const plan = () => T.travelPlan(party, (id) => docs.get(id) ?? null);
+  const listOf = (names) => (names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(' and '));
+
+  /** The party's On foot / Mounted switch, and who'd hold a Mounted party to walking pace. */
+  function renderMounted(p) {
+    const mounted = isMounted();
+    for (const r of document.querySelectorAll('input[name="party-mounted"]')) { r.checked = r.value === (mounted ? 'mounted' : 'foot'); r.disabled = !party.editable; }
+    const walk = p.riders.filter((r) => r.ride === 'foot');
+    const stuck = walk.filter((r) => r.vehicle).map((r) => nameOf(r.id));
+    const bare = walk.filter((r) => !r.vehicle).map((r) => nameOf(r.id));
+    const why = [bare.length ? `${listOf(bare)} ${bare.length === 1 ? 'has' : 'have'} no mount or seat` : '', stuck.length ? `${listOf(stuck)} ${stuck.length === 1 ? 'is' : 'are'} aboard a vehicle that isn't ready` : ''].filter(Boolean);
+    $('mounted-note').textContent = mounted
+      ? (walk.length ? `${why.join('; ')}: walking, so the party goes at their pace.` : 'Everyone rides: on their Default mount, or aboard a vehicle.')
+      : `Everyone walks.${memberIds().length && !walk.length ? ' Everyone has a mount or a seat for when the party goes Mounted.' : ''}`;
+  }
+
+  // ---- vehicles: who's aboard, and the draft animals that pull them ----
+
+  /** Seat a rider in a vehicle (null: unseat them). */
+  const seat = (riderId, vehicleId) => {
+    const next = { ...(osrFlags().aboard || {}) };
+    if (vehicleId) next[riderId] = vehicleId; else delete next[riderId];
+    return saveFlags({ aboard: next });
+  };
+  /** Harness an animal to a vehicle (null: unharness it). */
+  const harness = (animalId, vehicleId) => {
+    const next = { ...(osrFlags().teams || {}) };
+    if (vehicleId) next[animalId] = vehicleId; else delete next[animalId];
+    return saveFlags({ teams: next });
+  };
+  /** A creature dropped on a vehicle: into the party as its draft animal if it isn't with it already, then harnessed. */
+  async function addDraft(vehicleId, actorId) {
+    if (memberIds().includes(actorId)) return say("A member can't pull a vehicle.");
+    const c = companionOf(actorId);
+    if (c && (c.role === 'retainer' || (c.role === 'mount' && c.with))) return say(`${nameOf(actorId)} is someone's Default mount or a retainer: make another their Default first.`);
+    if (!c) await tavern.parties.attach(party.id, actorId, 'draft');
+    await harness(actorId, vehicleId);
+    say('');
+  }
+
+  /** A pick list that acts on choosing, then goes back to its prompt. */
+  function picker(prompt, options, onPick) {
+    const sel = el('select', { disabled: !party.editable || !options.length });
+    sel.append(new Option(options.length ? prompt : `${prompt} (none)`, ''), ...options.map(([value, text]) => new Option(text, value)));
+    sel.addEventListener('change', () => { const v = sel.value; sel.value = ''; if (v) guard(onPick(v)); });
+    return sel;
+  }
+
+  /** One vehicle: what it needs, who's aboard, its team, and whether it's ready to go. */
+  function vehicleGroup(v, p) {
+    const ed = !!party.editable;
+    const owner = companionOf(v.id)?.with;
+    const flagsAboard = osrFlags().aboard || {};
+    const needs = [v.needs.crew ? `crew ${v.needs.crew}` : '', v.seats ? `seats ${v.seats}` : 'seats any number', v.needs.animals ? `${v.needs.animals} draft animal${v.needs.animals === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+    const status = v.ready ? 'Ready' : `Not ready: ${v.problems.join('; ')}`;
+
+    const aboard = el('ul', { className: 'chips' }, ...v.aboard.map((id) => {
+      const own = flagsAboard[id] !== v.id; // aboard as their Default, not seated
+      return el('li', {}, openLink(id), own ? el('span', { className: 'muted', textContent: ' (their Default)' }) : '', ed && !own ? removeLink(() => seat(id, null), 'Take them off this vehicle') : '');
+    }));
+    if (!v.aboard.length) aboard.append(el('li', { className: 'muted', textContent: 'No one.' }));
+    const seatable = p.riders.filter((r) => !v.aboard.includes(r.id)).map((r) => [r.id, nameOf(r.id)]);
+
+    const team = el('ul', { className: 'chips' }, ...v.team.map((id) => el('li', {}, openLink(id), ed ? removeLink(() => harness(id, null), 'Unharness it (it stays with the party)') : '')));
+    if (!v.team.length) team.append(el('li', { className: 'muted', textContent: v.needs.animals ? 'None yet: drag a creature here.' : 'None needed.' }));
+    const riders = new Set(p.riders.map((r) => r.id));
+    const busy = new Set([...p.riders.map((r) => defaultRide(r.id)?.actorId).filter(Boolean), ...v.team]);
+    const animals = companions().filter((c) => !riders.has(c.actorId) && !busy.has(c.actorId) && docs.get(c.actorId)?.type === 'osr.creature').map((c) => [c.actorId, nameOf(c.actorId)]);
+
+    const body = [
+      el('p', { className: `note${v.ready ? '' : ' warn'}`, textContent: `${needs}. ${status}.` }),
+      el('div', { className: 'row' }, el('strong', { textContent: 'Aboard' }), aboard, ed ? picker('Seat…', seatable, (id) => seat(id, v.id)) : ''),
+    ];
+    // A kind that isn't pulled (a ship) has no team to show.
+    if (T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(v.id))].draftAnimals) {
+      body.push(el('div', { className: 'row' }, el('strong', { textContent: 'Draft animals' }), team, ed ? picker('Harness…', animals, (id) => harness(id, v.id)) : ''));
+    }
+    if (!owner && ed) body.push(el('p', {}, removeLink(() => tavern.parties.detach(party.id, v.id), 'Take it out of the party')));
+    const kindLabel = T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(v.id))].label;
+    const d = memberGroup(`vehicle:${v.id}`, v.id, `team:${v.id}`, `${overland(docs.get(v.id))} · ${v.ready ? 'ready' : 'not ready'}`, body, { sub: `${kindLabel}, ${owner ? `${nameOf(owner)}'s` : "the party's"}` });
+    return d;
+  }
+
   /** A rider's group on the Travel tab: their mounts and vehicles, one of them the Default. */
-  function riderGroup(id, sub) {
+  function riderGroup(id, sub, p) {
     const ed = !!party.editable;
     const list = ridesOf(id);
     const def = defaultRide(id);
@@ -311,21 +397,20 @@
     table.append(el('thead', { innerHTML: '<tr><th>Default</th><th>Name</th><th>Kind</th><th class="num">Pace</th><th></th></tr>' }));
     const body = el('tbody');
     const radio = (actorId) => {
-      const r = el('input', { type: 'radio', name: `default-${id}`, checked: (def?.actorId ?? '') === actorId, disabled: !ed });
-      r.addEventListener('change', () => { if (r.checked) guard(setDefault(id, actorId || null)); });
+      const r = el('input', { type: 'radio', name: `default-${id}`, checked: def?.actorId === actorId, disabled: !ed, title: 'Ridden when the party travels Mounted' });
+      r.addEventListener('change', () => { if (r.checked) guard(setDefault(id, actorId)); });
       return r;
     };
-    body.append(el('tr', {}, el('td', {}, radio('')), cell('On foot'), cell('—', 'muted'), cell(overland(docs.get(id)), 'num'), cell('')));
     for (const c of list) {
-      const kind = el('select', { disabled: !ed });
-      kind.append(new Option('Mount', 'mount'), new Option('Vehicle', 'vehicle'));
-      kind.value = kindOf(c.actorId);
-      kind.addEventListener('change', () => guard(saveFlags({ rides: { ...rides(), [c.actorId]: kind.value } })));
-      body.append(el('tr', {}, el('td', {}, radio(c.actorId)), el('td', {}, openLink(c.actorId)), el('td', {}, kind),
+      body.append(el('tr', {}, el('td', {}, radio(c.actorId)), el('td', {}, openLink(c.actorId)), cell(kindOf(c.actorId) === 'vehicle' ? 'Vehicle' : 'Mount'),
         cell(overland(docs.get(c.actorId)), 'num'), el('td', {}, ed ? removeLink(() => removeRide(id, c.actorId), 'Take it out of the party') : '')));
     }
     table.append(body);
-    const extra = def ? `${kindOf(def.actorId) === 'vehicle' ? 'Drives' : 'Rides'} ${nameOf(def.actorId)} (${overland(docs.get(def.actorId))})` : `On foot (${overland(docs.get(id))})`;
+    const foot = `on foot ${overland(docs.get(id))}`;
+    const mine = p.riders.find((r) => r.id === id);
+    const extra = mine?.vehicle
+      ? `Aboard ${nameOf(mine.vehicle)}${mine.ride === 'foot' ? " (not ready: walks)" : ` (${overland(docs.get(mine.vehicle))})`} · ${foot}`
+      : def ? `Default: ${nameOf(def.actorId)} (${overland(docs.get(def.actorId))}) · ${foot}` : `No mount · ${foot}`;
     return memberGroup(`mounts:${id}`, id, `mount:${id}`, `${extra}${list.length > 1 ? ` · ${list.length} in all` : ''}`,
       list.length ? [table] : [dropHint('Drag a creature or vehicle here to add a mount.')], { sub });
   }
@@ -338,25 +423,32 @@
     for (const scale of ['overland', 'exploration']) {
       try { movement[scale] = await tavern.parties.movement(party.id, { scale }); } catch (e) { movement[scale] = null; }
     }
-    if (tick !== travelTick) return; // a newer render started meanwhile
-    const ed = !!party.editable;
+    if (tick !== travelTick || !T) return; // a newer render started meanwhile, or travel.js isn't in yet
     const ids = memberIds();
+    const p = plan();
 
     // Each member, then each of their retainers, who ride too (tavern.json `who`, TM ADR 0129).
-    $('mounts-groups').replaceChildren(...ids.flatMap((id) => [riderGroup(id),
-      ...retainersOf(id).map((r) => riderGroup(r.actorId, `${nameOf(id)}'s retainer`))]));
+    renderMounted(p);
+    $('mounts-groups').replaceChildren(...ids.flatMap((id) => [riderGroup(id, '', p),
+      ...retainersOf(id).map((r) => riderGroup(r.actorId, `${nameOf(id)}'s retainer`, p))]));
     if (!ids.length) $('mounts-groups').innerHTML = '<p class="muted">No members yet.</p>';
 
-    const vs = vehicles();
-    $('vehicles-body').replaceChildren(...vs.map((v) => el('tr', {}, el('td', {}, openLink(v.actorId)), cell(overland(docs.get(v.actorId)), 'num'),
-      el('td', {}, ed ? removeLink(() => tavern.parties.detach(party.id, v.actorId), 'Take it out of the party') : ''))));
-    if (!vs.length) $('vehicles-body').innerHTML = '<tr><td colspan="3" class="muted">None: the party walks or rides. Drag a vehicle here to add one.</td></tr>';
+    $('vehicles-groups').replaceChildren(...p.vehicles.map((v) => vehicleGroup(v, p)));
+    if (!p.vehicles.length) $('vehicles-groups').innerHTML = '<p class="muted">None: drag a vehicle here to add one to the party (or onto a member\'s header, above, as theirs).</p>';
 
     const rows = [];
     for (const [scale, label] of [['overland', 'Overland'], ['exploration', 'Exploration']]) {
-      const modes = (movement[scale] && movement[scale].modes) || [];
+      // The mounted ways' real speeds are the rules' (their party.modes hook, which a page doesn't
+      // see: TM feedback F61): worked out here the same way, from shared/travel.js.
+      const modes = ((movement[scale] && movement[scale].modes) || []).flatMap((m) => {
+        if (scale !== 'overland' || !(m.id in T.MOUNTED_MODES)) return [m];
+        const worked = T.mountedSpeed(p, T.MOUNTED_MODES[m.id], (id) => docs.get(id) ?? null);
+        return worked ? [{ ...m, ...worked }] : [];
+      });
       if (!modes.length) rows.push([label, 'Not counted', '—', 'No one in the party has a speed here']);
-      modes.forEach((m, i) => rows.push([i ? '' : label, `${m.label}${i ? '' : ' (default)'}`, modeSpeed(scale, m), limitingText(m)]));
+      // The way the party goes: overland, the first mounted way if it's Mounted; else the first offered.
+      const goes = scale === 'overland' && isMounted() ? modes.find((m) => m.id.startsWith('mounted')) ?? modes[0] : modes[0];
+      modes.forEach((m, i) => rows.push([i ? '' : label, `${m.label}${m === goes ? ' (the party\'s)' : ''}`, modeSpeed(scale, m), limitingText(m)]));
     }
     rows.push(['Encounter', 'Members move one by one', '—', '—']);
     $('modes-body').replaceChildren(...rows.map(([a, b, c, d]) => el('tr', {}, cell(a), cell(b), cell(c, 'num'), cell(d))));
@@ -380,9 +472,14 @@
     const [where, memberId] = target.split(':'); // for mounts, the rider: a member or a retainer
     if (where === 'retainer' && memberId && ACTOR_TYPES.includes(dropped.type)) return guard(addRetainer(memberId, dropped.id));
     if (where === 'mount' && memberId && (dropped.type === 'osr.creature' || dropped.type === 'osr.vehicle')) return guard(addRide(memberId, dropped.id));
+    if (where === 'team' && memberId) {
+      if (T && !T.VEHICLE_KINDS[T.vehicleKindOf(docs.get(memberId))].draftAnimals) return say(`${nameOf(memberId)} isn't pulled by draft animals.`);
+      if (dropped.type === 'osr.creature') return guard(addDraft(memberId, dropped.id));
+      return say('Drop a creature on a vehicle to harness it as a draft animal.');
+    }
     if (dropped.type === 'osr.vehicle') return guard(tavern.parties.attach(party.id, dropped.id, 'vehicle'));
     if (ACTOR_TYPES.includes(dropped.type)) return guard(addMember(dropped.id));
-    return say("Drop a character or creature to add them to the party, onto a member's header (Retainers) to make them a retainer, a creature or vehicle onto a member's header (Travel) as their mount, or a vehicle to add it to the party.");
+    return say("Drop a character or creature to add them to the party, onto a member's header (Retainers) to make them a retainer, a creature or vehicle onto a member's header (Travel) as their mount, a creature onto a vehicle as its draft animal, or a vehicle to add it to the party.");
   });
 
   function renderAll() {
@@ -424,6 +521,9 @@
       document.querySelectorAll('nav.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
       for (const id of ['members', 'retainers', 'travel', 'xp', 'activities']) $(id).hidden = id !== b.dataset.tab;
     }));
+  for (const r of document.querySelectorAll('input[name="party-mounted"]')) {
+    r.addEventListener('change', () => { if (r.checked && party) guard(saveFlags({ mounted: r.value === 'mounted' }).then(() => say(''))); });
+  }
   $('award-xp').addEventListener('input', renderXp);
   async function award() {
     const amount = Math.floor(Number($('award-xp').value));

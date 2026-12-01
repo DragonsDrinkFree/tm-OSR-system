@@ -55,51 +55,6 @@
         "share": "together",
         "modes": [
           {
-            "id": "vehicle",
-            "label": "By vehicle",
-            "from": "role:vehicle",
-            "mode": "miles"
-          },
-          {
-            "id": "vehicle-tp",
-            "label": "By vehicle (Travel Points)",
-            "from": "role:vehicle",
-            "mode": "travel-points"
-          },
-          {
-            "id": "mounted",
-            "label": "Mounted",
-            "from": "role:mount",
-            "mode": "miles",
-            "without": "block",
-            "who": [
-              "members",
-              "role:retainer"
-            ]
-          },
-          {
-            "id": "mounted-tp",
-            "label": "Mounted (Travel Points)",
-            "from": "role:mount",
-            "mode": "travel-points",
-            "without": "block",
-            "who": [
-              "members",
-              "role:retainer"
-            ]
-          },
-          {
-            "id": "mounted-forced",
-            "label": "Mounted, forced march",
-            "from": "role:mount",
-            "mode": "forced",
-            "without": "block",
-            "who": [
-              "members",
-              "role:retainer"
-            ]
-          },
-          {
             "id": "miles",
             "label": "On foot",
             "from": "members",
@@ -124,6 +79,39 @@
             "label": "Forced march",
             "from": "members",
             "mode": "forced",
+            "who": [
+              "members",
+              "role:retainer"
+            ]
+          },
+          {
+            "id": "mounted",
+            "label": "Mounted",
+            "from": "role:mount",
+            "mode": "miles",
+            "without": "member",
+            "who": [
+              "members",
+              "role:retainer"
+            ]
+          },
+          {
+            "id": "mounted-tp",
+            "label": "Mounted (Travel Points)",
+            "from": "role:mount",
+            "mode": "travel-points",
+            "without": "member",
+            "who": [
+              "members",
+              "role:retainer"
+            ]
+          },
+          {
+            "id": "mounted-forced",
+            "label": "Mounted, forced march",
+            "from": "role:mount",
+            "mode": "forced",
+            "without": "member",
             "who": [
               "members",
               "role:retainer"
@@ -190,7 +178,13 @@
       },
       {
         "id": "vehicle",
-        "label": "Vehicle",
+        "label": "Vehicle (the party’s)",
+        "of": "party",
+        "split": true
+      },
+      {
+        "id": "draft",
+        "label": "Draft animal",
         "of": "party",
         "split": true
       }
@@ -694,9 +688,11 @@
     "hooks.on:document.created",
     "hooks.on:document.deleted",
     "hooks.on:document.updated",
+    "hooks.on:token.created",
     "hooks.before:token.create",
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
+    "hooks.before:party.modes",
     "hooks.before:party.split",
     "documents.write:osr.coins",
     "hooks.before:currency.mint",
@@ -760,6 +756,25 @@
       "size": {
         "width": 600,
         "height": 760
+      },
+      "minSize": {
+        "width": 480,
+        "height": 420
+      },
+      "header": "full"
+    },
+    {
+      "id": "vehicle",
+      "kind": "sheet",
+      "label": "OSR Vehicle",
+      "types": [
+        "osr.vehicle"
+      ],
+      "entry": "ui/vehicle.html",
+      "drops": true,
+      "size": {
+        "width": 600,
+        "height": 680
       },
       "minSize": {
         "width": 480,
@@ -2067,9 +2082,25 @@
           "label": "Portrait"
         },
         {
+          "key": "kind",
+          "type": "select",
+          "label": "Kind",
+          "options": [
+            {
+              "value": "wagon",
+              "label": "Wagon"
+            },
+            {
+              "value": "ship",
+              "label": "Ship"
+            }
+          ],
+          "default": "wagon"
+        },
+        {
           "key": "vehicleType",
           "type": "text",
-          "label": "Vehicle type",
+          "label": "What it is",
           "max": 60
         },
         {
@@ -2099,14 +2130,6 @@
           "default": 10
         },
         {
-          "key": "speed",
-          "type": "number",
-          "label": "Speed",
-          "integer": true,
-          "min": 0,
-          "default": 40
-        },
-        {
           "key": "cargo",
           "type": "number",
           "label": "Cargo capacity (coins)",
@@ -2117,22 +2140,26 @@
         {
           "key": "passengers",
           "type": "number",
-          "label": "Passengers",
+          "label": "Passengers (besides the crew)",
           "integer": true,
           "min": 0,
           "default": 0
         },
         {
           "key": "crew",
-          "type": "text",
-          "label": "Crew",
-          "max": 100
+          "label": "Crew needed",
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "default": 0
         },
         {
-          "key": "animals",
-          "type": "text",
-          "label": "Draught animals",
-          "max": 100
+          "key": "draftAnimals",
+          "label": "Draft animals needed",
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "default": 0
         },
         {
           "key": "movement",
@@ -2188,6 +2215,9 @@
                     "field": "portrait"
                   },
                   {
+                    "field": "kind"
+                  },
+                  {
                     "field": "vehicleType"
                   },
                   {
@@ -2203,9 +2233,6 @@
                     "field": "ac"
                   },
                   {
-                    "field": "speed"
-                  },
-                  {
                     "field": "cargo"
                   },
                   {
@@ -2215,7 +2242,7 @@
                     "field": "crew"
                   },
                   {
-                    "field": "animals"
+                    "field": "draftAnimals"
                   },
                   {
                     "derived": "cargoLoad"

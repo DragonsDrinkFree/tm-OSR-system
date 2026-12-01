@@ -38,6 +38,10 @@ details.member-group tr.mg-self td { font-style: italic; }
 .legacy { border: 1px dashed var(--border); border-radius: 6px; padding: 4px 10px; margin-bottom: var(--space-2, 8px); }
 /* A retainer's group (Travel): under their employer's, set in. */
 details.member-group.sub-group { margin-left: var(--space-4, 16px); }
+#vehicles-groups details.member-group.sub-group { margin-left: 0; }
+ul.chips { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; margin: 0; padding: 0; }
+ul.chips li { display: inline-flex; gap: 4px; align-items: baseline; }
+.note.warn { color: var(--warning, #b7791f); }
 details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
 
 /* Party sheet, Activities tab (activities.js): sub-tabs, the camp's stages, task zones to drag characters onto. */

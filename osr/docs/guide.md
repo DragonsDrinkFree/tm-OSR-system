@@ -139,14 +139,26 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
 - **Mounts** (Travel tab): each member is a header that folds, with their mounts and vehicles
   under it. Each of their retainers has a header too, set in beneath the member's.
   - **Adding one:** drag a creature or vehicle onto the member's or retainer's header.
-  - **Kind:** mark each one a Mount or a Vehicle.
-  - **Default:** the one they ride, or On foot. Mounted travel counts each rider's Default.
-  - **Split party:** puts each rider on their Default, on an overland or encounter map (see
-    Riding below). Other mounts stand beside their rider. In a dungeon (exploration scale)
-    everyone is placed on foot.
+  - **Default:** the one they ride when the party travels Mounted. The first one added is it;
+    pick another with its radio. Removing it makes the next one the Default.
+  - **On foot or Mounted:** the switch at the top of the tab. See How the party travels below.
+  - **Split party:** when the party is Mounted, puts each rider aboard their vehicle (if it's
+    ready) or on their Default, on an overland or encounter map (see Riding below), with their
+    other mounts and the draft animals beside them. On foot, or in a dungeon (exploration scale),
+    everyone is placed on foot with their mounts beside them.
   - **Leaving:** a retainer's mounts leave with them.
-- **Vehicles** (Travel tab): a wagon, cart or ship the whole party travels by (drag a vehicle
-  onto its list).
+- **Vehicles** (Travel tab): every vehicle travelling with the party, each a header of its own:
+  the party's (drag a vehicle onto the list) and members' (added under their header, as above).
+  - **Needs:** from the vehicle's sheet: **Crew needed**, **Passengers** (besides the crew) and,
+    for a kind that's pulled, **Draft animals needed**. Zero needs none; with no crew or passengers
+    set, it seats any number.
+  - **Aboard:** seat members and retainers with **Seat…**. A rider whose Default is a vehicle is
+    aboard it already. A rider is aboard one vehicle at most.
+  - **Draft animals:** drag a creature onto the vehicle, or **Harness…** a creature travelling
+    with the party. One dragged in from outside joins the party as a draft animal. Someone's
+    Default mount can't be harnessed.
+  - **Ready:** its draft animals are harnessed, its crew is aboard (if anyone is), and no more are
+    aboard than it seats. The header says what's missing.
 
 ### Experience
 
@@ -163,18 +175,34 @@ The **XP & Treasure** tab gathers the party's experience and pays it out when th
   classes on their sheet). The treasure is marked XP awarded and the list of awards is emptied.
 - **Past distributions:** the last ten, with what went into each.
 
+### How the party travels
+
+The Travel tab's switch says whether the party goes **On foot** (the usual) or **Mounted**:
+
+- **On foot:** the party moves at its slowest member's or retainer's walking pace. Their mounts
+  go along, unridden.
+- **Mounted:** each member and retainer goes aboard their vehicle if it's ready, else on their
+  Default mount, else on foot. The party moves at the slowest of them: A and B on horses, C and D
+  in the wagon and F walking goes at F's pace. Whoever walks (no mount or seat, or aboard a vehicle
+  that isn't ready) is named on the tab.
+- **Switching:** the party's token switches on every map it stands on, and a token placed later
+  starts the way the party travels. The token's menu can still choose any way for a while (a
+  forced march, say).
+
 The tab lists how the party's token moves on each scale, and who holds it back. Each way is the
 slowest of those it counts, members and retainers alike, and is offered only when someone has a
 speed for it:
 
 | Scale | Ways (the first offered is the default) |
 |---|---|
-| **Overland** | By vehicle (its vehicles); Mounted and Mounted, forced march (every member's and retainer's Default mount or vehicle, offered only when all of them ride one); On foot and Forced march (the members and retainers). Miles under B/X, Travel Points under Dolmenwood. |
+| **Overland** | On foot and Forced march (the members and retainers); Mounted and Mounted, forced march (each member and retainer by what they ride, as above; a vehicle can't force-march, so its passengers go at its usual pace). Miles under B/X, Travel Points under Dolmenwood. |
 | **Exploration** | Exploring: the slowest member or retainer. |
 | **Encounter** | Not counted for the party: split it and move members one by one. |
 
 Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
-vehicle's speeds are their own sheets' movement; their loads don't slow them yet.
+vehicle's speeds are their own sheets' movement; their loads don't slow them yet. Until core shows
+the rules' worked-out speeds on the map (TM feedback F61), the map's ruler and token menu show the
+Mounted ways by Default mounts alone; the Travel tab and the movement counted are right.
 
 ## Sessions
 
@@ -537,6 +565,26 @@ movement under them, and four tabs.
   on it).
 - **Notes:** behaviour, notes, and GM notes (GMs only).
 - **Effects:** core's effect editor, as on characters.
+
+## The vehicle sheet
+
+A vehicle's sheet looks like a creature's: hit points, AC, crew, passengers, draft animals and
+cargo (carried / capacity) across the top, with its speeds under them. Its tabs:
+
+- **Details:** its **Kind** and what it is ("Covered wagon"), cost, crew and passengers, draft
+  animals, Armour Class and HP dice, and movement.
+- **Cargo:** the items it carries; drop items on the sheet to load them. It says when it's
+  overloaded. Capacity is in coins (shown in pounds when Home Brew weighs in pounds).
+- **Notes.**
+
+The **Kind** says which rules apply:
+
+| Kind | Rules |
+|---|---|
+| **Wagon** (the default) | A cart, wagon or carriage. Needs its draft animals harnessed (party sheet, Travel tab) before it can go. |
+| **Ship** | A boat or ship, worked by its crew. No draft animals. Sailing rules are to come. |
+
+Riders and draft animals are the party's: see Party travel.
 
 ## Hit points for placed creatures
 

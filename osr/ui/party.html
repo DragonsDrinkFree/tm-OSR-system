@@ -33,17 +33,18 @@
       </section>
 
       <section id="travel" role="tabpanel" hidden>
+        <div class="row travel-state" role="radiogroup" aria-label="How the party travels">
+          <strong>The party travels</strong>
+          <label><input type="radio" name="party-mounted" value="foot" /> On foot</label>
+          <label><input type="radio" name="party-mounted" value="mounted" /> Mounted</label>
+        </div>
+        <p class="note" id="mounted-note"></p>
         <h2>Mounts</h2>
         <div id="mounts-groups"></div>
-        <p class="note">Drag a creature or vehicle onto a member's header to add it as theirs, and mark each as a Mount or a Vehicle. The Default one is what they ride: the party's token is offered Mounted travel once every member rides one, at the slowest one's pace. Split party places them all beside their member.</p>
+        <p class="note">Drag a creature or vehicle onto a member's header to add it as theirs, and mark each as a Mount or a Vehicle. Their Default is what they ride when the party travels Mounted; the first one added is it. On foot, everyone walks and their mounts go along.</p>
         <h2>Vehicles</h2>
-        <div data-drop-target="vehicle">
-          <table>
-            <thead><tr><th>Vehicle</th><th class="num">Speed</th><th></th></tr></thead>
-            <tbody id="vehicles-body"></tbody>
-          </table>
-        </div>
-        <p class="note">A wagon, cart or ship the whole party travels by: drag a vehicle onto this list. While it has one, the party's token moves By vehicle (at the slowest one's pace) unless another way is chosen on its token menu.</p>
+        <div data-drop-target="vehicle" id="vehicles-groups"></div>
+        <p class="note">Every vehicle travelling with the party: its own (drag a vehicle here) and members' (added under their header). Seat members and retainers aboard, and harness draft animals (drag a creature onto a vehicle, or pick one the party has). A vehicle is ready once its draft animals are harnessed, its crew is aboard and it isn't over its seats. When the party travels Mounted, whoever is aboard a ready vehicle goes at its pace; aboard one that isn't ready, they walk.</p>
         <h2>How the party's token moves</h2>
         <table>
           <thead><tr><th>Scale</th><th>Way</th><th class="num">Speed</th><th>Held back by</th></tr></thead>
