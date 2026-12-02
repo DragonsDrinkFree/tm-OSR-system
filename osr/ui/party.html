@@ -67,12 +67,27 @@
         </table>
         <h2>To distribute</h2>
         <table>
-          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Gets</th><th class="num">Loot share</th></tr></thead>
+          <thead><tr><th>Name</th><th class="num">Treasure XP</th><th class="num">XP share</th><th class="num">Gets</th><th class="num">Loot share</th><th class="num" id="th-coins" hidden>Coins</th></tr></thead>
           <tbody id="xp-body"></tbody>
-          <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td class="num total" id="t-award">0</td><td></td></tr></tfoot>
+          <tfoot><tr><td class="total">Total</td><td class="num total" id="t-treasure">0</td><td></td><td class="num total" id="t-award">0</td><td></td><td class="num total" id="t-coins" hidden></td></tr></tfoot>
         </table>
+        <div class="row" id="coins-row" hidden>
+          <label title="Pool the coins still earning XP and share them out by loot share as the XP is distributed"><input type="checkbox" id="dist-coins" /> Distribute coins</label>
+          <label>in whole <select id="dist-split"></select></label>
+          <span class="muted" id="coins-sum"></span>
+        </div>
         <div class="row"><button type="button" class="primary" id="distribute" disabled>Distribute XP (GM)</button> <span class="muted" id="t-sum"></span></div>
-        <p class="note">Award XP through play: it waits here, with the party's treasure, until you distribute it (at the end of the session, back in town, whenever suits). Distributing splits the awarded XP and the Treasure XP between the members and their character retainers by share, into each character's Awarded XP (they distribute that to their classes on their sheet), and marks the treasure XP Awarded. Treasure XP counts coins and treasure they carry that still earn XP. Loot share only divides the physical coin.</p>
+        <p class="note">Award XP through play: it waits here, with the party's treasure, until you distribute it (at the end of the session, back in town, whenever suits). Distributing splits the awarded XP and the Treasure XP between the members and their character retainers by share, into each character's Awarded XP (they distribute that to their classes on their sheet), and marks the treasure XP Awarded. Treasure XP counts coins and treasure they carry that still earn XP. With <b>Distribute coins</b>, the coins still earning XP are pooled and shared out by loot share too (members and retainers, creatures included), in whole coins of the size you pick; what doesn't split evenly stays with whoever held it. Gems and jewellery stay where they are: once they're sold, share the money below.</p>
+        <h2>Share coins</h2>
+        <div class="row" id="share-row">
+          <label>From <select id="share-from"></select></label>
+          <label>Amount <input id="share-amount" type="number" min="1" step="1" placeholder="0" /></label>
+          <select id="share-den" aria-label="Coin"></select>
+          <label>in whole <select id="share-split"></select></label>
+          <button type="button" id="share" disabled>Share coins</button>
+        </div>
+        <p class="muted" id="share-preview"></p>
+        <p class="note">Treasure sold after the XP was given (a ring worth 100 gp gives 100 XP, but may sell for 80 gp): whoever holds the money shares it here. Each member and retainer is paid their loot share from that purse, in whole coins of the size you pick; whoever shares keeps their own share and what doesn't split evenly. Anyone can share coins from a character they play.</p>
         <h2>Past distributions</h2>
         <ul id="ledger"></ul>
       </section>

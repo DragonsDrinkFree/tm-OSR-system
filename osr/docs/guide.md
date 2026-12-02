@@ -134,8 +134,9 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
 - **Retainers** (Retainers tab): each member is a header, with their retainers under it.
   - **Adding one:** drag a character or creature onto the member's header.
   - **Not members:** retainers aren't members of the party.
-  - **Shares:** each character retainer takes the XP and loot share set there. Experience goes to
-    the members and their character retainers. A creature retainer earns none.
+  - **Shares:** each retainer takes the XP and loot share set there; members always take a full
+    share. Experience goes to the members and their character retainers (a creature retainer earns
+    none); coins go by loot share to everyone, creatures included.
 - **Mounts** (Travel tab): each member is a header that folds, with their mounts and vehicles
   under it. Each of their retainers has a header too, set in beneath the member's.
   - **Adding one:** drag a creature or vehicle onto the member's or retainer's header.
@@ -176,7 +177,19 @@ The **XP & Treasure** tab gathers the party's experience and pays it out when th
   session, back in town or whenever suits. The total is split between the members and their
   character retainers by share, into each character's Awarded XP (they then distribute it to their
   classes on their sheet). The treasure is marked XP awarded and the list of awards is emptied.
-- **Past distributions:** the last ten, with what went into each.
+  - **Distribute coins:** tick it to share out the coins too. The coins still earning XP on the
+    characters are pooled and split by loot share between the members and retainers, in whole coins
+    of the size you pick (**in whole** gp, sp…). What doesn't split evenly stays with whoever held
+    it. The table's Coins column shows each share before you distribute; the coins move from purse
+    to purse, with change made as needed.
+  - **Gems and jewellery** aren't coins: they give their XP and stay where they are.
+- **Share coins** (anyone, from a character they play; a GM from anyone): for money that arrives
+  after the XP was given, such as treasure sold in town (a ring worth 100 gp gives 100 XP but may
+  sell for 80 gp). Pick who's sharing, the amount and coin, and the coin size to split into. Their
+  purse is checked first; then each other member and retainer is paid their loot share from it, and
+  the one sharing keeps their own share and what doesn't split evenly. The preview shows each share,
+  and the session log and chat get one line saying who got what.
+- **Past distributions:** the last ten, with what went into each (and the coins shared).
 
 ### How the party travels
 

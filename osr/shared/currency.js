@@ -116,6 +116,68 @@ export function mintedData(p) {
   return { ...p?.data, ...COIN_STATES[MINT_STATES[p?.reason] ?? 'found'].data };
 }
 
+// ---- loot shares: coins shared out between a party (the party sheet's XP & Treasure tab) ----
+
+/** A coin stack's worth in the kind's smallest unit (`rates`: denomination → rate); unknown: 0. */
+export const stackValue = (data, rates) => (rates?.[data?.denomination || 'gp'] ?? 0) * Math.max(0, Math.trunc(Number(data?.quantity) || 0));
+
+/**
+ * A value (in the smallest unit) shared out by loot share, in whole coins worth `unit` each: each
+ * person gets floor(coins × their share ÷ all the shares) coins. `people`: [{ id, share }]. What each
+ * gets (`amounts`, by id, in the smallest unit) and what couldn't be split evenly (`left`).
+ */
+export function shareCoins(total, people, unit = 1) {
+  const value = Math.max(0, Math.trunc(Number(total) || 0));
+  const u = Math.max(1, Math.trunc(Number(unit) || 1));
+  const coins = Math.floor(value / u);
+  const share = (p) => Math.max(0, Number(p.share) || 0);
+  const sum = people.reduce((n, p) => n + share(p), 0);
+  const amounts = {};
+  let given = 0;
+  for (const p of people) {
+    const n = sum > 0 ? Math.floor((coins * share(p)) / sum + 1e-9) : 0;
+    amounts[p.id] = n * u;
+    given += n * u;
+  }
+  return { amounts, left: value - given };
+}
+
+/**
+ * Who pays whom, so each holds what they're owed (`held` and `owed`: by id, in the smallest unit).
+ * Those holding more pay those holding less, the biggest first; what's over (left from the split)
+ * stays with whoever holds it. [{ from, to, amount }].
+ */
+export function coinTransfers(held, owed) {
+  const ids = [...new Set([...Object.keys(held ?? {}), ...Object.keys(owed ?? {})])];
+  const diff = (id) => (Number(held?.[id]) || 0) - (Number(owed?.[id]) || 0);
+  const payers = ids.filter((id) => diff(id) > 0).map((id) => ({ id, n: diff(id) })).sort((a, b) => b.n - a.n);
+  const takers = ids.filter((id) => diff(id) < 0).map((id) => ({ id, n: -diff(id) })).sort((a, b) => b.n - a.n);
+  const out = [];
+  for (const t of takers) {
+    for (const p of payers) {
+      if (!t.n) break;
+      const amount = Math.min(p.n, t.n);
+      if (amount <= 0) continue;
+      out.push({ from: p.id, to: t.id, amount });
+      p.n -= amount;
+      t.n -= amount;
+    }
+  }
+  return out;
+}
+
+/**
+ * A value in the smallest unit, as a worth in one denomination (gold, else the biggest): "26.66 gp".
+ * (Which coins it's paid in is core's to choose.) `denoms`: [{ id, rate }].
+ */
+export function valueText(value, denoms, inDen = 'gp') {
+  const v = Math.max(0, Math.trunc(Number(value) || 0));
+  const list = (denoms ?? []).filter((d) => d.rate > 0);
+  if (!list.length) return String(v);
+  const d = list.find((x) => x.id === inDen) ?? list.reduce((a, b) => (b.rate > a.rate ? b : a));
+  return `${Number((v / d.rate).toFixed(4))} ${d.id}`;
+}
+
 // ---- the treasure log (Home Brew ▸ Currency): coins and treasure changing on characters, written to the
 // party's session log so the GM has a record. What's logged is the GM's choice.
 

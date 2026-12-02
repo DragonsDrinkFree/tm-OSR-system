@@ -8,8 +8,10 @@
 //   (rider → the vehicle they're seated in) and `teams` (draft animal → the vehicle it pulls).
 // - XP & Treasure: the GM awards XP to the party's pool (`award-xp`, `unaward-xp`; the pool is the
 //   package store's `xpPool`), then pays the pool and the members' treasure out at once
-//   (`distribute-xp`). The tab previews the split.
+//   (`distribute-xp`, with the coins still earning XP shared by loot share if asked). The tab previews
+//   the split. Share coins (`share-coins`): anyone shares money from a purse they may spend, by loot share.
 import * as T from '../shared/travel.js'; // who rides what when Mounted
+import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; // loot shares, as the rules work them
 
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -24,6 +26,8 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
   let watched = '';
   let isGm = false;
   let pool = []; // this party's awards waiting to be distributed
+  let denoms = []; // core's coins: [{ id, rate }], smallest first
+  const mine = new Map(); // actor id → whether the viewer may spend their coins
   /** Member groups the viewer has folded (`retainers:<id>`, `mounts:<id>`); kept across renders. */
   const folded = new Set();
 
@@ -78,6 +82,18 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
   const isRetainer = (id) => companionOf(id)?.role === 'retainer' || !!splits()[id]?.retainer;
   const xpShare = (id) => (isRetainer(id) ? VALUE[splits()[id]?.xpShare ?? 'full'] ?? 1 : 1);
   const lootShare = (id) => (isRetainer(id) ? VALUE[splits()[id]?.lootShare ?? 'full'] ?? 1 : 1);
+  /** Who shares the loot: members and their retainers, characters or creatures (as the rules count them). */
+  const lootPeople = () => [...new Set([...memberIds(), ...companions().filter((c) => c.role === 'retainer' && memberIds().includes(c.with)).map((c) => c.actorId)])]
+    .map((id) => docs.get(id)).filter((d) => d && ACTOR_TYPES.includes(d.type));
+  const rateOf = (den) => denoms.find((d) => d.id === den)?.rate ?? 0;
+  const coinsValue = (byDen) => Object.entries(byDen || {}).reduce((n, [den, q]) => n + rateOf(den) * (Number(q) || 0), 0);
+  const money = (v) => valueText(v, denoms);
+  /** A coin picker: core's denominations, `chosen` picked; `upTo` leaves out anything bigger. */
+  function fillDenoms(sel, chosen, upTo = Infinity) {
+    const keep = sel.value;
+    sel.replaceChildren(...denoms.filter((d) => d.rate <= upTo).slice().reverse().map((d) => new Option(d.id, d.id)));
+    sel.value = [keep, chosen].find((v) => denoms.some((d) => d.id === v && d.rate <= upTo)) ?? sel.options[0]?.value ?? '';
+  }
   /** A ride's kind, by what it is: a vehicle's a Vehicle, anything else a Mount. */
   const kindOf = (actorId) => (docs.get(actorId)?.type === 'osr.vehicle' ? 'vehicle' : 'mount');
 
@@ -216,6 +232,16 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
     return awarded;
   }
 
+  /** Distribute coins, previewed: the coins still earning XP on the characters, by loot share. */
+  function coinPlan() {
+    if (!$('dist-coins').checked || !denoms.length) return null;
+    const people = lootPeople();
+    const held = Object.fromEntries(people.map((p) => [p.id, p.type === 'osr.character' ? coinsValue(p.derived?.treasure?.owedCoins) : 0]));
+    const found = Object.values(held).reduce((n, v) => n + v, 0);
+    const { amounts, left } = shareCoins(found, people.map((p) => ({ id: p.id, share: lootShare(p.id) })), rateOf($('dist-split').value) || 1);
+    return { people, held, found, amounts, left, moves: coinTransfers(held, amounts).length };
+  }
+
   function renderXp() {
     const awardedXp = renderPool();
     // Members and their character retainers share it.
@@ -223,23 +249,83 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
     const treasure = earners.reduce((n, m) => n + (m.derived?.treasure?.unawardedXp ?? 0), 0);
     const total = treasure + awardedXp;
     const perHead = Math.floor(total / Math.max(1, earners.length));
+    const plan = isGm ? coinPlan() : null;
     let awarded = 0;
-    $('xp-body').replaceChildren(...earners.map((m) => {
+    const row = (m, xpCells) => {
+      const boss = companionOf(m.id)?.with;
+      const tr = el('tr');
+      tr.append(cell(boss ? `${m.name} (${nameOf(boss)}'s retainer)` : m.name), ...xpCells, cell(`${Math.round(lootShare(m.id) * 100)}%`, 'num'));
+      if (plan) {
+        const c = cell(plan.amounts[m.id] ? money(plan.amounts[m.id]) : '—', 'num');
+        if (plan.held[m.id]) c.title = `Holds ${money(plan.held[m.id])} still earning XP`;
+        tr.append(c);
+      }
+      return tr;
+    };
+    const rows = earners.map((m) => {
       const share = xpShare(m.id);
       const award = Math.floor(perHead * share);
       awarded += award;
-      const boss = companionOf(m.id)?.with;
-      const tr = el('tr');
-      tr.append(cell(boss ? `${m.name} (${nameOf(boss)}'s retainer)` : m.name), cell(m.derived?.treasure?.unawardedXp ?? 0, 'num'), cell(`${Math.round(share * 100)}%`, 'num'),
-        cell(award, 'num'), cell(`${Math.round(lootShare(m.id) * 100)}%`, 'num'));
-      return tr;
-    }));
+      return row(m, [cell(m.derived?.treasure?.unawardedXp ?? 0, 'num'), cell(`${Math.round(share * 100)}%`, 'num'), cell(award, 'num')]);
+    });
+    // Creatures (members, retainers) take a loot share of the coins, not XP.
+    if (plan) rows.push(...plan.people.filter((p) => p.type !== 'osr.character').map((p) => row(p, [cell('—', 'muted num'), cell('—', 'muted num'), cell('—', 'muted num')])));
+    $('xp-body').replaceChildren(...rows);
+    $('th-coins').hidden = $('t-coins').hidden = !plan;
+    $('t-coins').textContent = plan ? money(plan.found) : '';
     $('t-treasure').textContent = treasure;
     $('t-award').textContent = awarded;
     $('t-sum').textContent = total > 0 ? `${total} XP: ${awardedXp} awarded, ${treasure} from treasure.` : 'Nothing to distribute.';
+    $('coins-row').hidden = !isGm || !denoms.length;
+    $('coins-sum').textContent = !plan ? '' : plan.found ? `${money(plan.found)} still earning XP: ${plan.moves ? `${plan.moves} payment${plan.moves === 1 ? '' : 's'}` : 'nothing to move'}${plan.left ? `, ${money(plan.left)} doesn't split evenly and stays put` : ''}.` : 'No coins still earning XP.';
     $('award-row').hidden = !isGm;
     $('award').disabled = !isGm || !(Math.floor(Number($('award-xp').value)) > 0);
     $('distribute').disabled = !isGm || earners.length === 0 || total <= 0;
+    renderShare();
+  }
+
+  // ---- Share coins: money from selling treasure, shared out from one purse ----
+  function renderShare() {
+    const people = lootPeople();
+    const from = $('share-from');
+    const can = people.filter((p) => isGm || mine.get(p.id));
+    const keep = from.value;
+    from.replaceChildren(...can.map((p) => new Option(p.name, p.id)));
+    if (can.some((p) => p.id === keep)) from.value = keep;
+    $('share-row').hidden = !denoms.length;
+    if (!denoms.length) { $('share-preview').textContent = ''; return; }
+    if (!$('share-den').options.length) fillDenoms($('share-den'), 'gp');
+    fillDenoms($('share-split'), $('share-den').value, rateOf($('share-den').value));
+    const giver = docs.get(from.value);
+    const n = Math.floor(Number($('share-amount').value));
+    const value = n > 0 ? n * rateOf($('share-den').value) : 0;
+    let note = '';
+    let ok = false;
+    if (!can.length) note = "None of the party's people are yours to share from.";
+    else if (!giver) note = '';
+    else {
+      const has = giver.type === 'osr.character' ? coinsValue(giver.derived?.treasure?.coins) : null;
+      const holds = has === null ? '' : `${giver.name} holds ${money(has)}.`;
+      if (!value) note = holds;
+      else if (has !== null && has < value) note = `${holds} Not enough to share ${n} ${$('share-den').value}.`;
+      else {
+        const { amounts, left } = shareCoins(value, people.map((p) => ({ id: p.id, share: lootShare(p.id) })), rateOf($('share-split').value) || 1);
+        const others = people.filter((p) => p.id !== giver.id && amounts[p.id] > 0);
+        ok = others.length > 0;
+        note = ok ? `${others.map((p) => `${p.name} ${money(amounts[p.id])}`).join(' · ')}; ${giver.name} keeps ${money((amounts[giver.id] ?? 0) + left)}.`
+          : `That doesn't make a whole ${$('share-split').value} each: split it into smaller coins.`;
+      }
+    }
+    $('share-preview').textContent = note;
+    $('share').disabled = !ok;
+  }
+
+  /** Whose coins the viewer may share: theirs (edit or owner), a GM's anyone's. */
+  async function refreshMine(ids) {
+    if (isGm) return;
+    const levels = await Promise.all(ids.map((id) => Promise.resolve(tavern.documents.accessOf?.(id)).catch(() => null)));
+    ids.forEach((id, i) => { const a = levels[i]; mine.set(id, ['edit', 'owner'].includes(typeof a === 'string' ? a : a?.level)); });
+    renderShare();
   }
 
   async function renderLedger() {
@@ -250,7 +336,8 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
       const li = document.createElement('li');
       const why = e.awards ? `${e.treasure} treasure, ${e.monster} awarded${e.awards.length ? `: ${e.awards.map((a) => `${a.xp}${a.label ? ` ${a.label}` : ''}`).join(', ')}` : ''}`
         : e.label || `${e.treasure} treasure, ${e.monster} creatures`;
-      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${why})`;
+      const coins = e.coins?.found ? `; ${e.coins.text} in coins shared` : '';
+      li.textContent = `${new Date(e.at).toLocaleDateString()}: ${e.total} XP (${why})${coins}`;
       return li;
     }));
     if (!ledger.length) list.innerHTML = '<li class="muted">None yet.</li>';
@@ -540,6 +627,7 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
       members = list.filter((d) => d && d.type === 'osr.character' && memberSet.has(d.id));
       renderAll();
     });
+    refreshMine(ids).catch(() => undefined);
   }
 
   tavern.sheet.subscribe((doc) => {
@@ -549,6 +637,14 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
     renderAll();
   });
   tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); }).catch(() => undefined);
+  // Core's coins (the GM's denominations), for the coin pickers and the previews.
+  Promise.resolve(tavern.currency?.kinds?.()).then((kinds) => {
+    const kind = (kinds || []).find((k) => k.id === 'coin');
+    denoms = (kind?.denominations || []).map((d) => ({ id: d.id, rate: Number(d.rate) || 0 })).filter((d) => d.rate > 0);
+    fillDenoms($('dist-split'), 'gp');
+    fillDenoms($('share-den'), 'gp');
+    if (party) renderXp();
+  }).catch(() => undefined);
   // The pool and the ledger change without the party changing: follow them.
   tavern.store.subscribe('xpPool', (v) => { pool = (party && v && Array.isArray(v[party.id]) ? v[party.id] : []); if (party) renderXp(); });
   tavern.store.subscribe('ledger', () => { if (party) renderLedger(); });
@@ -576,12 +672,32 @@ import * as T from '../shared/travel.js'; // who rides what when Mounted
   $('award').addEventListener('click', award);
   for (const id of ['award-xp', 'award-label']) $(id).addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); award(); } });
   $('distribute').addEventListener('click', async () => {
-    if (!(await tavern.ui.confirm(`Distribute ${$('t-sum').textContent} Treasure still earning XP is marked XP Awarded.`, { ok: 'Distribute' }))) return;
+    const coins = $('dist-coins').checked;
+    const plan = coins ? coinPlan() : null;
+    const also = plan?.found ? ` ${money(plan.found)} in coins is shared out by loot share, in whole ${$('dist-split').value}.` : '';
+    if (!(await tavern.ui.confirm(`Distribute ${$('t-sum').textContent} Treasure still earning XP is marked XP Awarded.${also}`, { ok: 'Distribute' }))) return;
     $('distribute').disabled = true;
     try {
-      const r = await tavern.actions.run('distribute-xp', {});
-      say(r && r.error ? r.error : `Distributed ${r.total} XP.`);
+      const r = await tavern.actions.run('distribute-xp', { coins, splitIn: $('dist-split').value });
+      say(r && r.error ? r.error : `Distributed ${r.total} XP.${r.coins?.found ? ` Shared ${r.coins.text} in coins.` : ''}${r.failed?.length ? ` Couldn't move: ${r.failed.join('; ')}` : ''}`);
     } catch (e) { say(String(e.message || e)); }
     renderXp();
+  });
+  for (const id of ['dist-coins', 'dist-split']) $(id).addEventListener('change', renderXp);
+  for (const id of ['share-from', 'share-den', 'share-split']) $(id).addEventListener('change', renderShare);
+  $('share-amount').addEventListener('input', renderShare);
+  $('share').addEventListener('click', async () => {
+    const from = $('share-from').value;
+    const amount = Math.floor(Number($('share-amount').value));
+    const den = $('share-den').value;
+    if (!from || !(amount > 0)) return;
+    if (!(await tavern.ui.confirm(`${nameOf(from)} shares ${amount} ${den} by loot share: ${$('share-preview').textContent}`, { ok: 'Share' }))) return;
+    $('share').disabled = true;
+    try {
+      const r = await tavern.actions.run('share-coins', { from, amount, denomination: den, splitIn: $('share-split').value });
+      if (r && r.error) say(r.error);
+      else { say(`Shared ${amount} ${den}: ${nameOf(from)} keeps ${r.text?.kept ?? ''}.${r.failed?.length ? ` Couldn't move: ${r.failed.join('; ')}` : ''}`); $('share-amount').value = ''; }
+    } catch (e) { say(String(e.message || e)); }
+    renderShare();
   });
 })();

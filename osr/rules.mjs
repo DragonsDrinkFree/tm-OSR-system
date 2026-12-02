@@ -18,7 +18,7 @@ import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js'
 import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
 import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
-import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel } from './shared/currency.js';
+import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -171,6 +171,7 @@ tavern.documents.prepare('osr.character', (doc) => {
   let worth = 0;
   let unawardedXp = 0;
   const coins = {};
+  const owedCoins = {}; // coins still earning XP, by denomination: what Distribute coins shares out
   // Coins are worth their denomination (one Home Brew no longer has: nothing, as core counts them);
   // gems and art their value each.
   const known = new Set(hb.currencies.map((c) => c.key));
@@ -182,8 +183,9 @@ tavern.documents.prepare('osr.character', (doc) => {
     worth += total;
     if (t.data.givesXp !== false && !t.data.xpAwarded) unawardedXp += total;
     if (coin) coins[den] = (coins[den] ?? 0) + (Number(t.data.quantity) || 0);
+    if (coin && coinOwesXp(t.data)) owedCoins[den] = (owedCoins[den] ?? 0) + (Number(t.data.quantity) || 0);
   }
-  out.treasure = { worth: Math.round(worth * 100) / 100, unawardedXp: Math.floor(unawardedXp), coins };
+  out.treasure = { worth: Math.round(worth * 100) / 100, unawardedXp: Math.floor(unawardedXp), coins, owedCoins };
 
   // What the sheet can't see as children: documents nested in containers.
   const direct = new Set(held.filter((i) => i.parentId === doc.id).map((i) => i.id));
@@ -314,7 +316,9 @@ tavern.hooks.on('store.changed', ({ paths }) => {
  * none) become one: the oldest keeps the lot.
  */
 function mergeCoins(parentId) {
-  const stacks = tavern.documents.list({ type: COIN_TYPE, parentId }).map((x) => tavern.documents.get(x.id)).filter(Boolean);
+  let stacks = tavern.documents.list({ type: COIN_TYPE, parentId, data: true }) ?? [];
+  if (stacks.some((x) => !x.data)) stacks = stacks.length ? tavern.documents.getMany(stacks.map((x) => x.id).slice(0, 100)) : [];
+  stacks = stacks.filter(Boolean);
   for (const [keep, ...rest] of mergeableCoins(stacks)) {
     const total = [keep, ...rest].reduce((n, s) => n + (Number(s.data.quantity) || 0), 0);
     // Not news for the treasure log: the same gold, in one stack.
@@ -326,6 +330,12 @@ function mergeCoins(parentId) {
 }
 
 // ---- the treasure log (Home Brew ▸ Currency): coins and treasure changing on characters ----
+/**
+ * Coins the rules move between a party (Distribute coins, Share coins) aren't logged stack by stack,
+ * nor merged as each is marked: the action logs what it did as one line, and merges after.
+ */
+let coinQuiet = 0;
+const coinsQuietly = (fn) => { coinQuiet++; try { return fn(); } finally { coinQuiet--; } };
 /** Changes the rules make themselves (merging), not logged: a stack's id → the quantity it's set to, or 'deleted'. */
 const quietTreasure = new Map();
 /** The character a document is on, however deep (in a pouch in a pack), or null. */
@@ -349,7 +359,7 @@ function changedBy(actor) {
   return { name: m?.name ?? '', player: (m?.role ?? actor.role) === 'player' };
 }
 function logTreasure(kind, { actor, doc, previous }) {
-  if (!doc || (doc.type !== COIN_TYPE && doc.type !== 'osr.treasure')) return;
+  if (coinQuiet || !doc || (doc.type !== COIN_TYPE && doc.type !== 'osr.treasure')) return;
   const quiet = quietTreasure.get(doc.id);
   if (quiet !== undefined && (quiet === 'deleted' ? kind === 'deleted' : Number(doc.data?.quantity) === quiet)) { quietTreasure.delete(doc.id); return; }
   const hb = homebrew();
@@ -1231,7 +1241,7 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
     return;
   }
   // Coins whose XP was given (the party's award, or the GM's tick): they join the No XP gold.
-  if (doc.type === COIN_TYPE && (doc.data?.xpAwarded !== previous?.data?.xpAwarded || doc.data?.givesXp !== previous?.data?.givesXp)) { mergeCoins(doc.parentId); return; }
+  if (doc.type === COIN_TYPE && (doc.data?.xpAwarded !== previous?.data?.xpAwarded || doc.data?.givesXp !== previous?.data?.givesXp)) { if (!coinQuiet) mergeCoins(doc.parentId); return; }
   // A template's level changed, in a class or ancestry a character has.
   if (doc.type === 'osr.ability' && doc.data?.grantLevel !== previous?.data?.grantLevel) {
     const holder = tavern.documents.get(doc.parentId);
@@ -1362,24 +1372,72 @@ export function splitXp(total, members) {
 }
 
 /**
- * Who shares a party's XP: its character members, and the character retainers travelling with them
- * (companions in the `retainer` role, of a member still in it). Retainers take their shares from
- * the party sheet (`flags.osr.retainers`); so does a member still marked `retainer` there, from
- * before retainers were companions.
+ * Who shares a party's XP and loot: its members, and the retainers travelling with them (companions
+ * in the `retainer` role, of a member still in it), characters or creatures. Retainers take their
+ * shares from the party sheet (`flags.osr.retainers`); so does a member still marked `retainer`
+ * there, from before retainers were companions. One read, however many.
  */
-function partyMembers(party) {
+function partyPeople(party) {
   const splits = party.flags?.osr?.retainers ?? {};
   const memberIds = party.data.members ?? [];
   const retainerIds = (party.data.companions ?? []).filter((c) => c.role === 'retainer' && memberIds.includes(c.with)).map((c) => c.actorId);
   const hired = new Set(retainerIds);
-  return [...new Set([...memberIds, ...retainerIds])].map((id) => tavern.documents.get(id)).filter((a) => a && a.type === 'osr.character').map((a) => {
+  const ids = [...new Set([...memberIds, ...retainerIds])].slice(0, 100);
+  return (ids.length ? tavern.documents.getMany(ids) : []).filter((a) => a && (a.type === 'osr.character' || a.type === 'osr.creature')).map((a) => {
     const retainer = hired.has(a.id) || (splits[a.id]?.retainer ?? false);
     return {
-      id: a.id, name: a.name, retainer,
+      id: a.id, name: a.name, character: a.type === 'osr.character', retainer,
       xpShare: retainer ? shareOf(splits[a.id]?.xpShare) : 1, lootShare: retainer ? shareOf(splits[a.id]?.lootShare) : 1,
       treasureXp: a.derived?.treasure?.unawardedXp ?? 0,
     };
   });
+}
+
+// ---- loot: coins shared out by loot share ----
+
+/** Core's coins (the GM's denominations): smallest first, each one's rate in the smallest. */
+function coinKind() {
+  let kind = null;
+  try { kind = tavern.currency.kinds().find((k) => k.id === COIN_KIND) ?? null; } catch { kind = null; }
+  const denoms = (kind?.denominations ?? []).map((d) => ({ id: d.id, rate: Number(d.rate) || 0 })).filter((d) => d.rate > 0);
+  return { denoms, rates: Object.fromEntries(denoms.map((d) => [d.id, d.rate])), base: denoms[0]?.id ?? null };
+}
+/** The whole coin to split down to: the one asked for, else gold, else the smallest. */
+const splitDen = (kind, den) => (kind.rates[den] ? den : kind.rates.gp ? 'gp' : kind.base);
+
+/**
+ * The coins still earning XP on a party's characters, pooled and shared out by loot share in whole
+ * coins of `splitIn`: who holds what (`held`), who's owed what (`amounts`), and who pays whom. What
+ * can't be split evenly stays with whoever holds it.
+ */
+function planCoins(people, heldOf, kind, splitIn) {
+  const held = {};
+  for (const p of people) held[p.id] = p.character ? heldOf(p.id).filter((d) => d.type === COIN_TYPE && coinOwesXp(d.data)).reduce((n, d) => n + stackValue(d.data, kind.rates), 0) : 0;
+  const found = Object.values(held).reduce((n, v) => n + v, 0);
+  const den = splitDen(kind, splitIn);
+  const { amounts, left } = shareCoins(found, people.map((p) => ({ id: p.id, share: p.lootShare })), kind.rates[den] ?? 1);
+  return { found, held, amounts, left, splitIn: den, transfers: coinTransfers(held, amounts) };
+}
+
+/** Pay each move (in the smallest unit; core makes change), quietly. The moves that failed, saying why. */
+function payMoves(moves, kind, nameOf) {
+  const failed = [];
+  coinsQuietly(() => {
+    for (const m of moves) {
+      try { tavern.currency.pay(m.from, m.amount, kind.base, { to: m.to }); m.paid = true; }
+      catch (e) { failed.push(`${valueText(m.amount, kind.denoms)} from ${nameOf(m.from)} to ${nameOf(m.to)}: ${e?.message ?? e}`); }
+    }
+  });
+  return failed;
+}
+
+/** Whether a member may spend an actor's coins: a GM, or someone who can edit them. */
+function maySpend(ctx, actorId) {
+  if (ctx.user.role === 'gm') return true;
+  let a = null;
+  try { a = tavern.documents.accessOf(actorId, ctx.user.id); } catch { a = null; }
+  const level = typeof a === 'string' ? a : a?.[ctx.user.id];
+  return level === 'edit' || level === 'owner';
 }
 
 // ---- the party's XP pool: the GM awards XP through play (the party sheet, `@xp`); it waits there,
@@ -1398,10 +1456,13 @@ function setXpPool(partyId, list) {
 
 tavern.actions.register('preview-xp', (ctx) => {
   if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
-  const members = partyMembers(ctx.doc);
+  const people = partyPeople(ctx.doc);
+  const members = people.filter((p) => p.character);
   const treasure = members.reduce((n, m) => n + m.treasureXp, 0);
   const awarded = xpPool(ctx.doc.id).reduce((n, e) => n + e.xp, 0);
-  return { treasure, awarded, total: treasure + awarded, split: splitXp(treasure + awarded, members), members };
+  const kind = ctx.args?.coins ? coinKind() : null;
+  const coins = kind?.base ? planCoins(people, heldAll, kind, ctx.args.splitIn) : null;
+  return { treasure, awarded, total: treasure + awarded, split: splitXp(treasure + awarded, members), members, ...(coins ? { coins } : {}) };
 });
 
 // ---- sessions (TM ADR 0141): each party plays its own; what happens goes in its session's log ----
@@ -1452,8 +1513,9 @@ function poolXp(party, amount, label = '') {
  * share into each character's Awarded XP. The treasure is marked XP Awarded and the pool emptied.
  * Logged in the ledger and the session log.
  */
-function distributeXp(party) {
-  const members = partyMembers(party);
+function distributeXp(party, opts = {}) {
+  const people = partyPeople(party);
+  const members = people.filter((p) => p.character);
   if (!members.length) return { error: 'The party has no characters.' };
   const awards = xpPool(party.id);
   const awarded = awards.reduce((n, e) => n + e.xp, 0);
@@ -1461,24 +1523,85 @@ function distributeXp(party) {
   const total = treasure + awarded;
   if (total <= 0) return { error: 'There is no XP to distribute.' };
   const split = splitXp(total, members);
-  for (const s of split) tavern.documents.update(s.id, [{ op: 'inc', path: 'xp.pending', by: s.xp }]);
-  // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again.
-  let marked = 0;
-  for (const doc of members.flatMap((m) => [...heldDocs(m.id, 'osr.treasure'), ...heldDocs(m.id, COIN_TYPE)])) {
-    // (A coin stack marked may merge into another as it's marked: one already gone is skipped.)
-    if (doc.data.givesXp !== false && !doc.data.xpAwarded && tavern.documents.get(doc.id)) { tavern.documents.update(doc.id, [{ op: 'set', path: 'xpAwarded', value: true }]); marked++; }
-  }
+  // What each carries (a read each), for the marking and the coins.
+  const carried = new Map(people.map((p) => [p.id, heldAll(p.id)]));
+  const heldOf = (id) => carried.get(id) ?? [];
+  const kind = opts.coins ? coinKind() : null;
+  const coins = kind?.base ? planCoins(people, heldOf, kind, opts.splitIn) : null;
+  const text = (v) => valueText(v, kind?.denoms ?? []);
+  const gains = split.filter((s) => s.xp > 0);
+  if (gains.length) tavern.documents.updateMany(gains.map((s) => ({ id: s.id, change: [{ op: 'inc', path: 'xp.pending', by: s.xp }] })));
+  // The treasure has been paid out as XP: mark it XP Awarded, so it isn't counted again. Coins on a
+  // creature retainer too, when the coins are shared out (they've had their share of the pool).
+  const marks = people.flatMap((p) => heldOf(p.id).filter((d) => (d.type === 'osr.treasure' ? p.character : d.type === COIN_TYPE && (p.character || !!coins))
+    && d.data.givesXp !== false && !d.data.xpAwarded));
+  const nameOf = (id) => people.find((p) => p.id === id)?.name ?? 'someone';
+  let failed = [];
+  coinsQuietly(() => {
+    for (let i = 0; i < marks.length; i += 100) tavern.documents.updateMany(marks.slice(i, i + 100).map((d) => ({ id: d.id, change: [{ op: 'set', path: 'xpAwarded', value: true }] })));
+    // Marked first, so whatever coins move are No XP already.
+    if (coins) failed = payMoves(coins.transfers, kind, nameOf);
+  });
+  // Marked coins join the No XP gold beside them.
+  for (const parentId of new Set(marks.filter((d) => d.type === COIN_TYPE).map((d) => d.parentId))) { try { mergeCoins(parentId); } catch { /* they stay two stacks */ } }
   setXpPool(party.id, []);
+  const coinSplit = coins ? people.filter((p) => coins.amounts[p.id] > 0).map((p) => ({ id: p.id, name: p.name, amount: coins.amounts[p.id] })) : [];
+  const coinText = !coins ? '' : coins.found > 0
+    ? ` Coins shared (${text(coins.found)}): ${coinSplit.map((c) => `${c.name} ${text(c.amount)}`).join(' · ')}${coins.left ? `; ${text(coins.left)} stayed with whoever held it` : ''}.`
+    : ' There were no coins still earning XP to share.';
   // The session log (TM ADR 0141): this party's session being played (Active, else Prep).
   const logged = logToSession(`**Experience distributed:** ${total} XP (${treasure} from treasure, ${awarded} awarded). `
-    + split.map((s) => `${s.name} ${s.xp}`).join(' · '), ['xp', ...split.map((s) => characterTag(s.name))], party.id);
+    + split.map((s) => `${s.name} ${s.xp}`).join(' · ') + coinText, ['xp', ...split.map((s) => characterTag(s.name))], party.id);
   // `monster` is the awarded XP (named so before the pool, when it was creatures' XP).
-  const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster: awarded, total, split, marked, awards };
+  const entry = { at: Date.now(), session: logged?.sessionId ?? partySession(party.id)?.id ?? null, treasure, monster: awarded, total, split, marked: marks.length, awards,
+    ...(coins ? { coins: { found: coins.found, text: text(coins.found), splitIn: coins.splitIn, split: coinSplit.map((c) => ({ ...c, text: text(c.amount) })), left: coins.left } } : {}) };
   // By party, inside the area: a party's id isn't always a store key (core allows letters, digits, _).
   const all = tavern.store.get('ledger') ?? {};
   tavern.store.set('ledger', { ...all, [party.id]: [...(all[party.id] ?? []), entry].slice(-100) });
-  tavern.chat.card({ title: 'Experience distributed', subtitle: `${total} XP: ${treasure} from treasure, ${awarded} awarded.`, rows: split.map((s) => ({ label: s.name, value: `${s.xp} XP` })) });
-  return entry;
+  const coinOf = (id) => (coins?.amounts[id] > 0 ? ` · ${text(coins.amounts[id])}` : '');
+  const rows = [...split.map((s) => ({ label: s.name, value: `${s.xp} XP${coinOf(s.id)}` })),
+    ...people.filter((p) => !p.character && coins?.amounts[p.id] > 0).map((p) => ({ label: p.name, value: text(coins.amounts[p.id]) })),
+    ...failed.map((f) => ({ label: "Couldn't move", value: f }))];
+  tavern.chat.card({ title: 'Experience distributed', subtitle: `${total} XP: ${treasure} from treasure, ${awarded} awarded.${coins?.found ? ` ${text(coins.found)} in coins shared out.` : ''}`, rows });
+  return { ...entry, ...(failed.length ? { failed } : {}) };
+}
+
+/**
+ * One of a party's people shares coins out by loot share (money from selling treasure, say): `amount`
+ * of `denomination` from their purse, in whole coins of `splitIn` (else that denomination). Each
+ * other member and retainer is paid their share; the one sharing keeps theirs and what's left over.
+ */
+function shareOut(party, ctx) {
+  const people = partyPeople(party);
+  const from = people.find((p) => p.id === String(ctx.args?.from ?? ''));
+  if (!from) return { error: 'Share coins from a member or retainer of this party.' };
+  if (!maySpend(ctx, from.id)) return { error: `You can't spend ${from.name}'s coins.` };
+  const kind = coinKind();
+  if (!kind.base) return { error: 'There are no coins set up (Home Brew > Currency).' };
+  const den = String(ctx.args?.denomination ?? 'gp');
+  if (!kind.rates[den]) return { error: `There's no ${den} coin.` };
+  const n = Math.floor(Number(ctx.args?.amount) || 0);
+  if (n <= 0) return { error: 'Share an amount above 0.' };
+  if (n > 1e9) return { error: 'That is more than anyone carries.' };
+  const value = n * kind.rates[den];
+  let has = 0;
+  try { has = tavern.currency.purse(from.id)?.kinds?.[COIN_KIND]?.total ?? 0; } catch { has = 0; }
+  const text = (v) => valueText(v, kind.denoms);
+  if (has < value) return { error: `${from.name} holds ${text(has)} in coins, less than ${n} ${den}.` };
+  if (!people.some((p) => p.id !== from.id && p.lootShare > 0)) return { error: 'There is no one to share with.' };
+  const splitIn = kind.rates[ctx.args?.splitIn] ? String(ctx.args.splitIn) : den;
+  const { amounts, left } = shareCoins(value, people.map((p) => ({ id: p.id, share: p.lootShare })), kind.rates[splitIn]);
+  const moves = people.filter((p) => p.id !== from.id && amounts[p.id] > 0).map((p) => ({ from: from.id, to: p.id, amount: amounts[p.id] }));
+  if (!moves.length) return { error: `${n} ${den} doesn't make a whole ${splitIn} each: split it down to smaller coins.` };
+  const nameOf = (id) => people.find((p) => p.id === id)?.name ?? 'someone';
+  const failed = payMoves(moves, kind, nameOf);
+  const paid = moves.filter((m) => m.paid);
+  const kept = value - paid.reduce((t, m) => t + m.amount, 0);
+  logToSession(`**${from.name} shared ${n} ${den}** by loot share: ${paid.map((m) => `${nameOf(m.to)} ${text(m.amount)}`).join(' · ') || 'nothing moved'}; ${from.name} keeps ${text(kept)}.`,
+    ['treasure', characterTag(from.name), ...paid.map((m) => characterTag(nameOf(m.to)))], party.id);
+  tavern.chat.card({ title: `${from.name} shares ${n} ${den}`, subtitle: `By loot share, in whole ${splitIn}.`,
+    rows: [...paid.map((m) => ({ label: nameOf(m.to), value: text(m.amount) })), { label: `${from.name} keeps`, value: text(kept) }, ...failed.map((f) => ({ label: "Couldn't move", value: f }))] });
+  return { value, amounts, left, kept, moved: paid.length, text: { kept: text(kept) }, ...(failed.length ? { failed } : {}) };
 }
 
 const partyFrom = (ctx) => (ctx.doc?.type === 'core.party' ? ctx.doc : null);
@@ -1506,7 +1629,14 @@ tavern.actions.register('distribute-xp', (ctx) => {
   if (ctx.user.role !== 'gm') return { error: 'Only a GM distributes XP.' };
   const party = partyFrom(ctx);
   if (!party) return { error: 'Open this from a party.' };
-  return distributeXp(party);
+  return distributeXp(party, { coins: !!ctx.args?.coins, splitIn: ctx.args?.splitIn });
+});
+
+// Any of a party's people shares coins out (their own: a GM, anyone's).
+tavern.actions.register('share-coins', (ctx) => {
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  return shareOut(party, ctx);
 });
 
 // ---- creature and vehicle rolls and derived values (their sheets: ui/creature.js, ui/vehicle.js) ----
@@ -2639,9 +2769,16 @@ function copyOnto(charId, link) {
 /**
  * Make the character, owned by the player as if they'd made it, though they may not make actors
  * themselves (TM F47: `owners`, with documents.write:osr.character). A GM's needs no owner.
+ * Its token is Unique (TM ADR 0031): placing it again moves it, never a copy with its own HP. Core
+ * would guess so for a player's, not for one a GM makes for them; core's flags namespace is replaced
+ * whole, so what's there is kept.
  */
 function makeOwnedCharacter(user, name, data) {
   const id = tavern.documents.create({ type: 'osr.character', name, data, ...(user.role === 'gm' ? {} : { owners: [user.id] }) });
+  try {
+    const core = tavern.documents.get(id)?.flags?.core ?? {};
+    tavern.documents.update(id, { flags: { core: { ...core, token: { ...(core.token ?? {}), unique: true } } } });
+  } catch { /* Token ▸ Unique can be ticked by hand */ }
   return { id };
 }
 

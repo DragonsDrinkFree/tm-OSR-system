@@ -10,7 +10,7 @@ nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); marg
 nav.tabs button { background: transparent; color: var(--text-muted); border: 0; border-bottom: 2px solid transparent;
   padding: 6px 12px; cursor: pointer; font: inherit; }
 nav.tabs button[aria-selected='true'] { color: var(--accent); border-bottom-color: var(--accent); }
-section[hidden] { display: none; }
+section[hidden], .row[hidden] { display: none; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
 th { color: var(--text-muted); font-weight: 600; font-size: var(--font-size-sm, 12px); }

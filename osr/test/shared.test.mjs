@@ -17,7 +17,7 @@ import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
-import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES } from '../shared/currency.js';
+import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
 import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable, skillBoostsOf, dedupeSkills } from '../shared/skills.js';
 
 // Sample skill systems for the skill tests: dials and skills of common systems.
@@ -335,6 +335,15 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('mint: loot is found, a sale earned', [mintedData({ reason: 'loot', data: { state: 'carried' } }), mintedData({ reason: 'sale', data: {} })], [{ state: 'carried', givesXp: true, xpAwarded: false }, { givesXp: true, xpAwarded: true }]);
   eq('mint: change keeps what it came from', mintedData({ reason: 'change', from: { id: 's', data: { xpAwarded: false } }, data: { givesXp: false, xpAwarded: false } }), { givesXp: false, xpAwarded: false });
   eq('coins: two XP states', Object.keys(COIN_STATES), ['found', 'earned']);
+  const den5 = [{ id: 'cp', rate: 1 }, { id: 'sp', rate: 10 }, { id: 'ep', rate: 50 }, { id: 'gp', rate: 100 }, { id: 'pp', rate: 500 }];
+  eq('loot: a stack worth', [stackValue({ denomination: 'sp', quantity: 7 }, { sp: 10 }), stackValue({ denomination: 'zz', quantity: 7 }, { sp: 10 })], [70, 0]);
+  eq('loot: 80 gp, three full shares, whole gp', shareCoins(8000, [{ id: 'a', share: 1 }, { id: 'b', share: 1 }, { id: 'c', share: 1 }], 100), { amounts: { a: 2600, b: 2600, c: 2600 }, left: 200 });
+  eq('loot: down to sp', shareCoins(8000, [{ id: 'a', share: 1 }, { id: 'b', share: 1 }, { id: 'c', share: 1 }], 10), { amounts: { a: 2660, b: 2660, c: 2660 }, left: 20 });
+  eq('loot: a half-share retainer, a none', shareCoins(10000, [{ id: 'a', share: 1 }, { id: 'b', share: 1 }, { id: 'r', share: 0.5 }, { id: 'n', share: 0 }], 100), { amounts: { a: 4000, b: 4000, r: 2000, n: 0 }, left: 0 });
+  eq('loot: thirds exactly', shareCoins(900, [{ id: 'a', share: 1 / 3 }, { id: 'b', share: 2 / 3 }], 100), { amounts: { a: 300, b: 600 }, left: 0 });
+  eq('loot: who pays whom', coinTransfers({ a: 10000, b: 0, c: 500 }, { a: 3500, b: 3500, c: 3500 }), [{ from: 'a', to: 'b', amount: 3500 }, { from: 'a', to: 'c', amount: 3000 }]);
+  eq('loot: what is over stays', coinTransfers({ a: 10000, b: 0 }, { a: 4000, b: 4000 }), [{ from: 'a', to: 'b', amount: 4000 }]);
+  eq('loot: as coins', [valueText(2666, den5), valueText(0, den5), valueText(1234, den5.slice(0, 2))], ['26.66 gp', '0 gp', '123.4 sp']);
   const c = (id, parentId, data) => ({ id, parentId, data: { denomination: 'gp', state: 'carried', ...data } });
   eq('coins: what merges', mergeableCoins([
     c('a', 'pc', { quantity: 5, givesXp: true, xpAwarded: true }), c('b', 'pc', { quantity: 3, givesXp: false, xpAwarded: false }),
