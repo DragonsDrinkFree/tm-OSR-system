@@ -93,6 +93,38 @@ export function wirePopovers(root, keep = '.ability-group, .magic-collapse, .cas
 
 /** Remember which `details[data-sync]` are open, to restore them after a re-render. */
 export const openSyncs = (root) => new Set([...root.querySelectorAll('details[data-sync][open]')].map((d) => d.dataset.sync));
+const FIELDS = 'input, select, textarea';
+/**
+ * The field that has focus before a redraw, to give it back after (`restoreFocus`): found again by
+ * its data attributes when they pick it out alone, else by its place among the fields. What's been
+ * typed into it since it was drawn, and the cursor, go with it, so tabbing through a table while
+ * each change saves (and redraws) keeps going.
+ */
+export function rememberFocus(root) {
+  const el = document.activeElement;
+  if (!el || !root.contains(el) || !el.matches(FIELDS)) return null;
+  const attrs = Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('');
+  const selector = attrs ? el.tagName.toLowerCase() + attrs : null;
+  let caret = null;
+  try { caret = [el.selectionStart, el.selectionEnd]; } catch { /* number inputs have none */ }
+  return {
+    selector: selector && root.querySelectorAll(selector).length === 1 ? selector : null,
+    index: [...root.querySelectorAll(FIELDS)].indexOf(el),
+    typed: 'defaultValue' in el && el.type !== 'checkbox' && el.value !== el.defaultValue ? el.value : null,
+    caret,
+  };
+}
+/** Give focus back to the field `rememberFocus` found, with what was typed into it. */
+export function restoreFocus(root, mark) {
+  if (!mark) return;
+  const el = (mark.selector && root.querySelector(mark.selector)) || (mark.index >= 0 ? root.querySelectorAll(FIELDS)[mark.index] : null);
+  if (!el || el.disabled) return;
+  if (mark.typed !== null) el.value = mark.typed;
+  el.focus({ preventScroll: true });
+  if (mark.caret && mark.caret[0] !== null) { try { el.setSelectionRange(...mark.caret); } catch { /* not a text field */ } }
+  else if (mark.typed === null && el.select && el.type !== 'checkbox') { try { el.select(); } catch { /* not selectable */ } }
+}
+
 export function restoreSyncs(root, open, closedByDefault = new Set()) {
   for (const d of root.querySelectorAll('details[data-sync]')) {
     if (open.has(d.dataset.sync)) d.open = true;

@@ -11,7 +11,7 @@ import { ARMOUR_BULK, bulkOf } from '../shared/encumbrance.js';
 import { coinLabel, coinOwesXp, COIN_STATES } from '../shared/currency.js';
 import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
-import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
+import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue, rememberFocus, restoreFocus } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
 import { skillDetails, skillList, skillChange, classSkillTable, classTableChange, SKILL_ACTIONS } from './skill-system.js';
 import { skillSystemOf } from '../shared/skills.js';
@@ -485,6 +485,7 @@ function render() {
   if (!S.doc) return;
   const root = $root();
   const open = openSyncs(root);
+  const focus = rememberFocus(root);
   const scroll = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const tabs = tabList();
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
@@ -502,6 +503,7 @@ function render() {
   applyTagFilter();
   const active = root.querySelector('section.tab.active');
   if (active) active.scrollTop = scroll;
+  restoreFocus(root, focus);
   document.title = `${LABEL[type()] ?? 'Item'}: ${showIdentified() ? S.doc.name : d().unidentifiedName || unknownLabel()}`;
 }
 function applyTagFilter() {
@@ -629,6 +631,15 @@ document.addEventListener('click', (e) => {
   fn(t, e);
 });
 document.addEventListener('input', (e) => { if (e.target.classList?.contains('tag-filter')) { S.tagFilter = e.target.value; applyTagFilter(); } });
+// A skill table's column under the pointer (or focused): its skill name lit, to line values up.
+function markSkillColumn(td) {
+  for (const th of document.querySelectorAll('.sk-table th.is-col')) th.classList.remove('is-col');
+  const table = td?.closest('.sk-table');
+  if (table) table.querySelectorAll('thead th')[td.cellIndex]?.classList.add('is-col');
+}
+document.addEventListener('mouseover', (e) => { const td = e.target.closest?.('.sk-table td'); if (td || e.target.closest?.('.sk-table') === null) markSkillColumn(td && td.cellIndex > 0 ? td : null); });
+document.addEventListener('focusin', (e) => { const td = e.target.closest?.('.sk-table td'); if (td) markSkillColumn(td); });
+
 document.addEventListener('change', (e) => {
   // A coin stack's experience: one choice, both flags (Earns XP / No XP).
   if (e.target.matches?.('[data-coin-xp]')) { const st = COIN_STATES[e.target.value] ?? COIN_STATES.found; guard(tavern.documents.update(S.doc.id, [{ op: 'set', path: 'givesXp', value: st.data.givesXp }, { op: 'set', path: 'xpAwarded', value: st.data.xpAwarded }])); return; }

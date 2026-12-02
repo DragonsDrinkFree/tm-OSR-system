@@ -592,6 +592,11 @@
 .wr-item .sk-line-table:not([open]) > summary .caret { transform: rotate(-90deg); }
 .wr-item .sk-table-tools { display: flex; justify-content: flex-end; margin: 0.1rem 0 0.2rem; }
 .wr-item .sk-table .sk-tlevel { text-align: center; color: var(--wr-text-dim); }
+/* Lining values up: the row under the pointer (or with the focused cell) lit, its level bright,
+   and the column's skill name (set by item.js). */
+.wr-item .sk-table tbody tr:hover td, .wr-item .sk-table tbody tr:focus-within td { background: color-mix(in srgb, var(--wr-gold) 12%, transparent); }
+.wr-item .sk-table tbody tr:hover .sk-tlevel, .wr-item .sk-table tbody tr:focus-within .sk-tlevel { color: var(--wr-gold-bright); font-weight: 700; }
+.wr-item .sk-table th.is-col { color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 12%, transparent); }
 .wr-item .sk-table input::placeholder { color: color-mix(in srgb, var(--wr-text-dim) 55%, transparent); }
 /* The Skill System sheet: rank caps under Details, the fold switch under the Skills list. */
 .wr-item .sk-caps { margin-top: 0.5rem; }
