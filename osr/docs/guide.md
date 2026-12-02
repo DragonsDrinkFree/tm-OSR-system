@@ -646,7 +646,10 @@ The dials:
 - **Against:** a difficulty the GM sets (typed in when rolling; blank: no verdict), or a fixed
   **Target**.
 - **Attributes:** not used, their modifier added, or their score as the target (roll under).
-- **Identifier:** how classes name the system when they give it points (blank: its name).
+- **Untrained modifier:** added to an untrained skill (no ranks, or no value from its class's
+  table): SWN −1, WWN −2. 0 for none.
+- **Identifier:** how classes name the system for its points and values by level (blank: its
+  name).
 
 **How it rolls** shows the sum in words, and a skill at untrained and ranks 1–3 for a character
 with 13 in everything.
@@ -655,7 +658,7 @@ Common systems, and the dials that make them (anything not named stays as it is)
 
 | System | Dice | Success | Skill value | Against / target | Attributes | Progression |
 |---|---|---|---|---|---|---|
-| Thief skills (d%) | 1d100 | ≤ | Moves the target | Untrained target 0 | Not used | Automatic: Values by level hold the %s |
+| Thief skills (d%) | 1d100 | ≤ | Moves the target | Untrained target 0 | Not used | Automatic: the class's values by level hold the %s |
 | Dolmenwood (d6) | 1d6 | ≥ | Moves the target | Untrained target 6 | Not used | Rank limit 4 |
 | SWN / WWN (2d6) | 2d6 | ≥ | Added to the roll | A difficulty | Its modifier | Rank 1 is worth 0, untrained modifier −1 (WWN −2) |
 | d20 + rank | 1d20 | ≥ | Added to the roll | A difficulty | Its modifier | |
@@ -672,49 +675,65 @@ Each skill has a name, an **attribute**, a 🔒 and a **Base**:
 
 ↑↓ reorder.
 
-### How they grow (Progression tab)
+**Show untrained skills as one row**, under the list: on the character sheet, untrained skills
+fold into one **Untrained skill** row, to keep long lists short. Its menu picks which skill is
+being tried.
 
-**Advancement** decides how skills improve:
+### How they grow
 
-- **Automatic:** skills change by themselves as the level rises, from **Values by level** (B/X
-  thief %s, a class's Dolmenwood targets). At each level a skill's value is the last row at or
-  below it that sets one; blank cells leave it to the row above, or the skill's base. A skill the
+A system goes by the level of its class: the class whose **Skill systems** line names it (the
+one that gave it, if that one does), else the class that gave it.
+
+Each class chooses how it advances the system (**Advancement**, on its line under **Skill
+systems**), so the same system can be Automatic in one class and bought with points in another:
+
+- **Automatic:** skills change by themselves as the class level rises, from the class's **values
+  by level** for the system (see below). A skill takes the value of the last row at or below the
+  level that sets one; blank cells leave it to the row above, or the skill's base. A skill the
   table sets counts as trained. No points, no ranks.
-- **Skill points:** characters get points (from their class) and spend them on ranks. The level
-  table isn't used.
+- **Skill points:** characters get points from their class and spend them on ranks. The class's
+  table, if it has one, holds **recommended ranks** instead.
 
-For both:
-
-- **Level from:** the level the table (or the rank caps) go by: the class that gave the system, or
-  the character's level.
-- **Untrained modifier:** added to an untrained skill (no ranks, or no value from the table):
-  SWN −1, WWN −2. 0 for none.
-- **Untrained skills, Show as one row:** untrained skills fold into one **Untrained skill** row,
-  to keep long lists short. Its menu picks which skill is being tried.
-
-With skill points:
+For classes that use skill points, the system's Details has:
 
 - **Rank 1 is worth:** what a skill's first rank adds to the roll (or takes off / adds to the
   target). Usually 1; SWN's level-0 skill is 0.
 - **Each rank after:** what each further rank adds. Usually 1; 5 for % skills.
-- **Rank limit**, and **Rank caps by level:** the most ranks any skill can have (0: no limit), and
-  at its level, no skill goes above the cap ("from level 1 at most 1, from level 3 at most 2").
+- **Rank limit**, and **Rank caps by class level:** the most ranks any skill can have (0: no
+  limit), and at its level, no skill goes above the cap ("from level 1 at most 1, from level 3 at
+  most 2").
 - **Unspent points:** kept for later, or spent at the level-up. Spent at the level-up means the
   panel stays open until they're spent (or no skill can take another rank).
 
+### On the class (Grants tab, Skill systems)
+
+A class lists the skill systems it advances, under **Skill systems** on its **Grants** tab. Each
+line:
+
+- **The system:** its identifier or name. It can be the class's own (dropped above) or any other
+  the character has, so one system (everyone's Dolmenwood skills) can advance differently in each
+  class.
+- **Advancement:** **Skill points** or **Automatic**. Switching it keeps the table and points; it
+  only changes which are used.
+- **Points** (Skill points systems): at **Level 1** and at **Each level after**. Each is a number
+  or a formula: `2 + @int`, `@classlevel`.
+- **Values by level** (Automatic) or **Recommended ranks by level** (Skill points): a row for each
+  of the class's levels, a column for each skill. A blank cell keeps the value above, shown
+  faintly.
+
+The table needs to see the system's skills: it finds the class's own systems, the character's,
+and those in the directory.
+
 ### Points
 
-A class gives points to a system that advances by **Skill points** on its **Grants** tab, under
-**Skill points**:
-
-- **The line:** a system (its identifier or name), the points at **Level 1** and at **Each level
-  after**. Each is a number or a formula: `2 + @int`, `@classlevel`.
 - **Paid as levels are reached:** whether the system is the class's own copy or one the
   character got elsewhere. A class taken at level 3 pays levels 1–3. Each class level pays
   once.
+- **Paid by the class's line** (above).
 - **Spending them:** on the Skills tab, open the system's **Level** button (top right of its box;
   a dot shows when it has points) and click **Spend**. A **+** shows beside each skill until
-  **Done**. The level-up panel shows them too, for the points that level gave.
+  **Done**. The level-up panel shows them too, for the points that level gave, with **→ rank N**
+  beside a skill below the rank its class recommends.
 - **Putting a mistake right:** open the skill system (from the same button). On a character, its
   **Skills** tab has a **Ranks** column: lowering a rank gives its points back, raising one spends
   them.
@@ -930,8 +949,11 @@ a small panel over the sheet with what the level brought:
   **Lvl** set to that level), made as in the builder: **Roll**, choose and **Keep**, or roll or
   choose. What each brings goes onto the character at once (a rune, a spell, an item), with a chat
   card; text lines are left on it for the GM. **Skip** gives one up.
+- **Skills:** what the class's values by level changed in its Automatic skill systems ("Climb
+  87% → 89%").
 - **Skill points:** what the level gave each [skill system](#skills), with its skills to spend
-  them on. A system whose points are spent at the level-up keeps the panel open until they are.
+  them on, and the ranks the class recommends. A system whose points are spent at the level-up
+  keeps the panel open until they are.
 - **Granted spells:** a spell that comes from a step (here or in the Character Builder) is granted
   in the character's first casting system that grants (Dolmenwood's **Fairy Runes**) and takes it
   by source and access. A rune the character already has is granted again (another set of uses),

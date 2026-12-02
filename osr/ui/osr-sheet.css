@@ -3244,7 +3244,8 @@
 
 /* Smart fill-down toggle beside a casting table's caption. */
 .wr-item .casting-config .smart-toggle,
-.wr-item .level-chart .smart-toggle {
+.wr-item .level-chart .smart-toggle,
+.wr-item .sk-table-tools .smart-toggle {
   margin-left: 0.5rem;
   padding: 0 0.35rem;
   border: 1px solid var(--wr-bronze);
@@ -3257,7 +3258,8 @@
 }
 
 .wr-item .casting-config .smart-toggle.is-on,
-.wr-item .level-chart .smart-toggle.is-on {
+.wr-item .level-chart .smart-toggle.is-on,
+.wr-item .sk-table-tools .smart-toggle.is-on {
   color: var(--wr-bg);
   background: var(--wr-gold);
   border-color: var(--wr-gold);

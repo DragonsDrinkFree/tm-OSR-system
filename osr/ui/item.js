@@ -13,7 +13,8 @@ import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
-import { skillDetails, skillList, skillProgression, skillChange, SKILL_ACTIONS } from './skill-system.js';
+import { skillDetails, skillList, skillChange, classSkillTable, classTableChange, SKILL_ACTIONS } from './skill-system.js';
+import { skillSystemOf } from '../shared/skills.js';
 
 const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
@@ -76,7 +77,7 @@ function tabList() {
   const t = [['details', 'Details']];
   if (CASTING_HOLDERS.includes(type())) t.push(['magic', 'Spellcasting']);
   if (GRANTERS.has(type())) t.push(['grants', 'Grants'], ['creation', 'Progression choices']);
-  if (type() === 'osr.skills') t.push(['skills', 'Skills'], ['progression', 'Progression']);
+  if (type() === 'osr.skills') t.push(['skills', 'Skills']);
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
@@ -367,7 +368,11 @@ async function loadGrants() {
     const near = [...((await tavern.documents.list({ type: 'osr.ability', parentId: actorId })) ?? []), ...((await tavern.documents.list({ type: 'osr.skills', parentId: actorId })) ?? [])].slice(0, 100);
     granted = (near.length ? (await tavern.documents.getMany(near.map((a) => a.id))) ?? [] : []).filter((a) => a?.data?.grantedBy === id);
   }
+  // A class's Skill systems lines: the systems they might name (the directory's and the character's), for their tables.
+  const candidates = type() === 'osr.class'
+    ? ((await tavern.documents.list({ type: 'osr.skills', data: true })) ?? []).filter((k) => !k.parentId || k.parentId === actorId).slice(0, 100) : [];
   if (S.doc?.id !== id) return; // another document opened meanwhile
+  S.skillCandidates = candidates;
   S.grants = { actorId, actorName: holder?.name ?? '', granted };
   render();
   // Opened on a character for the first time: make sure they have what they've reached (a class
@@ -404,27 +409,46 @@ function grantsTab() {
       ? `${icon('check')}: ${esc(g.actorName)} has a copy. The rest come when ${levelWord} reaches theirs, and go if it falls below. Changing the ${what} in the directory doesn't change these.`
       : `Whoever takes this ${what} gets a copy of each, with its effects, once ${isClass ? 'their level in it' : 'their level'} reaches the ability's. They go when the ${what} is removed.`}</p>
     ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop abilities and skill systems here.</p>` : ''}</fieldset>
-    ${isClass ? skillPointsBlock(held) : ''}
+    ${isClass ? skillSystemsBlock(held) : ''}
     ${legacy.length ? `<fieldset class="resolution-block container-contents-block"><legend>Given earlier</legend>${legacy.map(legacyRow).join('')}
       <p class="hint">Given before levels were tracked. They go with the ${what}.</p></fieldset>` : ''}`;
 }
 
 /**
- * A class's skill points: lines naming a skill system (its identifier, or its name) with the points
- * it gives at level 1 and at each level after. Formulas may use @int, @classlevel and the rest.
+ * A class's skill systems: lines naming a system (its identifier, or its name), each with the
+ * points it gives at level 1 and at each level after (skill points systems), and a table by this
+ * class's levels (Automatic: the skills' values; skill points: the ranks it recommends).
+ * The systems are found among this class's own, the character's, and the directory's.
  */
-function skillPointsBlock(held) {
+function skillSystemsBlock(held) {
   const lines = d().skillPoints ?? [];
-  const known = [...new Set([...held.filter((k) => k.type === 'osr.skills').map((k) => slugify(k.data?.identifier || k.name)), ...lines.map((l) => l.system)].filter(Boolean))];
-  const row = (l, i) => `<div class="sk-points-row" data-row="${i}"><input type="text" data-list="skillPoints" data-key="system" value="${esc(l.system ?? '')}" list="sk-systems" placeholder="Skill system"${dis(ed())} />
-    <input type="text" data-list="skillPoints" data-key="first" value="${esc(l.first ?? '')}" placeholder="0" title="At level 1"${dis(ed())} />
-    <input type="text" data-list="skillPoints" data-key="perLevel" value="${esc(l.perLevel ?? '')}" placeholder="0" title="At each level after"${dis(ed())} />
-    ${ed() ? `<a class="row-remove" data-action="listRemove" data-list="skillPoints" title="Delete">${icon('trash')}</a>` : ''}</div>`;
-  return `<fieldset class="resolution-block sk-points"><legend>Skill points</legend>
-    ${lines.length ? `<div class="sk-points-row sk-head"><span>Skill system</span><span>Level 1</span><span>Each level after</span>${ed() ? '<span></span>' : ''}</div>${lines.map(row).join('')}` : '<p class="empty-hint">Gives no skill points.</p>'}
+  const systems = new Map();
+  for (const k of [...(S.skillCandidates ?? []), ...held.filter((k) => k.type === 'osr.skills')]) systems.set(slugify(k.data?.identifier || k.name), k);
+  const known = [...new Set([...systems.keys(), ...lines.map((l) => l.system)].filter(Boolean))];
+  const levels = Math.max(1, (d().levels ?? []).length);
+  const line = (l, i) => {
+    const doc = systems.get(slugify(l.system ?? ''));
+    const sys = doc ? skillSystemOf(doc.data) : null;
+    const auto = l.advancement === 'auto';
+    const set = Object.keys(l.table ?? {}).length;
+    const points = auto ? '<span class="hint sk-auto-note">Advances automatically: no points</span>'
+      : `<label>Level 1 <input type="text" data-list="skillPoints" data-key="first" value="${esc(l.first ?? '')}" placeholder="0" title="Points at level 1: a number or formula"${dis(ed())} /></label>
+        <label>Each level after <input type="text" data-list="skillPoints" data-key="perLevel" value="${esc(l.perLevel ?? '')}" placeholder="0" title="Points at each level after: a number or formula"${dis(ed())} /></label>`;
+    return `<div class="sk-line" data-row="${i}"><div class="sk-line-head">
+        <input type="text" class="sk-line-system" data-list="skillPoints" data-key="system" value="${esc(l.system ?? '')}" list="sk-systems" placeholder="Skill system"${dis(ed())} />
+        ${doc ? `<span class="sk-line-name" title="${esc(doc.name)}">${esc(doc.name)}</span>` : ''}
+        <select class="sk-line-adv" data-list="skillPoints" data-key="advancement" title="How this class advances it: skill points spent on ranks, or automatically from its values by level"${dis(ed())}><option value="points"${auto ? '' : ' selected'}>Skill points</option><option value="auto"${auto ? ' selected' : ''}>Automatic</option></select>${points}
+        ${ed() ? `<a class="row-remove" data-action="listRemove" data-list="skillPoints" title="Delete">${icon('trash')}</a>` : ''}</div>
+      <details class="sk-line-table" data-sync="sk-line-${i}"${auto && !set ? ' open' : ''}><summary>${icon('caret-down', 'caret')} ${auto ? 'Values by level' : 'Recommended ranks by level'}${set ? '' : ' <span class="hint">(none set)</span>'}</summary>
+        ${sys?.skills.length && ed() ? `<div class="sk-table-tools"><a class="smart-toggle${S.smart ? ' is-on' : ''}" data-action="toggleSmartFill" title="Smart fill: a change also fills the rows below that showed the old value">${icon('wand-magic-sparkles')} Smart</a></div>` : ''}
+        ${classSkillTable({ line: l, index: i, sys, levels, ed: ed() })}
+        <p class="hint">${auto ? "Each skill's value at each of this class's levels" : 'The ranks this class suggests each skill have by each level; the level-up shows them beside the points to spend'}. A blank cell keeps the value above (shown faintly); with <b>Smart</b> on, a change fills the rows below that showed the old value.</p></details></div>`;
+  };
+  return `<fieldset class="resolution-block sk-points"><legend>Skill systems</legend>
+    ${lines.length ? lines.map(line).join('') : '<p class="empty-hint">Advances no skill systems.</p>'}
     <datalist id="sk-systems">${known.map((k) => `<option value="${esc(k)}"></option>`).join('')}</datalist>
-    ${ed() ? `<button type="button" class="add-level" data-action="listAdd" data-list="skillPoints">${icon('plus')} Add skill points</button>` : ''}
-    <p class="hint">Points for a skill system the character has (this class's, or any other with that identifier), paid as each class level is reached: a number or a formula (<code>2 + @int</code>, <code>@classlevel</code>). The system decides whether they can be kept for later.</p></fieldset>`;
+    ${ed() ? `<button type="button" class="add-level" data-action="listAdd" data-list="skillPoints">${icon('plus')} Add skill system</button>` : ''}
+    <p class="hint">For a skill system the character has (this class's, or any other with that identifier). Points are paid as each class level is reached: a number or a formula (<code>2 + @int</code>, <code>@classlevel</code>). The values by level go by this class's level, so one system can advance differently in each class.</p></fieldset>`;
 }
 
 /** Copy dropped abilities and skill systems (with their flags, so their effects) into this class or ancestry, as templates. */
@@ -466,7 +490,7 @@ function render() {
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
   const body = {
     details: details, magic: classMagic, grants: grantsTab, creation: creationTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab,
-    skills: () => skillList({ doc: S.doc, ed: ed(), onActor: S.skillOnActor }), progression: () => skillProgression({ doc: S.doc, ed: ed(), gm: isGM() }),
+    skills: () => skillList({ doc: S.doc, ed: ed(), onActor: S.skillOnActor }),
   };
   root.innerHTML = header()
     + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
@@ -504,7 +528,7 @@ const writeCreation = (recipe) => writeData({ creation: recipe });
 const writeData = (patch) => guard(tavern.documents.update(S.doc.id, { data: patch }));
 const writeCastings = (castings) => writeData({ castings });
 const listOf = (key) => (d()[key] ?? []).map((r) => ({ ...r }));
-const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' }, skillPoints: { system: '', first: '', perLevel: '' } };
+const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' }, skillPoints: { system: '', advancement: 'points', first: '', perLevel: '', table: {} } };
 
 /** Smart fill-down: rows below a changed cell that still held its old value follow it. */
 function fillDown(column, row, oldValue, newValue) {
@@ -617,6 +641,7 @@ document.addEventListener('change', (e) => {
   if (el.dataset.sf) return writeCreation(changeStep(d().creation, el));
   if (type() === 'osr.skills') { const p = skillChange(el, d()); if (p) return writeData(p); }
   if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
+  if (el.dataset.sktLine !== undefined) { const lines = classTableChange(el, d().skillPoints, { smart: S.smart, levels: Math.max(1, (d().levels ?? []).length) }); return lines ? writeData({ skillPoints: lines }) : undefined; }
   if (el.dataset.list) {
     const rows = listOf(el.dataset.list);
     const i = Number(el.closest('[data-row]').dataset.row);

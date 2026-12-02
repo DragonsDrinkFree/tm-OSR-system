@@ -15,8 +15,6 @@ export const SKILL_APPLY = { roll: 'Added to the roll', target: 'Moves the targe
 export const SKILL_TARGET = { dc: 'A difficulty the GM sets', fixed: 'A fixed number' };
 /** How attributes come in: not at all, their modifier (beside the skill), or their score as the target (roll under). */
 export const SKILL_ATTRIBUTES = { none: 'Not used', modifier: 'Its modifier', score: 'Its score is the target' };
-/** Where a system's level (for its table and rank caps) comes from. */
-export const SKILL_LEVEL_FROM = { class: 'The class that gives it', character: "The character's level" };
 /** How skills improve: by themselves from the level table, or by points the character spends on ranks. */
 export const SKILL_ADVANCEMENT = { auto: 'Automatic (values by level)', points: 'Skill points (ranks)' };
 /** What happens to points not spent: kept for later, or spent at the level-up that gave them. */
@@ -69,18 +67,31 @@ export function skillSystemOf(data = {}) {
     perRank: int(data.perRank, 1),
     untrainedPenalty: int(data.untrainedPenalty, 0),
     compressUntrained: !!data.compressUntrained,
-    advancement: pick(data.advancement, SKILL_ADVANCEMENT, 'points'),
-    levelFrom: pick(data.levelFrom, SKILL_LEVEL_FROM, 'class'),
+    // How it advances is the class's (its Skill systems line): `withTable` puts it in.
+    advancement: 'points',
     banking: pick(data.banking, SKILL_BANKING, 'bank'),
     maxRank: int(data.maxRank, 0, 0, 100),
     caps: (Array.isArray(data.caps) ? data.caps : []).map((r) => ({ level: int(r?.level, 1, 1, 99), max: int(r?.max, 0, 0, 100) })),
     skills: skillsOf(data.skills),
-    table: (Array.isArray(data.table) ? data.table : []).map((r) => ({
-      level: int(r?.level, 1, 1, 99),
-      values: Object.fromEntries(Object.entries(r?.values ?? {}).filter(([, v]) => v !== '' && v != null && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.trunc(Number(v))])),
-    })).sort((a, b) => a.level - b.level),
+    // Values by level are a class's (its Grants tab, per system): `withTable` puts them in.
+    table: [],
   };
 }
+
+/**
+ * A class's values by level for a system (`{ "1": { climb: 87 }, "3": { climb: 89 } }`), as
+ * sorted rows `[{ level, values }]`. Blank cells are left out.
+ */
+export function tableRows(table) {
+  const src = table && typeof table === 'object' && !Array.isArray(table) ? table : {};
+  return Object.entries(src).map(([level, values]) => ({
+    level: int(level, 1, 1, 99),
+    values: Object.fromEntries(Object.entries(values && typeof values === 'object' ? values : {}).filter(([, v]) => v !== '' && v != null && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.trunc(Number(v))])),
+  })).filter((r) => Object.keys(r.values).length).sort((a, b) => a.level - b.level);
+}
+
+/** A system as a class advances it: that class's values by level, and its advancement (Automatic, or skill points). */
+export const withTable = (sys, rows, advancement = sys.advancement) => ({ ...sys, table: Array.isArray(rows) ? rows : [], advancement: advancement in SKILL_ADVANCEMENT ? advancement : 'points' });
 
 /** The character's side of a system: points to spend, ranks, and the class levels that gave points. */
 export function skillStateOf(data = {}) {
@@ -208,22 +219,27 @@ export function pointsAt(line, level, vars, { resolve, evaluate }) {
 /** A class's skill point lines, cleaned. */
 export const skillPointLines = (list) => (Array.isArray(list) ? list : []).map((r) => ({
   system: String(r?.system ?? '').trim().slice(0, 80), first: String(r?.first ?? '').trim().slice(0, 80), perLevel: String(r?.perLevel ?? '').trim().slice(0, 80),
-})).filter((r) => r.system || r.first || r.perLevel);
+  table: tableRows(r?.table),
+  advancement: pick(r?.advancement, SKILL_ADVANCEMENT, 'points'),
+})).filter((r) => r.system || r.first || r.perLevel || r.table.length);
 
 /**
  * A system on a character, for the sheet: each skill's check (folded into one Untrained row when
- * the system says so), the points left, and the cap. `level`: the system's level (its class's, or
- * the character's).
+ * the system says so), the points left, and the cap. `level`: the system's level (its class's);
+ * `table`: that class's values by level for it (`tableRows`). Bought with points, the table holds
+ * recommended ranks instead: a skill below its class's has `recommended` ("rank 2").
  */
-export function systemView(doc, { level = 1, abilities = {} } = {}) {
-  const sys = skillSystemOf(doc.data);
+export function systemView(doc, { level = 1, abilities = {}, table = [], advancement = 'points' } = {}) {
+  const sys = withTable(skillSystemOf(doc.data), table, advancement);
   const st = skillStateOf(doc.data);
   const points = sys.advancement === 'points';
   const cap = points ? rankCap(sys, level) : 0;
   const rows = sys.skills.map((s) => {
     const rank = st.ranks[s.key] ?? 0;
     const c = skillCheck(sys, s, { rank, level, abilities });
-    return { ...c, description: s.description, locked: s.locked, defaultAttribute: s.attribute, canRaise: points && st.points > 0 && rank < cap, canLower: points && rank > 0 };
+    const rec = points ? tableValue(sys, s.key, level) : null;
+    return { ...c, description: s.description, locked: s.locked, defaultAttribute: s.attribute, canRaise: points && st.points > 0 && rank < cap, canLower: points && rank > 0,
+      recommended: rec !== null && rank < rec ? `rank ${rec}` : null };
   });
   const fold = sys.compressUntrained;
   const untrained = fold && rows.some((r) => !r.trained)
@@ -240,4 +256,4 @@ export function systemView(doc, { level = 1, abilities = {} } = {}) {
 
 /** The data keys that define a system (copied from a class's template to the character's copy); the rest are the character's. */
 export const SKILL_DEFINITION_KEYS = ['img', 'description', 'identifier', 'dice', 'compare', 'applyTo', 'target', 'targetValue', 'attributes', 'firstRank', 'perRank',
-  'untrainedPenalty', 'compressUntrained', 'advancement', 'levelFrom', 'banking', 'maxRank', 'caps', 'skills', 'table', 'effectsOn'];
+  'untrainedPenalty', 'compressUntrained', 'banking', 'maxRank', 'caps', 'skills', 'effectsOn'];

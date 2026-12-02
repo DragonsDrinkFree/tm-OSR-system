@@ -695,7 +695,7 @@ function skillRow(v, r, untrained = false, spend = false) {
   return `<div class="sk-skill${r.trained ? '' : ' is-untrained'}${untrained ? ' is-fold' : ''}${rank ? ' is-spending' : ''}" data-skill-key="${esc(r.key)}">
     ${ed() ? `<a class="sk-roll" data-action="rollSkill" title="Roll ${esc(r.name)}">${icon('dice-d20')}</a>` : '<span></span>'}
     <details class="sk-drop" data-sync="${esc(sync)}"><summary class="sk-name"${tip ? ` title="${esc(tip)}"` : ''}>${esc(r.name)}${attr}${icon('caret-down', 'caret')}</summary>${menu}</details>
-    <span class="sk-value">${esc(r.display)}</span>${rank}</div>`;
+    <span class="sk-value">${esc(r.display)}${spend && r.recommended ? `<small class="sk-rec" title="The ranks the class recommends by this level">→ ${esc(r.recommended)}</small>` : ''}</span>${rank}</div>`;
 }
 
 /** A system's details, from the button at its header's right: how it rolls, its points (and spending them), its layout. */

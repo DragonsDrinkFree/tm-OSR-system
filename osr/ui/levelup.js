@@ -118,7 +118,16 @@ function skillPoints(rec, skills, skillRow) {
   if (!gains.length) return '';
   return `<h4 class="lvl-sub">Skill points</h4><div class="lvl-choices">${gains.map(({ g, v }) => `<div class="bld-choice lvl-skillpoints${v.points ? '' : ' is-done'}" data-item-id="${esc(v.id)}">
     <div class="bld-choice-head"><b>${esc(v.name)}</b><span class="hint">+${g.gained} this level · <b>${v.points}</b> to spend${v.points ? (v.banking === 'spend' ? ': spend them now' : ', or keep them for later') : ''}</span></div>
+    ${v.all.some((r) => r.recommended) ? '<p class="hint lvl-rec-note">→ rank: what the class recommends a skill have by this level.</p>' : ''}
     <div class="sk-rows">${v.all.map((r) => skillRow(v, r, false, true)).join('')}</div></div>`).join('')}</div>`;
+}
+
+/** What the class's values by level changed in its Automatic skill systems (`rec.skillChanges`). */
+function skillChanges(rec) {
+  const sets = rec.skillChanges ?? [];
+  if (!sets.length) return '';
+  return `<h4 class="lvl-sub">Skills</h4><div class="lvl-gains lvl-skill-changes">${sets.map((x) => `<div class="lvl-skill-set"><b>${esc(x.name)}</b>
+    ${x.changes.map((c) => `<div class="lvl-gain"><span>${esc(c.name)}</span><span>${esc(c.from)} → <b>${esc(c.to)}</b></span></div>`).join('')}</div>`).join('')}</div>`;
 }
 
 /** What's left, in words: "2 choices to make; skill points to spend (Expert Skills)." */
@@ -139,6 +148,7 @@ export function levelUpPanel({ name, hb, ed, skills = [], skillRow = () => '' })
       <a data-action="lvlHide" title="${left ? 'Hide: the choices wait on the class' : 'Close'}">${icon('times')}</a></header>
     <div class="lvl-body">${gains(rec, hb)}
       ${steps.length ? `<h4 class="lvl-sub">Progression choices</h4><div class="lvl-choices">${steps.map((s) => choiceRow(rec, s, ed)).join('')}</div>` : ''}
+      ${skillChanges(rec)}
       ${skillPoints(rec, skills, skillRow)}</div>
     <footer class="lvl-foot">${left ? `<span class="hint">${todo(left - owed.length, owed)}</span>` : '<span class="hint">All done.</span>'}
       <button type="button" class="bld-primary" data-action="lvlDone"${left || !ed ? ' disabled' : ''}>Done</button></footer></div>`;

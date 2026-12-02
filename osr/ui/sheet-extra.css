@@ -522,7 +522,11 @@
 .wr-actor .sk-spending { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0 0 0.3rem; padding: 0.2rem 0.4rem; font-size: 0.75rem; color: var(--wr-gold-bright); border: 1px dashed var(--wr-bronze); border-radius: 3px; }
 .wr .sk-rows { display: flex; flex-direction: column; gap: 0.05rem; }
 .wr .sk-skill { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 0.4rem; padding: 0.12rem 0.2rem; border-radius: 3px; }
-.wr .sk-skill.is-spending { grid-template-columns: 1.3rem minmax(0, 1fr) 4.5rem 2.6rem; }
+.wr .sk-skill.is-spending { grid-template-columns: 1.3rem minmax(0, 1fr) 7rem 2.6rem; }
+.wr .sk-skill .sk-rec { margin-left: 0.35rem; font-weight: normal; font-size: 0.72rem; color: var(--wr-text-dim); }
+.wr .lvl-rec-note { margin: 0.2rem 0 0; }
+.wr .lvl-skill-set { margin-bottom: 0.3rem; }
+.wr .lvl-skill-set .lvl-gain { display: flex; justify-content: space-between; gap: 0.5rem; padding-left: 0.6rem; }
 .wr .sk-skill:hover { background: color-mix(in srgb, var(--wr-gold) 8%, transparent); }
 .wr .sk-skill .sk-roll { color: var(--wr-bronze); cursor: pointer; text-align: center; }
 .wr .sk-skill .sk-roll:hover { color: var(--wr-gold-bright); }
@@ -571,11 +575,30 @@
 .wr-item .sk-table-wrap { overflow-x: auto; }
 .wr-item .sk-table th { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-item .sk-table input { width: 3.2rem; }
-.wr-item .sk-points-row { display: grid; grid-template-columns: minmax(8rem, 2fr) minmax(4rem, 1fr) minmax(4rem, 1fr) 1.2rem; gap: 0.3rem; align-items: center; padding: 0.1rem 0; }
-.wr-item .sk-points-row.sk-head { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wr-gold); }
-.wr-item .sk-points-row input { width: 100%; min-width: 0; }
+/* A class's Skill systems lines (Grants tab): the system, its points, its values by level. */
+.wr-item .sk-points { min-width: 0; }
+.wr-item .sk-line { padding: 0.3rem 0; border-bottom: 1px solid var(--wr-border); min-width: 0; }
+.wr-item .sk-line-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.wr-item .sk-line-head input.sk-line-system[type="text"] { flex: 0 0 11rem; width: 11rem; }
+.wr-item .sk-line-head .sk-line-name { color: var(--wr-gold-bright); font-weight: 600; }
+.wr-item .sk-line-head label { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--wr-text-dim); }
+.wr-item .sk-line-head label input { width: 6rem; }
+.wr-item .sk-line-head .row-remove { margin-left: auto; }
+.wr-item .sk-auto-note { margin: 0; }
+.wr-item .sk-line-head select.sk-line-adv { width: auto; }
+.wr-item .sk-adv-note { margin: 0 0 0.4rem; }
+.wr-item .sk-line-table > summary { list-style: none; cursor: pointer; font-size: 0.8rem; color: var(--wr-gold); margin-top: 0.25rem; }
+.wr-item .sk-line-table > summary::-webkit-details-marker { display: none; }
+.wr-item .sk-line-table:not([open]) > summary .caret { transform: rotate(-90deg); }
+.wr-item .sk-table-tools { display: flex; justify-content: flex-end; margin: 0.1rem 0 0.2rem; }
+.wr-item .sk-table .sk-tlevel { text-align: center; color: var(--wr-text-dim); }
+.wr-item .sk-table input::placeholder { color: color-mix(in srgb, var(--wr-text-dim) 55%, transparent); }
+/* The Skill System sheet: rank caps under Details, the fold switch under the Skills list. */
+.wr-item .sk-caps { margin-top: 0.5rem; }
+.wr-item .sk-caps-title { display: block; font-size: 0.75rem; font-weight: 600; color: var(--wr-gold); margin-bottom: 0.2rem; }
+.wr-item .sk-list-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3rem; }
 .wr-item .sk-fold { display: flex; align-items: center; gap: 0.4rem; min-height: 1.9rem; }
 .wr-item .sk-fold input[type="checkbox"] { width: auto; flex: none; margin: 0; }
 .wr-item .sk-fold label { flex: 1; margin: 0; color: inherit; font-weight: normal; text-transform: none; }
 .wr-item .sk-field-hint { display: block; margin-top: 0.15rem; font-size: 0.75rem; line-height: 1.25; color: var(--osr-text-dim, #a6a094); }
-.wr-item .skill-progression fieldset, .wr-item .sk-list { min-width: 0; }
+.wr-item .skill-system fieldset, .wr-item .sk-list { min-width: 0; }

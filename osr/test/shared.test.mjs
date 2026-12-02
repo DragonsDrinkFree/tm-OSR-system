@@ -18,33 +18,33 @@ import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/enc
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES } from '../shared/currency.js';
-import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines } from '../shared/skills.js';
+import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable } from '../shared/skills.js';
 
 // Sample skill systems for the skill tests: dials and skills of common systems.
 const SKILL_PRESETS = {
   thief: {
     label: 'Thief skills (d%)',
-    dials: { dice: '1d100', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'none', advancement: 'auto', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, levelFrom: 'class', banking: 'bank', maxRank: 0 },
+    dials: { dice: '1d100', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'none', advancement: 'auto', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, banking: 'bank', maxRank: 0 },
     skills: [['climb', 'Climb Sheer Surfaces'], ['traps', 'Find or Remove Traps'], ['hear', 'Hear Noise'], ['hide', 'Hide in Shadows'], ['locks', 'Open Locks'], ['pockets', 'Pick Pockets'], ['silent', 'Move Silently']],
   },
   dolmenwood: {
     label: 'Dolmenwood (d6, lower targets)',
-    dials: { dice: '1d6', compare: 'gte', applyTo: 'target', target: 'fixed', targetValue: 6, attributes: 'none', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, levelFrom: 'class', banking: 'bank', maxRank: 4 },
+    dials: { dice: '1d6', compare: 'gte', applyTo: 'target', target: 'fixed', targetValue: 6, attributes: 'none', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, banking: 'bank', maxRank: 4 },
     skills: [['listen', 'Listen'], ['search', 'Search'], ['survival', 'Survival']],
   },
   swn: {
     label: '2d6 + skill + attribute (SWN)',
-    dials: { dice: '2d6', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 8, attributes: 'modifier', firstRank: 0, perRank: 1, untrainedPenalty: -1, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 5 },
+    dials: { dice: '2d6', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 8, attributes: 'modifier', firstRank: 0, perRank: 1, untrainedPenalty: -1, compressUntrained: true, banking: 'bank', maxRank: 5 },
     skills: [['notice', 'Notice', 'wis'], ['sneak', 'Sneak', 'dex'], ['survive', 'Survive', 'con'], ['talk', 'Talk', 'cha'], ['know', 'Know', 'int'], ['exert', 'Exert', 'str']],
   },
   d20: {
     label: 'd20 + rank + attribute',
-    dials: { dice: '1d20', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 15, attributes: 'modifier', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 0 },
+    dials: { dice: '1d20', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 15, attributes: 'modifier', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, banking: 'bank', maxRank: 0 },
     skills: [['athletics', 'Athletics', 'str', true], ['stealth', 'Stealth', 'dex'], ['lore', 'Lore', 'int'], ['perception', 'Perception', 'wis'], ['persuasion', 'Persuasion', 'cha']],
   },
   under: {
     label: 'Roll under the attribute (d20)',
-    dials: { dice: '1d20', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'score', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 0 },
+    dials: { dice: '1d20', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'score', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, banking: 'bank', maxRank: 0 },
     skills: [['climb', 'Climb', 'str', true], ['swim', 'Swim', 'str', true], ['sneak', 'Sneak', 'dex'], ['bargain', 'Bargain', 'cha']],
   },
 };
@@ -405,15 +405,22 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('d6 targets 6, 5, 4', [0, 1, 2].map((rank) => skillCheck(dw, dw.skills[0], { rank }).display), ['6+', '5+', '4+']);
   eq('d6: rolls the die alone', skillCheck(dw, dw.skills[0], { rank: 2 }).formula, '1d6');
   eq('d6: a +1 modifier lowers the target', skillCheck(dw, dw.skills[0], { rank: 1, modifier: 1 }).target, 4);
-  // Thief skills from a level table, with % shown.
-  const th = preset('thief', { table: [{ level: 1, values: { climb: 87, locks: 10 } }, { level: 3, values: { locks: 20 } }] });
+  // Thief skills from a class's values by level (stored by level on the class's line), with % shown.
+  const classTable = { 3: { locks: 20 }, 1: { climb: 87, locks: 10, hear: '' } };
+  eq('a class table as rows: sorted, blanks dropped', tableRows(classTable), [{ level: 1, values: { climb: 87, locks: 10 } }, { level: 3, values: { locks: 20 } }]);
+  eq('a class line keeps its table', skillPointLines([{ system: 'thief', table: classTable }])[0].table.length, 2);
+  eq('the system holds no table of its own', preset('thief', { table: [{ level: 1, values: { climb: 1 } }] }).table, []);
+  const th = withTable(preset('thief'), tableRows(classTable), 'auto');
+  eq('a class line says how it advances (skill points unless it says)', skillPointLines([{ system: 'a', advancement: 'auto' }, { system: 'b' }]).map((l) => l.advancement), ['auto', 'points']);
   eq('d%: the table by level', [skillCheck(th, th.skills[0], { level: 2 }).display, tableValue(th, 'locks', 2), tableValue(th, 'locks', 5)], ['87%', 10, 20]);
   eq('d%: the table counts as trained', skillCheck(th, th.skills[0], { level: 1 }).trained, true);
   eq('automatic: ranks count for nothing', skillCheck(th, th.skills[0], { level: 2, rank: 3 }).display, '87%');
-  const thView = systemView({ id: 't', name: 'Thief', data: { ...th, ranks: { climb: 2 }, points: 4 } }, { level: 1 });
+  const thView = systemView({ id: 't', name: 'Thief', data: { ...th, ranks: { climb: 2 }, points: 4 } }, { level: 1, table: th.table, advancement: 'auto' });
   eq('automatic: no ranks, points or cap on the sheet', [thView.usesRanks, thView.points, thView.cap, thView.all[0].canRaise], [false, 0, null, false]);
-  const pts = skillSystemOf({ ...th, advancement: 'points' });
-  eq('skill points: the level table is not read', [skillCheck(pts, pts.skills[0], { level: 2 }).trained, skillCheck(pts, pts.skills[0], { level: 2, rank: 2 }).display], [false, '2%']);
+  const pts = withTable(skillSystemOf({ ...th, advancement: 'points', perRank: 5 }), th.table);
+  eq('skill points: the level table is not read', [skillCheck(pts, pts.skills[0], { level: 2 }).trained, skillCheck(pts, pts.skills[0], { level: 2, rank: 2 }).display], [false, '6%']);
+  const recView = systemView({ id: 'p', name: 'Thief', data: { ...pts, ranks: { climb: 1, locks: 3 } } }, { level: 3, table: tableRows({ 1: { climb: 1, locks: 1 }, 3: { climb: 2, locks: 2 } }) });
+  eq('skill points: the class table recommends ranks', [recView.all[0].recommended, recView.all[4].recommended, recView.all[2].recommended], ['rank 2', null, null]);
   eq('advancement defaults to skill points', skillSystemOf({}).advancement, 'points');
   // SWN: 2d6 + skill + attribute, untrained -1, level-0 is the first rank.
   const swn = preset('swn');

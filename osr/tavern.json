@@ -2509,8 +2509,8 @@
         {
           "key": "skillPoints",
           "type": "list",
-          "label": "Skill points",
-          "hint": "Points the class gives skill systems; formulas allowed (@int, @classlevel).",
+          "label": "Skill systems",
+          "hint": "Per skill system: how this class advances it (skill points, or automatic by level), its points (formulas allowed: @int, @classlevel), and its values by class level.",
           "maxRows": 20,
           "fields": [
             {
@@ -2518,6 +2518,22 @@
               "type": "text",
               "label": "System",
               "max": 100
+            },
+            {
+              "key": "advancement",
+              "type": "select",
+              "label": "Advancement",
+              "options": [
+                {
+                  "value": "points",
+                  "label": "Skill points"
+                },
+                {
+                  "value": "auto",
+                  "label": "Automatic"
+                }
+              ],
+              "default": "points"
             },
             {
               "key": "first",
@@ -2530,6 +2546,12 @@
               "type": "text",
               "label": "Each level after",
               "max": 200
+            },
+            {
+              "key": "table",
+              "type": "json",
+              "label": "Values by level",
+              "max": 20000
             }
           ]
         },
@@ -3035,22 +3057,6 @@
           "default": "none"
         },
         {
-          "key": "advancement",
-          "type": "select",
-          "label": "Advancement",
-          "options": [
-            {
-              "value": "auto",
-              "label": "Automatic (values by level)"
-            },
-            {
-              "value": "points",
-              "label": "Skill points (ranks)"
-            }
-          ],
-          "default": "points"
-        },
-        {
           "key": "firstRank",
           "type": "number",
           "label": "First rank is worth",
@@ -3076,22 +3082,6 @@
           "type": "boolean",
           "label": "One Untrained row",
           "default": false
-        },
-        {
-          "key": "levelFrom",
-          "type": "select",
-          "label": "Level from",
-          "options": [
-            {
-              "value": "class",
-              "label": "The class that gives it"
-            },
-            {
-              "value": "character",
-              "label": "The character's level"
-            }
-          ],
-          "default": "class"
         },
         {
           "key": "banking",
@@ -3182,28 +3172,6 @@
               "label": "Notes",
               "max": 2000,
               "multiline": true
-            }
-          ]
-        },
-        {
-          "key": "table",
-          "type": "list",
-          "label": "Values by level",
-          "maxRows": 50,
-          "fields": [
-            {
-              "key": "level",
-              "type": "number",
-              "label": "Level",
-              "integer": true,
-              "min": 0,
-              "default": 1
-            },
-            {
-              "key": "values",
-              "type": "json",
-              "label": "Values",
-              "max": 8000
             }
           ]
         },

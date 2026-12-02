@@ -7,7 +7,7 @@ import {
   dexInitiative, slugify,
 } from './shared/config.js';
 import {
-  skillSystemOf, skillStateOf, systemSlug, skillCheck, checkPasses, rankCap, pointsAt, skillPointLines, systemView, UNTRAINED,
+  skillSystemOf, skillStateOf, systemSlug, skillCheck, checkPasses, rankCap, pointsAt, skillPointLines, systemView, withTable, UNTRAINED,
   SKILL_DEFINITION_KEYS,
 } from './shared/skills.js';
 import {
@@ -111,11 +111,11 @@ tavern.documents.prepare('osr.character', (doc) => {
   }
 
   // Skill systems: the character's own (not the templates a class or ancestry holds), each skill's
-  // check worked out at the system's level (its class's, or the character's).
+  // check worked out at the system's level, with its class's values by level.
   {
     const allClasses = held.filter((i) => i.type === 'osr.class');
     out.skills = held.filter((i) => i.type === 'osr.skills' && i.parentId === doc.id)
-      .map((s) => systemView(s, { level: skillLevelOf(s, allClasses, out.level || Number(d.level) || 1), abilities: out.abilities }))
+      .map((s) => { const src = skillSourceOf(s, allClasses, out.level || Number(d.level) || 1); return systemView(s, { level: src.level, table: src.table, advancement: src.advancement, abilities: out.abilities }); })
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -593,22 +593,25 @@ tavern.actions.register('ability', (ctx) => {
 });
 
 // ---- skills (shared/skills.js) ----
-/** A skill system's level, for its level table and rank caps: the class that gave it, or the character's. */
-function skillLevelOf(sysDoc, classes, charLevel) {
-  if (skillSystemOf(sysDoc.data).levelFrom === 'class') {
-    const c = classes.find((x) => x.id === sysDoc.data?.grantedBy);
-    if (c) return Math.max(1, Number(c.data.level) || 1);
-  }
-  return Math.max(1, Number(charLevel) || 1);
+/**
+ * Where a skill system's level and values by level come from: the class whose Skill systems line
+ * names it (the one that gave it, if that one does; else the highest), else the class that gave
+ * it. With no class at all, the character's level and no table.
+ */
+function skillSourceOf(sysDoc, classes, charLevel) {
+  const slug = systemSlug(sysDoc);
+  const naming = classes.map((c) => ({ c, line: skillPointLines(c.data?.skillPoints).find((l) => slugify(l.system) === slug) })).filter((x) => x.line);
+  const pick = naming.find((x) => x.c.id === sysDoc.data?.grantedBy) ?? [...naming].sort((a, b) => (Number(b.c.data.level) || 0) - (Number(a.c.data.level) || 0))[0];
+  const cls = pick?.c ?? classes.find((x) => x.id === sysDoc.data?.grantedBy);
+  return { level: Math.max(1, Number(cls ? cls.data.level : charLevel) || 1), table: pick?.line.table ?? [], advancement: pick?.line.advancement ?? 'points', classId: cls?.id ?? null };
 }
 
 function skillContext(ctx) {
   const actor = charOf(ctx);
   const doc = heldDoc(ctx.args.itemId);
   if (doc.type !== 'osr.skills' || doc.parentId !== actor.id) throw new Error("That skill system isn't this character's.");
-  const sys = skillSystemOf(doc.data);
-  const level = skillLevelOf(doc, heldBy('osr.class', actor.id), Number(actor.derived.level) || 1);
-  return { actor, doc, sys, st: skillStateOf(doc.data), level };
+  const src = skillSourceOf(doc, heldBy('osr.class', actor.id), Number(actor.derived.level) || 1);
+  return { actor, doc, sys: withTable(skillSystemOf(doc.data), src.table, src.advancement), st: skillStateOf(doc.data), level: src.level };
 }
 
 /**
@@ -656,10 +659,10 @@ tavern.actions.register('skill-rank', (ctx) => {
   return { ok: true, rank: ranks[key] ?? 0 };
 });
 
-/** A class's skill point lines that name one of these systems, by system (only systems bought with points). */
+/** A class's skill point lines that name one of these systems, by system (only lines that advance it by points). */
 function classPointLines(cls, systems) {
-  const lines = skillPointLines(cls.data?.skillPoints);
-  return systems.filter((sys) => skillSystemOf(sys.data).advancement === 'points').map((sys) => ({ sys, lines: lines.filter((l) => slugify(l.system) === systemSlug(sys)) })).filter((x) => x.lines.length);
+  const lines = skillPointLines(cls.data?.skillPoints).filter((l) => l.advancement === 'points');
+  return systems.map((sys) => ({ sys, lines: lines.filter((l) => slugify(l.system) === systemSlug(sys)) })).filter((x) => x.lines.length);
 }
 const FORMULA = { resolve: resolveVars, evaluate: evaluateArithmetic };
 
@@ -703,6 +706,27 @@ function skillGainsAt(actor, cls, level) {
 }
 
 /**
+ * What a class's new level changed in the Automatic skill systems it sets the values of: each
+ * skill whose value moved, for the level-up panel.
+ */
+function skillChangesAt(actor, cls, level) {
+  const abilities = tavern.documents.get(actor.id)?.derived?.abilities ?? actor.derived?.abilities ?? {};
+  const classes = heldBy('osr.class', actor.id);
+  const out = [];
+  for (const doc of heldBy('osr.skills', actor.id)) {
+    if (doc.parentId !== actor.id) continue;
+    const src = skillSourceOf(doc, classes, level);
+    if (src.classId !== cls.id || !src.table.length) continue;
+    const sys = withTable(skillSystemOf(doc.data), src.table, src.advancement);
+    if (sys.advancement !== 'auto') continue;
+    const changes = sys.skills.map((s) => ({ name: s.name, from: skillCheck(sys, s, { level: level - 1, abilities }).display, to: skillCheck(sys, s, { level, abilities }).display }))
+      .filter((c) => c.from !== c.to);
+    if (changes.length) out.push({ systemId: doc.id, name: doc.name, changes });
+  }
+  return out;
+}
+
+/**
  * The systems of a level-up whose points must be spent before it closes (banking "spend"): those
  * with points left and a skill that can still take a rank.
  */
@@ -714,7 +738,7 @@ function pointsToSpend(actorId, rec) {
     const sys = skillSystemOf(doc.data);
     const st = skillStateOf(doc.data);
     if (sys.banking !== 'spend' || st.points < 1) continue;
-    const cap = rankCap(sys, skillLevelOf(doc, heldBy('osr.class', actorId), 1));
+    const cap = rankCap(sys, skillSourceOf(doc, heldBy('osr.class', actorId), 1).level);
     if (sys.skills.some((s) => (st.ranks[s.key] ?? 0) < cap)) out.push(`${doc.name} (${st.points})`);
   }
   return out;
@@ -874,6 +898,8 @@ tavern.actions.register('levelup', (ctx) => {
     steps: levelSteps(c.creation, newLevel), results: {}, partials: {},
     // Skill points the level gave (syncGrants paid them in): spent in the panel.
     skills: skillGainsAt(actor, tavern.documents.get(cls.id) ?? cls, newLevel),
+    // What the class's values by level changed in its Automatic skill systems.
+    skillChanges: skillChangesAt(actor, cls, newLevel),
   });
   return { gained, level: newLevel };
 });
