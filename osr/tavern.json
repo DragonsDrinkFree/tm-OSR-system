@@ -659,6 +659,7 @@
         "osr.class",
         "osr.ancestry",
         "osr.ability",
+        "osr.skills",
         "osr.resource",
         "osr.item",
         "osr.armor",
@@ -676,6 +677,7 @@
     "documents.write:osr.class",
     "documents.write:osr.ancestry",
     "documents.write:osr.ability",
+    "documents.write:osr.skills",
     "documents.write:osr.resource",
     "documents.write:osr.treasure",
     "documents.write:osr.weapon",
@@ -796,6 +798,7 @@
         "osr.class",
         "osr.ancestry",
         "osr.ability",
+        "osr.skills",
         "osr.resource",
         "osr.item",
         "osr.armor",
@@ -1305,6 +1308,11 @@
         {
           "key": "speeds",
           "label": "Speeds",
+          "code": true
+        },
+        {
+          "key": "skills",
+          "label": "Skills",
           "code": true
         }
       ],
@@ -2499,6 +2507,33 @@
           "hint": "Its effects apply to whoever holds it"
         },
         {
+          "key": "skillPoints",
+          "type": "list",
+          "label": "Skill points",
+          "hint": "Points the class gives skill systems; formulas allowed (@int, @classlevel).",
+          "maxRows": 20,
+          "fields": [
+            {
+              "key": "system",
+              "type": "text",
+              "label": "System",
+              "max": 100
+            },
+            {
+              "key": "first",
+              "type": "text",
+              "label": "Level 1",
+              "max": 200
+            },
+            {
+              "key": "perLevel",
+              "type": "text",
+              "label": "Each level after",
+              "max": 200
+            }
+          ]
+        },
+        {
           "key": "creation",
           "type": "json",
           "label": "Character creation",
@@ -2511,7 +2546,8 @@
       },
       "effectsTab": false,
       "contains": [
-        "osr.ability"
+        "osr.ability",
+        "osr.skills"
       ],
       "refs": [
         "creation.steps[].table"
@@ -2556,7 +2592,8 @@
       },
       "effectsTab": false,
       "contains": [
-        "osr.ability"
+        "osr.ability",
+        "osr.skills"
       ],
       "refs": [
         "creation.steps[].table"
@@ -2882,6 +2919,345 @@
           "max": 100,
           "default": "",
           "hint": "The ability in the class or ancestry this is a copy of."
+        }
+      ],
+      "equipped": {
+        "field": "effectsOn"
+      },
+      "effectsTab": false
+    },
+    {
+      "name": "skills",
+      "category": "item",
+      "label": "Skill System",
+      "labelPlural": "Skill Systems",
+      "icon": "🎯",
+      "image": "img",
+      "fields": [
+        {
+          "key": "img",
+          "type": "image",
+          "label": "Image",
+          "size": "small"
+        },
+        {
+          "key": "description",
+          "type": "markdown",
+          "label": "Description"
+        },
+        {
+          "key": "identifier",
+          "type": "text",
+          "label": "Identifier",
+          "max": 60,
+          "hint": "How classes name it when they give it skill points. Blank: its name."
+        },
+        {
+          "key": "dice",
+          "type": "text",
+          "label": "Dice",
+          "max": 40,
+          "default": "1d20"
+        },
+        {
+          "key": "compare",
+          "type": "select",
+          "label": "Success",
+          "options": [
+            {
+              "value": "gte",
+              "label": "Roll ≥ target"
+            },
+            {
+              "value": "lte",
+              "label": "Roll ≤ target"
+            }
+          ],
+          "default": "gte"
+        },
+        {
+          "key": "applyTo",
+          "type": "select",
+          "label": "Skill value",
+          "options": [
+            {
+              "value": "roll",
+              "label": "Added to the roll"
+            },
+            {
+              "value": "target",
+              "label": "Moves the target"
+            }
+          ],
+          "default": "roll"
+        },
+        {
+          "key": "target",
+          "type": "select",
+          "label": "Against",
+          "options": [
+            {
+              "value": "dc",
+              "label": "A difficulty the GM sets"
+            },
+            {
+              "value": "fixed",
+              "label": "A fixed number"
+            }
+          ],
+          "default": "dc"
+        },
+        {
+          "key": "targetValue",
+          "type": "number",
+          "label": "Target",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "attributes",
+          "type": "select",
+          "label": "Attributes",
+          "options": [
+            {
+              "value": "none",
+              "label": "Not used"
+            },
+            {
+              "value": "modifier",
+              "label": "Its modifier"
+            },
+            {
+              "value": "score",
+              "label": "Its score is the target"
+            }
+          ],
+          "default": "none"
+        },
+        {
+          "key": "advancement",
+          "type": "select",
+          "label": "Advancement",
+          "options": [
+            {
+              "value": "auto",
+              "label": "Automatic (values by level)"
+            },
+            {
+              "value": "points",
+              "label": "Skill points (ranks)"
+            }
+          ],
+          "default": "points"
+        },
+        {
+          "key": "firstRank",
+          "type": "number",
+          "label": "First rank is worth",
+          "integer": true,
+          "default": 1
+        },
+        {
+          "key": "perRank",
+          "type": "number",
+          "label": "Each rank after",
+          "integer": true,
+          "default": 1
+        },
+        {
+          "key": "untrainedPenalty",
+          "type": "number",
+          "label": "Untrained",
+          "integer": true,
+          "default": 0
+        },
+        {
+          "key": "compressUntrained",
+          "type": "boolean",
+          "label": "One Untrained row",
+          "default": false
+        },
+        {
+          "key": "levelFrom",
+          "type": "select",
+          "label": "Level from",
+          "options": [
+            {
+              "value": "class",
+              "label": "The class that gives it"
+            },
+            {
+              "value": "character",
+              "label": "The character's level"
+            }
+          ],
+          "default": "class"
+        },
+        {
+          "key": "banking",
+          "type": "select",
+          "label": "Unspent points",
+          "options": [
+            {
+              "value": "bank",
+              "label": "Kept for later"
+            },
+            {
+              "value": "spend",
+              "label": "Spent at the level-up"
+            }
+          ],
+          "default": "bank"
+        },
+        {
+          "key": "maxRank",
+          "type": "number",
+          "label": "Most ranks",
+          "integer": true,
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "caps",
+          "type": "list",
+          "label": "Rank caps by level",
+          "maxRows": 50,
+          "fields": [
+            {
+              "key": "level",
+              "type": "number",
+              "label": "From level",
+              "integer": true,
+              "min": 0,
+              "default": 1
+            },
+            {
+              "key": "max",
+              "type": "number",
+              "label": "Most ranks",
+              "integer": true,
+              "min": 0,
+              "default": 1
+            }
+          ]
+        },
+        {
+          "key": "skills",
+          "type": "list",
+          "label": "Skills",
+          "maxRows": 200,
+          "fields": [
+            {
+              "key": "key",
+              "type": "text",
+              "label": "Key",
+              "max": 64
+            },
+            {
+              "key": "name",
+              "type": "text",
+              "label": "Name",
+              "max": 100
+            },
+            {
+              "key": "attribute",
+              "type": "text",
+              "label": "Attribute",
+              "max": 16
+            },
+            {
+              "key": "locked",
+              "type": "boolean",
+              "label": "Locked"
+            },
+            {
+              "key": "base",
+              "type": "number",
+              "label": "Base",
+              "nullable": true
+            },
+            {
+              "key": "description",
+              "type": "text",
+              "label": "Notes",
+              "max": 2000,
+              "multiline": true
+            }
+          ]
+        },
+        {
+          "key": "table",
+          "type": "list",
+          "label": "Values by level",
+          "maxRows": 50,
+          "fields": [
+            {
+              "key": "level",
+              "type": "number",
+              "label": "Level",
+              "integer": true,
+              "min": 0,
+              "default": 1
+            },
+            {
+              "key": "values",
+              "type": "json",
+              "label": "Values",
+              "max": 8000
+            }
+          ]
+        },
+        {
+          "key": "points",
+          "type": "number",
+          "label": "Points to spend",
+          "integer": true,
+          "min": 0,
+          "default": 0
+        },
+        {
+          "key": "ranks",
+          "type": "json",
+          "label": "Ranks",
+          "max": 8000
+        },
+        {
+          "key": "awarded",
+          "type": "json",
+          "label": "Points given",
+          "max": 4000,
+          "hint": "The class levels that have given this character points, by class."
+        },
+        {
+          "key": "effectsOn",
+          "type": "boolean",
+          "label": "Effects apply",
+          "default": true
+        },
+        {
+          "key": "grantedBy",
+          "type": "text",
+          "label": "Granted by",
+          "max": 100,
+          "default": "",
+          "hint": "The class or ancestry on this character that gave it. Blank: the character's own."
+        },
+        {
+          "key": "grantLevel",
+          "type": "number",
+          "label": "Granted at level",
+          "integer": true,
+          "min": 1,
+          "max": 99,
+          "default": 1
+        },
+        {
+          "key": "grantedFrom",
+          "type": "text",
+          "label": "Granted from",
+          "max": 100,
+          "default": "",
+          "hint": "The skill system in the class or ancestry this is a copy of."
         }
       ],
       "equipped": {

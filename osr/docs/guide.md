@@ -606,10 +606,10 @@ and movement rate on a creature. A resource's maximum isn't listed: type its key
 
 ## Abilities from a class or ancestry
 
-A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's infravision.
+A Class or Ancestry can grant abilities and skill systems: a Thief's skills, an elf's infravision.
 
-- **Setting it up:** open the class or ancestry in the directory, and drop abilities onto its
-  **Abilities** tab. These are templates. Set each one's **Level**: the level that grants it
+- **Setting it up:** open the class or ancestry in the directory, and drop abilities (or a
+  [skill system](#skills)) onto its **Grants** tab. These are templates. Set each one's **Level**: the level that grants it
   (1, the default, is from the start).
 - **Which level counts:** for a class, the character's level in that class. For an ancestry,
   the character's level (their highest active class; a creature's own level).
@@ -622,11 +622,127 @@ A Class or Ancestry can grant abilities and skills: a Thief's skills, an elf's i
   level edited down) takes them away again.
 - **Removing it:** removing the class or ancestry from the character removes the abilities it
   gave them, however it's removed.
-- **On a character:** the class's Abilities tab lists all its abilities, with a ✓ on those the
+- **On a character:** the class's Grants tab lists all its abilities, with a ✓ on those the
   character has. Changing a Level there, or dropping in another ability, applies to them at
   once. Deleting one there takes their copy away too.
 - **Later edits:** changing the class in the directory doesn't change characters who already
   have it.
+
+## Skills
+
+Skills come in a **Skill System**: one document holding a set of skills that all roll the same way.
+The skills are its own list, not documents of their own. A character can have several (a class's
+thief skills and everyone's Dolmenwood skills, say); each shows as its own box on the
+character's **Skills** tab.
+
+### How a system rolls (Details)
+
+The dials:
+
+- **Dice:** what every skill rolls.
+- **Success:** the roll must be at least the target, or at most.
+- **Skill value:** added to the roll (2d6 + skill), or moving the target (a d6 target dropping
+  from 6, a % chance rising).
+- **Against:** a difficulty the GM sets (typed in when rolling; blank: no verdict), or a fixed
+  **Target**.
+- **Attributes:** not used, their modifier added, or their score as the target (roll under).
+- **Identifier:** how classes name the system when they give it points (blank: its name).
+
+**How it rolls** shows the sum in words, and a skill at untrained and ranks 1–3 for a character
+with 13 in everything.
+
+Common systems, and the dials that make them (anything not named stays as it is):
+
+| System | Dice | Success | Skill value | Against / target | Attributes | Progression |
+|---|---|---|---|---|---|---|
+| Thief skills (d%) | 1d100 | ≤ | Moves the target | Untrained target 0 | Not used | Automatic: Values by level hold the %s |
+| Dolmenwood (d6) | 1d6 | ≥ | Moves the target | Untrained target 6 | Not used | Rank limit 4 |
+| SWN / WWN (2d6) | 2d6 | ≥ | Added to the roll | A difficulty | Its modifier | Rank 1 is worth 0, untrained modifier −1 (WWN −2) |
+| d20 + rank | 1d20 | ≥ | Added to the roll | A difficulty | Its modifier | |
+| Roll under | 1d20 | ≤ | Moves the target | | Its score is the target | |
+
+### The skills (Skills tab)
+
+Each skill has a name, an **attribute**, a 🔒 and a **Base**:
+
+- **🔒 ticked:** always that attribute (Athletics is STR).
+- **🔒 unticked:** the attribute is a suggestion; the roller can pick another.
+- **Base:** where the skill starts. Blank means the system's own: its untrained target, or 0 added to the roll.
+- **Notes:** these go on the skill's roll card.
+
+↑↓ reorder.
+
+### How they grow (Progression tab)
+
+**Advancement** decides how skills improve:
+
+- **Automatic:** skills change by themselves as the level rises, from **Values by level** (B/X
+  thief %s, a class's Dolmenwood targets). At each level a skill's value is the last row at or
+  below it that sets one; blank cells leave it to the row above, or the skill's base. A skill the
+  table sets counts as trained. No points, no ranks.
+- **Skill points:** characters get points (from their class) and spend them on ranks. The level
+  table isn't used.
+
+For both:
+
+- **Level from:** the level the table (or the rank caps) go by: the class that gave the system, or
+  the character's level.
+- **Untrained modifier:** added to an untrained skill (no ranks, or no value from the table):
+  SWN −1, WWN −2. 0 for none.
+- **Untrained skills, Show as one row:** untrained skills fold into one **Untrained skill** row,
+  to keep long lists short. Its menu picks which skill is being tried.
+
+With skill points:
+
+- **Rank 1 is worth:** what a skill's first rank adds to the roll (or takes off / adds to the
+  target). Usually 1; SWN's level-0 skill is 0.
+- **Each rank after:** what each further rank adds. Usually 1; 5 for % skills.
+- **Rank limit**, and **Rank caps by level:** the most ranks any skill can have (0: no limit), and
+  at its level, no skill goes above the cap ("from level 1 at most 1, from level 3 at most 2").
+- **Unspent points:** kept for later, or spent at the level-up. Spent at the level-up means the
+  panel stays open until they're spent (or no skill can take another rank).
+
+### Points
+
+A class gives points to a system that advances by **Skill points** on its **Grants** tab, under
+**Skill points**:
+
+- **The line:** a system (its identifier or name), the points at **Level 1** and at **Each level
+  after**. Each is a number or a formula: `2 + @int`, `@classlevel`.
+- **Paid as levels are reached:** whether the system is the class's own copy or one the
+  character got elsewhere. A class taken at level 3 pays levels 1–3. Each class level pays
+  once.
+- **Spending them:** on the Skills tab, open the system's **Level** button (top right of its box;
+  a dot shows when it has points) and click **Spend**. A **+** shows beside each skill until
+  **Done**. The level-up panel shows them too, for the points that level gave.
+- **Putting a mistake right:** open the skill system (from the same button). On a character, its
+  **Skills** tab has a **Ranks** column: lowering a rank gives its points back, raising one spends
+  them.
+- **The GM:** can set a system's points by hand in that button's menu.
+
+### Getting one
+
+- **From a class or ancestry:** drop the skill system onto its **Grants** tab, with the level that
+  grants it, like an ability. The character's copy keeps their ranks and points. Changing the
+  class's system (a skill added, a dial changed) changes their copy too, keeping the ranks.
+- **Directly:** drop one onto the character.
+
+### Rolling
+
+- **⬢ beside a skill:** rolls it as it stands.
+- **Its name:** opens a menu. It lists what's added (or how the target moves), the attribute if
+  it isn't fixed, a **Difficulty** where the system takes one, and a **Modifier**. Then **Roll**,
+  or Enter.
+
+The card shows the sum, and Success or Failure when there's a target.
+
+### Arranging the Skills tab
+
+The tab has two columns. Each character arranges their own:
+
+- **Drag a system's header** (⋮⋮) to move it: above or below another, or to the end of a column.
+- **Layout**, in the system's **Level** button menu: **One column** keeps it in its column;
+  **Full width, two columns** spans the tab, its skills in two columns.
 
 ## Race as class
 
@@ -659,7 +775,7 @@ How it works:
   did ("Glamours · Fairy Glamours · Elf"). Casting, preparing, learning and Refresh work as they
   do for a class. What's spent is kept on the character's copy of the ability.
 - **Giving it:**
-  - **From an ancestry or class:** put the ability on the ancestry's or class's **Abilities** tab
+  - **From an ancestry or class:** put the ability on the ancestry's or class's **Grants** tab
     (see above), with the level that grants it.
   - **From the GM:** drop the ability onto the character. Delete it to take the magic away.
 - **Level From:** where the system's level comes from.
@@ -814,6 +930,8 @@ a small panel over the sheet with what the level brought:
   **Lvl** set to that level), made as in the builder: **Roll**, choose and **Keep**, or roll or
   choose. What each brings goes onto the character at once (a rune, a spell, an item), with a chat
   card; text lines are left on it for the GM. **Skip** gives one up.
+- **Skill points:** what the level gave each [skill system](#skills), with its skills to spend
+  them on. A system whose points are spent at the level-up keeps the panel open until they are.
 - **Granted spells:** a spell that comes from a step (here or in the Character Builder) is granted
   in the character's first casting system that grants (Dolmenwood's **Fairy Runes**) and takes it
   by source and access. A rune the character already has is granted again (another set of uses),

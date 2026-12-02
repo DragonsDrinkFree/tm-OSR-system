@@ -11,7 +11,7 @@ const ICONS = {
   edit: '✎', pen: '✎', times: '✕', xmark: '✕', trash: '🗑', plus: '+', 'wand-sparkles': '✦', 'book-open': '📖',
   'book-open-reader': '📗', book: '📕', check: '✓', 'treasure-chest': '▣', sparkles: '✧', question: '?', 'weight-hanging': '⚖',
   'angles-up': '⇈', 'share-nodes': '⇶', 'circle-dot': '◉', 'wand-magic-sparkles': '✨', 'circle-info': 'ⓘ', 'box-open': '☐',
-  coins: '◎', crosshairs: '⌖', 'arrow-down': '↓', search: '⌕', copy: '⧉',
+  coins: '◎', crosshairs: '⌖', 'arrow-down': '↓', search: '⌕', copy: '⧉', lock: '🔒', bullseye: '◎',
 };
 export const icon = (name, cls = '') => `<i class="ic ic-${name} ${cls}" aria-hidden="true">${ICONS[name] ?? '•'}</i>`;
 
@@ -30,7 +30,7 @@ export function options(src, selected, { blank } = {}) {
 // ---- pictures (campaign files arrive as data: URLs) ----
 const pictures = new Map();
 const TYPE_GLYPH = {
-  'osr.class': '📜', 'osr.ancestry': '🌳', 'osr.ability': '✨', 'osr.resource': '◈', 'osr.item': '🎒', 'osr.armor': '🛡', 'osr.weapon': '🗡',
+  'osr.class': '📜', 'osr.ancestry': '🌳', 'osr.ability': '✨', 'osr.skills': '🎯', 'osr.resource': '◈', 'osr.item': '🎒', 'osr.armor': '🛡', 'osr.weapon': '🗡',
   'osr.ammunition': '➶', 'osr.container': '👝', 'osr.treasure': '💰', 'osr.coins': '🪙', 'osr.spell': '🔮', 'osr.character': '⚔', 'osr.vehicle': '🛒',
 };
 const svgFor = (glyph) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#242428"/><text x="16" y="22" font-size="17" text-anchor="middle">${glyph}</text></svg>`)}`;

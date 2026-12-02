@@ -1,0 +1,243 @@
+// Skill systems (the `osr.skills` document): a set of skills that all roll the same way (d% thief
+// skills, Dolmenwood's d6 targets, 2d6 + skill + attribute, d20 + rank, roll under a score). The
+// skills are the document's own list, not documents. The character's copy keeps their ranks, the
+// points they have to spend, and which class levels have given points already.
+//
+// Pure functions over plain data, for the rules (prepare, rolls, level-ups) and the sheets alike.
+// Code branches on the system's dials, never its name, so any system the GM sets up works the same way.
+import { ABILITY_ABBR, slugify } from './config.js';
+
+/** How the roll is compared: at least the target, or at most. */
+export const SKILL_COMPARE = { gte: 'Roll ≥ target', lte: 'Roll ≤ target' };
+/** Where a skill's value goes: added to the roll, or moving the target (lower for ≥, higher for ≤). */
+export const SKILL_APPLY = { roll: 'Added to the roll', target: 'Moves the target' };
+/** What the roll is against, when the skill is added to the roll. */
+export const SKILL_TARGET = { dc: 'A difficulty the GM sets', fixed: 'A fixed number' };
+/** How attributes come in: not at all, their modifier (beside the skill), or their score as the target (roll under). */
+export const SKILL_ATTRIBUTES = { none: 'Not used', modifier: 'Its modifier', score: 'Its score is the target' };
+/** Where a system's level (for its table and rank caps) comes from. */
+export const SKILL_LEVEL_FROM = { class: 'The class that gives it', character: "The character's level" };
+/** How skills improve: by themselves from the level table, or by points the character spends on ranks. */
+export const SKILL_ADVANCEMENT = { auto: 'Automatic (values by level)', points: 'Skill points (ranks)' };
+/** What happens to points not spent: kept for later, or spent at the level-up that gave them. */
+export const SKILL_BANKING = { bank: 'Kept for later', spend: 'Spent at the level-up' };
+
+const num = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Number(v));
+const int = (v, d, lo = -1000, hi = 1000) => Math.max(lo, Math.min(hi, Math.trunc(num(v, d))));
+const pick = (v, set, d) => (v in set ? v : d);
+const abilityKey = (v) => (v in ABILITY_ABBR ? v : '');
+
+/** One skill, cleaned. `base`: null for the system's own starting value. */
+export function skillOf(raw = {}, i = 0) {
+  const name = String(raw.name ?? '').trim().slice(0, 80) || `Skill ${i + 1}`;
+  return {
+    key: slugify(raw.key || name) || `skill-${i + 1}`,
+    name,
+    attribute: abilityKey(raw.attribute),
+    locked: !!raw.locked,
+    base: raw.base === '' || raw.base == null || !Number.isFinite(Number(raw.base)) ? null : Math.trunc(Number(raw.base)),
+    description: String(raw.description ?? '').slice(0, 2000),
+  };
+}
+
+/** A system's skills, cleaned, keys made unique. */
+export function skillsOf(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map((r, i) => {
+    const s = skillOf(r, i);
+    let key = s.key;
+    for (let n = 2; seen.has(key); n++) key = `${s.key}-${n}`;
+    seen.add(key);
+    return { ...s, key };
+  });
+}
+
+/** A system's dials and lists, cleaned (from an `osr.skills` document's data). */
+export function skillSystemOf(data = {}) {
+  const attributes = pick(data.attributes, SKILL_ATTRIBUTES, 'none');
+  const applyTo = pick(data.applyTo, SKILL_APPLY, 'roll');
+  return {
+    identifier: String(data.identifier ?? ''),
+    dice: String(data.dice ?? '').trim() || '1d20',
+    compare: pick(data.compare, SKILL_COMPARE, 'gte'),
+    applyTo,
+    // Moving the target only makes sense from a number: the score, or a fixed one.
+    target: applyTo === 'target' ? 'fixed' : pick(data.target, SKILL_TARGET, 'dc'),
+    targetValue: int(data.targetValue, 0),
+    attributes,
+    firstRank: int(data.firstRank, 1),
+    perRank: int(data.perRank, 1),
+    untrainedPenalty: int(data.untrainedPenalty, 0),
+    compressUntrained: !!data.compressUntrained,
+    advancement: pick(data.advancement, SKILL_ADVANCEMENT, 'points'),
+    levelFrom: pick(data.levelFrom, SKILL_LEVEL_FROM, 'class'),
+    banking: pick(data.banking, SKILL_BANKING, 'bank'),
+    maxRank: int(data.maxRank, 0, 0, 100),
+    caps: (Array.isArray(data.caps) ? data.caps : []).map((r) => ({ level: int(r?.level, 1, 1, 99), max: int(r?.max, 0, 0, 100) })),
+    skills: skillsOf(data.skills),
+    table: (Array.isArray(data.table) ? data.table : []).map((r) => ({
+      level: int(r?.level, 1, 1, 99),
+      values: Object.fromEntries(Object.entries(r?.values ?? {}).filter(([, v]) => v !== '' && v != null && Number.isFinite(Number(v))).map(([k, v]) => [k, Math.trunc(Number(v))])),
+    })).sort((a, b) => a.level - b.level),
+  };
+}
+
+/** The character's side of a system: points to spend, ranks, and the class levels that gave points. */
+export function skillStateOf(data = {}) {
+  const ranks = {};
+  for (const [k, v] of Object.entries(data.ranks ?? {})) { const n = int(v, 0, 0, 100); if (n) ranks[k] = n; }
+  const awarded = {};
+  for (const [k, v] of Object.entries(data.awarded ?? {})) { const n = int(v, 0, 0, 99); if (n) awarded[k] = n; }
+  return { points: int(data.points, 0, 0, 10000), ranks, awarded };
+}
+
+/** How classes find a system: its identifier, else its name. */
+export const systemSlug = (doc) => slugify(doc?.data?.identifier || doc?.name);
+
+/** A skill's value from the system's level table: the last row at or below `level` that sets it (null: none does). */
+export function tableValue(sys, key, level) {
+  let v = null;
+  for (const r of sys.table) { if (r.level > level) break; if (key in r.values) v = r.values[key]; }
+  return v;
+}
+
+/** The most ranks a skill may have at `level` (Infinity: no limit). */
+export function rankCap(sys, level) {
+  let cap = sys.maxRank > 0 ? sys.maxRank : Infinity;
+  let row = null;
+  for (const r of [...sys.caps].sort((a, b) => a.level - b.level)) if (r.level <= level) row = r;
+  if (row) cap = Math.min(cap, row.max);
+  return cap;
+}
+
+/** What `rank` ranks are worth: the first `firstRank`, each after it `perRank` more. */
+export const rankWorth = (sys, rank) => (rank > 0 ? sys.firstRank + (rank - 1) * sys.perRank : 0);
+
+/** The skill that stands for every untrained one, when they're folded together. */
+export const UNTRAINED = { key: '', name: 'Untrained skill', attribute: '', locked: false, base: null, description: '' };
+
+/**
+ * A skill's check, worked out: what's rolled, what it's against, and how it reads on the sheet.
+ * `abilities`: the character's (`{ str: { effective, mod } … }`); `attribute`: one chosen for this
+ * roll (only when the skill's isn't locked); `dc`: the GM's difficulty; `modifier`: a situational
+ * one (onto the roll when the skill adds to it, else moving the target in the roller's favour).
+ */
+export function skillCheck(sys, skill, { rank: ranks = 0, level = 1, abilities = {}, attribute, dc, modifier = 0 } = {}) {
+  // Automatic: the level table sets the value, ranks don't count. Skill points: ranks, no table.
+  const auto = sys.advancement === 'auto';
+  const rank = auto ? 0 : ranks;
+  const tv = auto && skill.key ? tableValue(sys, skill.key, level) : null;
+  const trained = rank > 0 || tv !== null;
+  const attr = sys.attributes === 'none' ? '' : (!skill.locked && abilityKey(attribute)) || skill.attribute || '';
+  const a = attr ? abilities[attr] ?? {} : {};
+  const mod = sys.attributes === 'modifier' && attr ? Number(a.mod) || 0 : 0;
+  const score = sys.attributes === 'score' && attr ? Number(a.effective ?? a.value) || 0 : null;
+  const penalty = trained ? 0 : sys.untrainedPenalty;
+  const worth = rankWorth(sys, rank);
+  const extra = Math.trunc(Number(modifier) || 0);
+  const parts = [];
+  if (tv !== null) parts.push({ label: 'Level table', value: tv, base: true });
+  else if (skill.base !== null) parts.push({ label: 'Base', value: skill.base, base: true });
+  if (worth) parts.push({ label: `Rank ${rank}`, value: worth });
+  if (mod) parts.push({ label: ABILITY_ABBR[attr], value: mod });
+  if (penalty) parts.push({ label: 'Untrained', value: penalty });
+  if (extra) parts.push({ label: 'Modifier', value: extra });
+  const shift = worth + mod + penalty + extra;
+  const out = { key: skill.key, name: skill.name, rank, trained, attribute: attr, dice: sys.dice, compare: sys.compare, parts };
+  if (sys.applyTo === 'roll') {
+    const bonus = (tv ?? skill.base ?? 0) + shift;
+    const dcN = dc === '' || dc == null || !Number.isFinite(Number(dc)) ? null : Math.trunc(Number(dc));
+    out.bonus = bonus;
+    out.formula = bonus ? `${sys.dice} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}` : sys.dice;
+    out.target = score !== null ? score : sys.target === 'fixed' ? sys.targetValue : dcN;
+  } else {
+    const start = score !== null ? score + (tv ?? skill.base ?? 0) : tv ?? skill.base ?? sys.targetValue;
+    const dir = sys.compare === 'gte' ? -1 : 1;
+    out.bonus = 0;
+    out.formula = sys.dice;
+    out.target = start + dir * shift;
+    // Shown as what each does to the target: a rank takes one off a d6's 6, adds to a % chance.
+    out.parts = [
+      ...(score !== null ? [{ label: `${ABILITY_ABBR[attr]} score`, value: score, base: true }] : []),
+      ...(tv === null && skill.base === null && score === null ? [{ label: 'Untrained target', value: sys.targetValue, base: true }] : []),
+      ...parts.map((p) => (p.base ? p : { ...p, value: p.value * dir })),
+    ];
+  }
+  // Rolling under a score that isn't chosen yet: say so, rather than a target of nothing.
+  out.needsAttribute = sys.attributes === 'score' && !attr;
+  out.display = out.needsAttribute ? (sys.compare === 'gte' ? 'vs attribute' : '≤ attribute') : checkLabel(sys, out);
+  return out;
+}
+
+/** "+3", "+3 vs 8", "4+", "45%", "≤ 12". */
+export function checkLabel(sys, c) {
+  if (sys.applyTo === 'roll') {
+    const b = `${c.bonus < 0 ? '−' : '+'}${Math.abs(c.bonus)}`;
+    return c.target === null || c.target === undefined || (sys.target === 'dc' && sys.attributes !== 'score') ? b : `${b} ${sys.compare === 'gte' ? 'vs' : '≤'} ${c.target}`;
+  }
+  if (sys.compare === 'gte') return `${c.target}+`;
+  return /^1?d100$|^1?d%$/i.test(sys.dice) ? `${c.target}%` : `≤ ${c.target}`;
+}
+
+/** Whether a roll's total makes it. */
+export const checkPasses = (compare, total, target) => (compare === 'lte' ? total <= target : total >= target);
+
+/** How a system rolls, in words ("2d6 + skill + attribute modifier vs difficulty"). */
+export function systemSummary(sys) {
+  const attr = sys.attributes === 'modifier' ? ' + attribute' : '';
+  if (sys.applyTo === 'roll') {
+    const vs = sys.attributes === 'score' ? 'the attribute' : sys.target === 'fixed' ? String(sys.targetValue) : 'a difficulty';
+    return `${sys.dice} + skill${attr} ${sys.compare === 'gte' ? '≥' : '≤'} ${vs}`;
+  }
+  const from = sys.attributes === 'score' ? 'the attribute + skill' : 'the skill’s target';
+  return `${sys.dice} ${sys.compare === 'gte' ? '≥' : '≤'} ${from}${attr}`;
+}
+
+/**
+ * The skill points a class's line (`{ system, first, perLevel }`) gives at a class level: `first`
+ * at level 1, `perLevel` after. Formulas may use @classlevel, @level, @int and the rest (`vars`).
+ * `resolve` and `evaluate` are the shared formula helpers (kept out of this module's imports).
+ */
+export function pointsAt(line, level, vars, { resolve, evaluate }) {
+  const text = String((level <= 1 ? line?.first : line?.perLevel) ?? '').trim();
+  if (!text) return 0;
+  const n = evaluate(resolve(text, { ...vars, classlevel: level, level }));
+  return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+}
+
+/** A class's skill point lines, cleaned. */
+export const skillPointLines = (list) => (Array.isArray(list) ? list : []).map((r) => ({
+  system: String(r?.system ?? '').trim().slice(0, 80), first: String(r?.first ?? '').trim().slice(0, 80), perLevel: String(r?.perLevel ?? '').trim().slice(0, 80),
+})).filter((r) => r.system || r.first || r.perLevel);
+
+/**
+ * A system on a character, for the sheet: each skill's check (folded into one Untrained row when
+ * the system says so), the points left, and the cap. `level`: the system's level (its class's, or
+ * the character's).
+ */
+export function systemView(doc, { level = 1, abilities = {} } = {}) {
+  const sys = skillSystemOf(doc.data);
+  const st = skillStateOf(doc.data);
+  const points = sys.advancement === 'points';
+  const cap = points ? rankCap(sys, level) : 0;
+  const rows = sys.skills.map((s) => {
+    const rank = st.ranks[s.key] ?? 0;
+    const c = skillCheck(sys, s, { rank, level, abilities });
+    return { ...c, description: s.description, locked: s.locked, defaultAttribute: s.attribute, canRaise: points && st.points > 0 && rank < cap, canLower: points && rank > 0 };
+  });
+  const fold = sys.compressUntrained;
+  const untrained = fold && rows.some((r) => !r.trained)
+    ? { ...skillCheck(sys, UNTRAINED, { rank: 0, level, abilities }), locked: false, defaultAttribute: '', untrainedSkills: rows.filter((r) => !r.trained).map((r) => ({ key: r.key, name: r.name })) }
+    : null;
+  return {
+    id: doc.id, name: doc.name, img: doc.data?.img ?? '', level, cap: points && Number.isFinite(cap) ? cap : null, points: points ? st.points : 0, banking: sys.banking,
+    advancement: sys.advancement,
+    summary: systemSummary(sys), attributes: sys.attributes, applyTo: sys.applyTo, target: sys.target,
+    rows: fold ? rows.filter((r) => r.trained) : rows, all: rows, untrained, grantedBy: doc.data?.grantedBy ?? '',
+    usesRanks: points,
+  };
+}
+
+/** The data keys that define a system (copied from a class's template to the character's copy); the rest are the character's. */
+export const SKILL_DEFINITION_KEYS = ['img', 'description', 'identifier', 'dice', 'compare', 'applyTo', 'target', 'targetValue', 'attributes', 'firstRank', 'perRank',
+  'untrainedPenalty', 'compressUntrained', 'advancement', 'levelFrom', 'banking', 'maxRank', 'caps', 'skills', 'table', 'effectsOn'];

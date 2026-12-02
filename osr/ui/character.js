@@ -356,7 +356,7 @@ function header(ctx) {
     <div class="menu-row-main"><a class="menu-row-name" data-action="editItem" title="Edit">${picture(cls.img, 'osr.class', 'menu-row-img', 20)}<span class="menu-row-label">${esc(cls.name)}</span><span class="menu-row-level">Level ${cls.level}</span></a>
       ${ed() ? `<a class="menu-row-control" data-action="toggleClassActive" title="${cls.active ? 'Disable' : 'Enable'}">${icon(cls.active ? 'toggle-on' : 'toggle-off')}</a><a class="menu-row-control" data-action="deleteItemConfirm" title="Delete">${icon('trash')}</a>` : ''}</div>
     <div class="menu-row-xp"><span class="xp-text">${cls.xp} / ${cls.required}</span><div class="xp-bar mini"><div class="xp-bar-fill" style="width:${cls.pct}%"></div></div></div>
-    ${choicesWaiting(cls.id) ? `<button type="button" class="wr-button level-up-btn is-waiting" data-action="lvlOpen" title="This level's Progression Choices are still to make">${icon('angles-up')} Level ${LV.recs[cls.id].level} choices</button>`
+    ${choicesWaiting(cls.id, skillSystems()) ? `<button type="button" class="wr-button level-up-btn is-waiting" data-action="lvlOpen" title="This level's Progression Choices are still to make">${icon('angles-up')} Level ${LV.recs[cls.id].level} choices</button>`
       : ed() && cls.canLevelUp ? `<button type="button" class="wr-button level-up-btn" data-action="levelUpClass">${icon('angles-up')} Level Up</button>` : ''}</div>`;
   // The name is core's header's, editable there (tavern.json `header: "full"`, TM ADR 0129).
   return `<header class="sheet-header"><div class="header-fields">
@@ -379,9 +379,10 @@ function header(ctx) {
   </div>${picture(S.doc.data.img || S.doc.picture, 'osr.character', 'profile-img', 100, S.doc.name).replace('<img ', '<img data-action="editImage" title="Change portrait" ')}</header>`;
 }
 
-const TABS = [['core', 'Core'], ['abilities', 'Abilities'], ['magic', 'Magic'], ['inventory', 'Inventory'], ['details', 'Details'], ['effects', 'Effects']];
+const TABS = [['core', 'Core'], ['abilities', 'Abilities'], ['skills', 'Skills'], ['magic', 'Magic'], ['inventory', 'Inventory'], ['details', 'Details'], ['effects', 'Effects']];
+const skillSystems = () => D().skills ?? [];
 function tabsNav(ctx) {
-  const tabs = TABS.filter(([id]) => id !== 'magic' || ctx.magicSections.length);
+  const tabs = TABS.filter(([id]) => (id !== 'magic' || ctx.magicSections.length) && (id !== 'skills' || skillSystems().length));
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'core';
   return `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, label]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${label}</a>`).join('')}</nav>`;
 }
@@ -635,6 +636,106 @@ function magicTab(ctx) {
   return tab('magic', ctx.magicSections.map(section).join('') || '<p class="empty-hint">No spellcasting class or ability.</p>');
 }
 
+// ---- Skills: each skill system the character has, its skills with their values ----
+// The tab's layout is the character's (flags.osr.skillLayout): [{ id, wide, col }] in order. A
+// wide system spans the tab, its skills in two columns; the others sit in column `col` (0 or 1).
+/** The layout, every system in it (new ones after, column unset). */
+function skillLayout(systems) {
+  const ids = new Set(systems.map((v) => v.id));
+  const out = [];
+  for (const e of osrFlags().skillLayout ?? []) if (ids.has(e?.id) && !out.some((x) => x.id === e.id)) out.push({ id: e.id, wide: !!e.wide, col: e.col === 1 ? 1 : e.col === 0 ? 0 : null });
+  for (const v of systems) if (!out.some((x) => x.id === v.id)) out.push({ id: v.id, wide: false, col: null });
+  return out;
+}
+/** The layout in bands: a wide system on its own, or a run of the others in two columns (unset: the shorter). */
+function skillBands(systems) {
+  const byId = new Map(systems.map((v) => [v.id, v]));
+  const size = (c) => c.reduce((n, v) => n + v.all.length + 2, 0);
+  const bands = [];
+  let run = null;
+  for (const e of skillLayout(systems)) {
+    const v = byId.get(e.id);
+    if (e.wide) { run = null; bands.push({ wide: v }); continue; }
+    if (!run) { run = { cols: [[], []] }; bands.push(run); }
+    run.cols[e.col ?? (size(run.cols[0]) <= size(run.cols[1]) ? 0 : 1)].push(v);
+  }
+  return bands;
+}
+/** The layout as drawn now: every system's column as it shows, to save. */
+function drawnSkillLayout() {
+  return skillLayout(skillSystems()).map((e) => {
+    const col = document.querySelector(`.sk-tab .skill-system[data-item-id="${CSS.escape(e.id)}"]`)?.closest('.sk-column')?.dataset.col;
+    return { ...e, col: col === undefined ? e.col ?? 0 : Number(col) };
+  });
+}
+/** Systems the character is spending points on (the sheet's own state: a + shows beside their skills). */
+const spending = new Set();
+
+/**
+ * One skill: roll it (the die), or open it for an attribute, difficulty and modifier. `spend`: a +
+ * beside it buys a rank (the Skills tab while spending, and the level-up panel).
+ */
+function skillRow(v, r, untrained = false, spend = false) {
+  const attrPick = v.attributes !== 'none' && !r.locked;
+  const dcBox = v.applyTo === 'roll' && v.target === 'dc' && v.attributes !== 'score';
+  const sync = `skill-${v.id}-${r.key || 'untrained'}`;
+  const tip = untrained ? `Untrained: ${r.untrainedSkills.map((k) => k.name).join(', ')}` : r.description;
+  const attr = r.attribute ? `<small class="sk-attr${r.locked ? '' : ' is-suggested'}" title="${r.locked ? 'Always this attribute' : 'Suggested: choose another when rolling'}">${ABILITY_ABBR[r.attribute]}</small>` : '';
+  const rank = spend && !untrained && v.usesRanks && ed()
+    ? `<span class="sk-rank" title="Ranks"><b>${r.rank}</b><a class="res-step${r.canRaise ? '' : ' is-off'}" data-action="skillRank" data-delta="1" title="${r.canRaise ? 'Spend a point on a rank' : 'No points to spend, or at the most ranks for now'}">+</a></span>` : '';
+  const target = v.applyTo === 'target' && !r.needsAttribute ? `<div class="source-row total"><span class="source-label">Target</span><span class="source-value">${esc(r.display)}</span></div>` : '';
+  const menu = `<div class="stat-menu sk-menu" popover="manual" data-anchor=".sk-skill" data-align="left">
+      <span class="menu-title">${esc(r.name)}</span>
+      ${r.parts.map((p) => `<div class="source-row"><span class="source-label">${esc(p.label)}</span><span class="source-value">${p.base ? p.value : signed(p.value)}</span></div>`).join('')}${target}
+      ${untrained ? `<label class="source-row"><span class="source-label">Skill</span><select class="sk-which"><option value="">Untrained skill</option>${r.untrainedSkills.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></label>` : ''}
+      ${attrPick ? `<label class="source-row"><span class="source-label">Attribute</span><select class="sk-attr-pick">${options(ABILITY_ABBR, r.attribute, { blank: '—' })}</select></label>` : ''}
+      ${dcBox ? '<label class="source-row"><span class="source-label">Difficulty</span><input class="sk-dc" type="number" placeholder="—" /></label>' : ''}
+      <label class="source-row"><span class="source-label">Modifier</span><input class="sk-mod" type="number" value="0" /></label>
+      ${ed() ? `<div class="item-card-attack-row"><a class="item-card-attack" data-action="rollSkillMenu">${icon('dice-d20')} Roll</a></div>` : ''}</div>`;
+  return `<div class="sk-skill${r.trained ? '' : ' is-untrained'}${untrained ? ' is-fold' : ''}${rank ? ' is-spending' : ''}" data-skill-key="${esc(r.key)}">
+    ${ed() ? `<a class="sk-roll" data-action="rollSkill" title="Roll ${esc(r.name)}">${icon('dice-d20')}</a>` : '<span></span>'}
+    <details class="sk-drop" data-sync="${esc(sync)}"><summary class="sk-name"${tip ? ` title="${esc(tip)}"` : ''}>${esc(r.name)}${attr}${icon('caret-down', 'caret')}</summary>${menu}</details>
+    <span class="sk-value">${esc(r.display)}</span>${rank}</div>`;
+}
+
+/** A system's details, from the button at its header's right: how it rolls, its points (and spending them), its layout. */
+function skillSystemDetails(v, wide, from) {
+  const row = (label, value) => `<div class="source-row"><span class="source-label">${esc(label)}</span><span class="source-value">${value}</span></div>`;
+  const on = spending.has(v.id);
+  const points = !v.usesRanks ? '' : `<div class="source-row sk-points-row"><span class="source-label">Points to spend</span><span class="source-value">${ed() && isGM()
+    ? `<input type="number" min="0" class="sk-points-in" data-skill-points="${esc(v.id)}" value="${v.points}" title="The GM's to set" />` : `<b>${v.points}</b>`}${ed() ? `<a class="sk-spend-btn${on ? ' is-on' : ''}" data-action="skillSpend" title="${on ? 'Stop spending' : 'Show a + beside each skill, to spend points on ranks'}">${on ? 'Done' : 'Spend'}</a>` : ''}</span></div>`;
+  return `<details class="sk-sys-detail" data-sync="sk-sys-${esc(v.id)}"><summary title="Details">${v.points && v.usesRanks ? '<span class="sk-dot" title="Points to spend"></span>' : ''}Level ${v.level}${icon('caret-down', 'caret')}</summary>
+    <div class="stat-menu sk-sys-menu" popover="manual" data-anchor=".magic-class-head" data-align="right">
+      <span class="menu-title">${esc(v.name)}</span>
+      ${from ? row('From', esc(from)) : ''}
+      ${row('Rolls', esc(v.summary))}
+      ${row('Level', `${v.level}${v.cap !== null ? ` · ranks up to ${v.cap}` : ''}`)}
+      ${points}
+      ${v.usesRanks ? row('Unspent points', v.banking === 'spend' ? 'Spent at the level-up' : 'Kept for later') : ''}
+      ${ed() ? `<label class="source-row"><span class="source-label">Layout</span><select data-skill-layout="${esc(v.id)}"><option value="one"${wide ? '' : ' selected'}>One column</option><option value="two"${wide ? ' selected' : ''}>Full width, two columns</option></select></label>` : ''}
+      <a class="stat-menu-link" data-action="editItem">${icon('edit')} Open the skill system</a>
+      ${v.usesRanks ? '<p class="hint sk-fix-hint">A mistake? Open the skill system: its Skills tab sets the ranks.</p>' : ''}</div></details>`;
+}
+
+function skillsTab() {
+  const section = (v, wide) => {
+    const from = v.grantedBy ? itemById(v.grantedBy)?.name ?? '' : '';
+    const on = spending.has(v.id) && v.usesRanks && ed();
+    // Spending: every skill shown (none folded), so an untrained one can take its first rank.
+    const rows = on ? v.all.map((r) => skillRow(v, r, false, true)).join('')
+      : v.rows.map((r) => skillRow(v, r)).join('') + (v.untrained ? skillRow(v, v.untrained, true) : '');
+    return `<div class="magic-class skill-system${wide ? ' is-wide' : ''}" data-item-id="${esc(v.id)}"><header class="magic-class-head"${ed() ? ` draggable="true" data-sys-drag="${esc(v.id)}" title="Drag to move"` : ''}>
+      ${ed() ? '<span class="cat-grip" aria-hidden="true">⋮⋮</span>' : ''}${picture(v.img, 'osr.skills', 'mc-img', 28)}
+      <span class="mc-name">${esc(v.name)}</span>${from ? `<span class="mc-from">${esc(from)}</span>` : ''}
+      ${skillSystemDetails(v, wide, from)}</header>
+      ${on ? `<div class="sk-spending"><span>Spending points: <b>${v.points}</b> left</span><a class="sk-spend-btn is-on" data-action="skillSpend">Done</a></div>` : ''}
+      <div class="sk-rows">${rows || '<p class="empty-hint">No skills.</p>'}</div></div>`;
+  };
+  const bands = skillBands(skillSystems()).map((b) => (b.wide ? section(b.wide, true)
+    : `<div class="sk-columns">${b.cols.map((c, i) => `<div class="sk-column" data-col="${i}">${c.map((v) => section(v, false)).join('')}</div>`).join('')}</div>`)).join('');
+  return tab('skills', bands ? `<div class="sk-tab">${bands}</div>` : '<p class="empty-hint">No skill systems.</p>');
+}
+
 /** Draggable as its document (TM F43), for those who may change this sheet. */
 const dragAttr = (id) => (ed() ? ` data-drag-document="${esc(id)}"` : '');
 /** Where a drop on a row goes: into its container, else into its column (Readied or Stowed). */
@@ -770,8 +871,8 @@ function render() {
   const keep = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const favScroll = root.querySelector('.favorites')?.scrollTop ?? 0;
   const ctx = context();
-  root.innerHTML = header(ctx) + tabsNav(ctx) + coreTab(ctx) + abilitiesTab(ctx) + (ctx.magicSections.length ? magicTab(ctx) : '') + inventoryTab(ctx) + detailsTab(ctx) + effectsTab()
-    + levelUpPanel({ name: S.doc.name, hb: S.hb, ed: ed() });
+  root.innerHTML = header(ctx) + tabsNav(ctx) + coreTab(ctx) + abilitiesTab(ctx) + (skillSystems().length ? skillsTab() : '') + (ctx.magicSections.length ? magicTab(ctx) : '') + inventoryTab(ctx) + detailsTab(ctx) + effectsTab()
+    + levelUpPanel({ name: S.doc.name, hb: S.hb, ed: ed(), skills: skillSystems(), skillRow });
   const panelBody = S.lvlScroll; // the level-up panel keeps its scroll across redraws
   if (panelBody !== undefined) { const b = root.querySelector('.lvl-body'); if (b) b.scrollTop = panelBody; }
   restoreSyncs(root, open);
@@ -828,7 +929,62 @@ document.addEventListener('drop', (e) => {
   cols[i].splice(at < 0 ? cols[i].length : at, 0, draggingCat);
   saveOsrFlags({ abilityColumns: cols });
 });
+// A skill system's header drags it: before or after another, to a column's end, or to the tab's end.
+let draggingSys = null;
+function sysDropSpot(e) {
+  const area = e.target.closest?.('.sk-tab');
+  if (!area) return null;
+  const box = e.target.closest('.skill-system');
+  if (box && box.dataset.itemId !== draggingSys) { const r = box.getBoundingClientRect(); return { box, after: e.clientY > r.top + r.height / 2 }; }
+  const col = e.target.closest('.sk-column');
+  return col ? { col } : { end: true };
+}
+const clearSysMarks = () => { for (const el of document.querySelectorAll('.sk-drop-before, .sk-drop-after, .sk-drop-end')) el.classList.remove('sk-drop-before', 'sk-drop-after', 'sk-drop-end'); };
+document.addEventListener('dragstart', (e) => {
+  const h = e.target.closest?.('[data-sys-drag]');
+  if (!h) return;
+  draggingSys = h.dataset.sysDrag;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggingSys);
+  h.closest('.skill-system')?.classList.add('is-dragging');
+});
+document.addEventListener('dragover', (e) => {
+  if (draggingSys === null) return;
+  const spot = sysDropSpot(e);
+  clearSysMarks();
+  if (!spot) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  if (spot.box) spot.box.classList.add(spot.after ? 'sk-drop-after' : 'sk-drop-before');
+  else (spot.col ?? document.querySelector('.sk-tab'))?.classList.add('sk-drop-end');
+});
+document.addEventListener('drop', (e) => {
+  if (draggingSys === null) return;
+  const spot = sysDropSpot(e);
+  if (!spot) return;
+  e.preventDefault();
+  const all = drawnSkillLayout();
+  const me = all.find((x) => x.id === draggingSys);
+  const list = all.filter((x) => x.id !== draggingSys);
+  if (!me) return;
+  let at = list.length;
+  if (spot.box) {
+    const i = list.findIndex((x) => x.id === spot.box.dataset.itemId);
+    if (i >= 0) { at = spot.after ? i + 1 : i; if (!list[i].wide) me.col = list[i].col; }
+  } else if (spot.col) {
+    // The end of that column: after the last system of its band.
+    const ids = [...spot.col.closest('.sk-columns').querySelectorAll('.skill-system')].map((b) => b.dataset.itemId).filter((id) => id !== draggingSys);
+    const last = Math.max(-1, ...ids.map((id) => list.findIndex((x) => x.id === id)));
+    if (last >= 0) at = last + 1;
+    me.col = Number(spot.col.dataset.col) || 0;
+  }
+  list.splice(at, 0, me);
+  saveOsrFlags({ skillLayout: list });
+});
 document.addEventListener('dragend', () => {
+  draggingSys = null;
+  clearSysMarks();
+  for (const el of document.querySelectorAll('.skill-system.is-dragging')) el.classList.remove('is-dragging');
   draggingCat = null;
   clearCatMarks();
   for (const el of document.querySelectorAll('.ability-group.is-dragging')) el.classList.remove('is-dragging');
@@ -946,6 +1102,36 @@ const ACTIONS = {
     runAction('ability-check', { ability: key, modifier: Number(r.values.modifier) || 0 });
   },
   // From a save's dropdown: its modifier and ticked bonuses, then the menu closes (reset for next time).
+  // A skill: the die rolls it as it stands; its menu's Roll with what's chosen there.
+  rollSkill: (el) => runAction('skill-roll', { itemId: el.closest('[data-item-id]')?.dataset.itemId, key: el.closest('[data-skill-key]')?.dataset.skillKey ?? '' }),
+  rollSkillMenu: (el) => {
+    const menu = el.closest('.sk-menu');
+    if (!menu) return;
+    const which = menu.querySelector('.sk-which');
+    const args = {
+      itemId: el.closest('[data-item-id]')?.dataset.itemId,
+      key: which ? which.value : el.closest('[data-skill-key]')?.dataset.skillKey ?? '',
+      attribute: menu.querySelector('.sk-attr-pick')?.value || undefined,
+      dc: menu.querySelector('.sk-dc')?.value || undefined,
+      modifier: Number(menu.querySelector('.sk-mod')?.value) || 0,
+    };
+    const mod = menu.querySelector('.sk-mod');
+    if (mod) mod.value = '0';
+    const d = menu.closest('details');
+    if (d) d.open = false;
+    runAction('skill-roll', args);
+  },
+  skillSpend: (el) => {
+    const id = el.closest('[data-item-id]')?.dataset.itemId;
+    if (!id) return;
+    if (spending.has(id)) spending.delete(id); else spending.add(id);
+    for (const d of document.querySelectorAll('#sheet .sk-sys-detail[open]')) d.open = false;
+    render();
+  },
+  skillRank: (el) => {
+    if (el.classList.contains('is-off')) return;
+    runAction('skill-rank', { itemId: el.closest('[data-item-id]')?.dataset.itemId, key: el.closest('[data-skill-key]')?.dataset.skillKey, delta: Number(el.dataset.delta) });
+  },
   rollSave: (el) => {
     const menu = el.closest('.save-menu');
     if (!menu) return;
@@ -1187,6 +1373,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (!el.closest('#sheet') || !ed()) return;
+  if (el.dataset.skillLayout) return saveOsrFlags({ skillLayout: drawnSkillLayout().map((x) => (x.id === el.dataset.skillLayout ? { ...x, wide: el.value === 'two' } : x)) });
+  if (el.dataset.skillPoints) return setPath(el.dataset.skillPoints, 'points', Math.max(0, Math.trunc(Number(el.value)) || 0));
   if (el.dataset.field) setPath(S.doc.id, el.dataset.field, inputValue(el));
 });
 // Enter in a save's modifier makes the Standard Roll; in the Coins dropdown, adds them.
@@ -1201,6 +1389,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     const btn = e.target.closest('.coin-menu')?.querySelector('[data-action="addCoins"]');
     if (btn) ACTIONS.addCoins(btn);
+    return;
+  }
+  // In a skill's menu, Enter rolls.
+  if (e.key === 'Enter' && e.target.closest?.('.sk-menu')) {
+    e.preventDefault();
+    const btn = e.target.closest('.sk-menu').querySelector('[data-action="rollSkillMenu"]');
+    if (btn) ACTIONS.rollSkillMenu(btn);
     return;
   }
   if (e.key !== 'Enter' || !e.target.classList?.contains('save-mod')) return;
@@ -1281,10 +1476,11 @@ tavern.sheet.onDrop(async (dropped) => {
  * template. Later level changes add and remove them (rules: `document.updated`).
  */
 async function grantAbilities(sourceId, into) {
-  const listed = (await tavern.documents.list({ type: 'osr.ability', parentId: sourceId })) ?? [];
+  const listed = [...((await tavern.documents.list({ type: 'osr.ability', parentId: sourceId })) ?? []), ...((await tavern.documents.list({ type: 'osr.skills', parentId: sourceId })) ?? [])];
   const templates = listed.length ? ((await tavern.documents.getMany(listed.slice(0, 100).map((a) => a.id))) ?? []).filter(Boolean) : [];
   if (!templates.length) return;
-  const entries = (withFlags) => templates.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
+  const fresh = (a) => (a.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
+  const entries = (withFlags) => templates.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, ...fresh(a), grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
   try {
     await tavern.documents.createMany(entries(true), { into });
   } catch {

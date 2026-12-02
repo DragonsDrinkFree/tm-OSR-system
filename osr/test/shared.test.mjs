@@ -18,6 +18,37 @@ import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/enc
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES } from '../shared/currency.js';
+import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines } from '../shared/skills.js';
+
+// Sample skill systems for the skill tests: dials and skills of common systems.
+const SKILL_PRESETS = {
+  thief: {
+    label: 'Thief skills (d%)',
+    dials: { dice: '1d100', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'none', advancement: 'auto', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, levelFrom: 'class', banking: 'bank', maxRank: 0 },
+    skills: [['climb', 'Climb Sheer Surfaces'], ['traps', 'Find or Remove Traps'], ['hear', 'Hear Noise'], ['hide', 'Hide in Shadows'], ['locks', 'Open Locks'], ['pockets', 'Pick Pockets'], ['silent', 'Move Silently']],
+  },
+  dolmenwood: {
+    label: 'Dolmenwood (d6, lower targets)',
+    dials: { dice: '1d6', compare: 'gte', applyTo: 'target', target: 'fixed', targetValue: 6, attributes: 'none', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: false, levelFrom: 'class', banking: 'bank', maxRank: 4 },
+    skills: [['listen', 'Listen'], ['search', 'Search'], ['survival', 'Survival']],
+  },
+  swn: {
+    label: '2d6 + skill + attribute (SWN)',
+    dials: { dice: '2d6', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 8, attributes: 'modifier', firstRank: 0, perRank: 1, untrainedPenalty: -1, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 5 },
+    skills: [['notice', 'Notice', 'wis'], ['sneak', 'Sneak', 'dex'], ['survive', 'Survive', 'con'], ['talk', 'Talk', 'cha'], ['know', 'Know', 'int'], ['exert', 'Exert', 'str']],
+  },
+  d20: {
+    label: 'd20 + rank + attribute',
+    dials: { dice: '1d20', compare: 'gte', applyTo: 'roll', target: 'dc', targetValue: 15, attributes: 'modifier', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 0 },
+    skills: [['athletics', 'Athletics', 'str', true], ['stealth', 'Stealth', 'dex'], ['lore', 'Lore', 'int'], ['perception', 'Perception', 'wis'], ['persuasion', 'Persuasion', 'cha']],
+  },
+  under: {
+    label: 'Roll under the attribute (d20)',
+    dials: { dice: '1d20', compare: 'lte', applyTo: 'target', target: 'fixed', targetValue: 0, attributes: 'score', firstRank: 1, perRank: 1, untrainedPenalty: 0, compressUntrained: true, levelFrom: 'character', banking: 'bank', maxRank: 0 },
+    skills: [['climb', 'Climb', 'str', true], ['swim', 'Swim', 'str', true], ['sneak', 'Sneak', 'dex'], ['bargain', 'Bargain', 'cha']],
+  },
+};
+
 import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft, primeRequisitesOf, primePercentOf, draftStep } from '../shared/builder.js';
 
 let failures = 0;
@@ -363,6 +394,55 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   docs.wagon = { ...docs.wagon, data: { ...docs.wagon.data, kind: 'ship' } };
   eq('a ship with no team is ready', travelPlan(party({}), get).vehicles[0].ready, true);
   eq('nobody has a speed: null', mountedSpeed(travelPlan(party({}), (id) => (id === 'f' ? { derived: { speeds: { miles: 0 } } } : get(id))), 'miles', (id) => (id === 'f' ? { derived: { speeds: { miles: 0 } } } : get(id))), null);
+}
+
+// Skill systems: every kind of roll the dials make.
+{
+  const ab = { str: { effective: 14, mod: 1 }, dex: { effective: 9, mod: 0 }, wis: { effective: 16, mod: 2 }, int: { effective: 12, mod: 0 } };
+  const preset = (k, extra = {}) => skillSystemOf({ ...SKILL_PRESETS[k].dials, skills: SKILL_PRESETS[k].skills.map(([key, name, attribute, locked]) => ({ key, name, attribute, locked })), ...extra });
+  // Dolmenwood: d6, 6 untrained, each rank one lower.
+  const dw = preset('dolmenwood');
+  eq('d6 targets 6, 5, 4', [0, 1, 2].map((rank) => skillCheck(dw, dw.skills[0], { rank }).display), ['6+', '5+', '4+']);
+  eq('d6: rolls the die alone', skillCheck(dw, dw.skills[0], { rank: 2 }).formula, '1d6');
+  eq('d6: a +1 modifier lowers the target', skillCheck(dw, dw.skills[0], { rank: 1, modifier: 1 }).target, 4);
+  // Thief skills from a level table, with % shown.
+  const th = preset('thief', { table: [{ level: 1, values: { climb: 87, locks: 10 } }, { level: 3, values: { locks: 20 } }] });
+  eq('d%: the table by level', [skillCheck(th, th.skills[0], { level: 2 }).display, tableValue(th, 'locks', 2), tableValue(th, 'locks', 5)], ['87%', 10, 20]);
+  eq('d%: the table counts as trained', skillCheck(th, th.skills[0], { level: 1 }).trained, true);
+  eq('automatic: ranks count for nothing', skillCheck(th, th.skills[0], { level: 2, rank: 3 }).display, '87%');
+  const thView = systemView({ id: 't', name: 'Thief', data: { ...th, ranks: { climb: 2 }, points: 4 } }, { level: 1 });
+  eq('automatic: no ranks, points or cap on the sheet', [thView.usesRanks, thView.points, thView.cap, thView.all[0].canRaise], [false, 0, null, false]);
+  const pts = skillSystemOf({ ...th, advancement: 'points' });
+  eq('skill points: the level table is not read', [skillCheck(pts, pts.skills[0], { level: 2 }).trained, skillCheck(pts, pts.skills[0], { level: 2, rank: 2 }).display], [false, '2%']);
+  eq('advancement defaults to skill points', skillSystemOf({}).advancement, 'points');
+  // SWN: 2d6 + skill + attribute, untrained -1, level-0 is the first rank.
+  const swn = preset('swn');
+  const notice = swn.skills[0];
+  eq('SWN untrained: -1 + WIS 2', skillCheck(swn, notice, { abilities: ab }).formula, '2d6 + 1');
+  eq('SWN level-0 (rank 1): WIS only', skillCheck(swn, notice, { rank: 1, abilities: ab }).formula, '2d6 + 2');
+  eq('SWN level-1 (rank 2)', skillCheck(swn, notice, { rank: 2, abilities: ab }).bonus, 3);
+  eq('SWN: a suggested attribute can be swapped', skillCheck(swn, notice, { rank: 1, abilities: ab, attribute: 'str' }).bonus, 1);
+  eq('SWN: against the difficulty given', skillCheck(swn, notice, { abilities: ab, dc: '9' }).target, 9);
+  // d20 + rank + attribute: Athletics is always STR.
+  const d20 = preset('d20');
+  eq('a locked attribute stays', skillCheck(d20, d20.skills[0], { rank: 2, abilities: ab, attribute: 'wis' }).attribute, 'str');
+  eq('d20 + rank 2 + STR 1', skillCheck(d20, d20.skills[0], { rank: 2, abilities: ab }).formula, '1d20 + 3');
+  // Roll under the attribute.
+  const under = preset('under');
+  eq('d20 under STR 14, +1 a rank', [0, 1].map((rank) => skillCheck(under, under.skills[0], { rank, abilities: ab }).display), ['≤ 14', '≤ 15']);
+  eq('roll under, no attribute chosen', skillCheck(under, { key: '', name: 'Untrained', attribute: '', locked: false, base: null }, { abilities: ab }).display, '≤ attribute');
+  // Caps: the most ranks, and by level.
+  const capped = skillSystemOf({ maxRank: 4, caps: [{ level: 1, max: 1 }, { level: 3, max: 2 }] });
+  eq('caps by level', [rankCap(capped, 1), rankCap(capped, 2), rankCap(capped, 3), rankCap(capped, 9)], [1, 1, 2, 2]);
+  eq('no caps: no limit', rankCap(skillSystemOf({}), 5), Infinity);
+  // The sheet's view: untrained skills folded into one row.
+  const view = systemView({ id: 's', name: 'Skills', data: { ...SKILL_PRESETS.swn.dials, skills: SKILL_PRESETS.swn.skills.map(([key, name, attribute]) => ({ key, name, attribute })), ranks: { notice: 1 }, points: 2 } }, { level: 1, abilities: ab });
+  eq('folded: Notice shows, the rest in one row', [view.rows.map((r) => r.key), view.untrained.untrainedSkills.length, view.all.length], [['notice'], 5, 6]);
+  eq('a point and under the cap: can raise', view.rows[0].canRaise, true);
+  // Points from a class, formulas allowed.
+  const line = skillPointLines([{ system: 'Thief skills', first: '4', perLevel: '@int + 1' }, { system: '' }])[0];
+  const F = { resolve: resolveVars, evaluate: evaluateArithmetic };
+  eq('points: first level, then by formula', [pointsAt(line, 1, { int: 2 }, F), pointsAt(line, 2, { int: 2 }, F), pointsAt({ perLevel: 'nonsense' }, 2, {}, F)], [4, 3, 0]);
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

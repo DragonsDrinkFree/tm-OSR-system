@@ -41,8 +41,11 @@ export function watchLevelUps(actorId, render) {
     render();
   });
 }
-/** A class's level-up still has choices to make. */
-export const choicesWaiting = (classId) => { const r = LV.recs[classId]; return !!r && (r.steps ?? []).some((s) => !r.results?.[s.key]); };
+/** A class's level-up still has choices to make (or skill points that must be spent; `skills`: the sheet's systems). */
+export const choicesWaiting = (classId, skills = []) => {
+  const r = LV.recs[classId];
+  return !!r && ((r.steps ?? []).some((s) => !r.results?.[s.key]) || (r.skills ?? []).some((g) => { const v = skills.find((s) => s.id === g.systemId); return v && mustSpend(v); }));
+};
 
 const gotList = (lines) => (lines.length ? lines.map((l) => (isNoneLine(l)
   ? `<span class="bld-item is-none">${esc(String(l.text ?? '').trim() || 'None')}</span>`
@@ -104,17 +107,39 @@ function choiceRow(rec, st, ed) {
       <button type="button" data-action="lvlEither" data-how="finish" data-key="${key}"${off}>Finish</button></p></div>`;
 }
 
+/**
+ * The skill points this level gave (`rec.skills`), with each system's skills to spend them on (the
+ * character sheet's own rows, `skillRow`). A system whose points must be spent now keeps the panel
+ * from closing until they are, or no skill can take another rank.
+ */
+const mustSpend = (v) => v.banking === 'spend' && v.points > 0 && v.all.some((r) => v.cap === null || r.rank < v.cap);
+function skillPoints(rec, skills, skillRow) {
+  const gains = (rec.skills ?? []).map((g) => ({ g, v: skills.find((s) => s.id === g.systemId) })).filter((x) => x.v);
+  if (!gains.length) return '';
+  return `<h4 class="lvl-sub">Skill points</h4><div class="lvl-choices">${gains.map(({ g, v }) => `<div class="bld-choice lvl-skillpoints${v.points ? '' : ' is-done'}" data-item-id="${esc(v.id)}">
+    <div class="bld-choice-head"><b>${esc(v.name)}</b><span class="hint">+${g.gained} this level · <b>${v.points}</b> to spend${v.points ? (v.banking === 'spend' ? ': spend them now' : ', or keep them for later') : ''}</span></div>
+    <div class="sk-rows">${v.all.map((r) => skillRow(v, r, false, true)).join('')}</div></div>`).join('')}</div>`;
+}
+
+/** What's left, in words: "2 choices to make; skill points to spend (Expert Skills)." */
+function todo(choices, owed) {
+  const parts = [choices ? `${choices} choice${choices === 1 ? '' : 's'} to make` : '', owed.length ? `skill points to spend (${owed.map((v) => esc(v.name)).join(', ')})` : ''].filter(Boolean).join('; ');
+  return `${parts.charAt(0).toUpperCase()}${parts.slice(1)}.`;
+}
+
 /** The panel for the open level-up, or nothing. */
-export function levelUpPanel({ name, hb, ed }) {
+export function levelUpPanel({ name, hb, ed, skills = [], skillRow = () => '' }) {
   const rec = LV.open ? LV.recs[LV.open] : null;
   if (!rec) return '';
   const steps = rec.steps ?? [];
-  const left = steps.filter((s) => !rec.results?.[s.key]).length;
+  const owed = (rec.skills ?? []).map((g) => skills.find((s) => s.id === g.systemId)).filter((v) => v && mustSpend(v));
+  const left = steps.filter((s) => !rec.results?.[s.key]).length + owed.length;
   return `<div class="lvl-panel wr-builder" role="dialog" aria-label="Level up">
     <header class="lvl-head"><span>${icon('angles-up')} <b>${esc(name)}</b>: ${esc(rec.className)} level ${rec.level}</span>
       <a data-action="lvlHide" title="${left ? 'Hide: the choices wait on the class' : 'Close'}">${icon('times')}</a></header>
     <div class="lvl-body">${gains(rec, hb)}
-      ${steps.length ? `<h4 class="lvl-sub">Progression choices</h4><div class="lvl-choices">${steps.map((s) => choiceRow(rec, s, ed)).join('')}</div>` : ''}</div>
-    <footer class="lvl-foot">${left ? `<span class="hint">${left} choice${left === 1 ? '' : 's'} to make.</span>` : '<span class="hint">All done.</span>'}
+      ${steps.length ? `<h4 class="lvl-sub">Progression choices</h4><div class="lvl-choices">${steps.map((s) => choiceRow(rec, s, ed)).join('')}</div>` : ''}
+      ${skillPoints(rec, skills, skillRow)}</div>
+    <footer class="lvl-foot">${left ? `<span class="hint">${todo(left - owed.length, owed)}</span>` : '<span class="hint">All done.</span>'}
       <button type="button" class="bld-primary" data-action="lvlDone"${left || !ed ? ' disabled' : ''}>Done</button></footer></div>`;
 }

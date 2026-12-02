@@ -13,6 +13,7 @@ import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue } from './lib.js';
 import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
+import { skillDetails, skillList, skillProgression, skillChange, SKILL_ACTIONS } from './skill-system.js';
 
 const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
@@ -23,7 +24,7 @@ const type = () => S.doc.type;
 const identifiable = () => IDENTIFIABLE_TYPES.has(type());
 const showIdentified = () => !identifiable() || isGM() || d().identified !== false;
 const unknownLabel = () => (type() === 'osr.spell' ? 'Unknown Spell' : 'Unknown Item');
-const LABEL = { 'osr.class': 'Class', 'osr.ancestry': 'Ancestry', 'osr.ability': 'Ability', 'osr.resource': 'Resource', 'osr.item': 'Item', 'osr.armor': 'Armor', 'osr.weapon': 'Weapon', 'osr.ammunition': 'Ammunition', 'osr.container': 'Container', 'osr.spell': 'Spell', 'osr.treasure': 'Treasure' };
+const LABEL = { 'osr.class': 'Class', 'osr.ancestry': 'Ancestry', 'osr.ability': 'Ability', 'osr.skills': 'Skill System', 'osr.resource': 'Resource', 'osr.item': 'Item', 'osr.armor': 'Armor', 'osr.weapon': 'Weapon', 'osr.ammunition': 'Ammunition', 'osr.container': 'Container', 'osr.spell': 'Spell', 'osr.treasure': 'Treasure' };
 
 // ---------------------------------------------------------------- shared bits
 const num = (path, value, extra = '') => `<input type="number" data-field="${path}" value="${esc(value ?? 0)}" data-dtype="Number"${extra}${dis(ed())} />`;
@@ -74,7 +75,8 @@ function header() {
 function tabList() {
   const t = [['details', 'Details']];
   if (CASTING_HOLDERS.includes(type())) t.push(['magic', 'Spellcasting']);
-  if (GRANTERS.has(type())) t.push(['grants', 'Abilities'], ['creation', 'Progression choices']);
+  if (GRANTERS.has(type())) t.push(['grants', 'Grants'], ['creation', 'Progression choices']);
+  if (type() === 'osr.skills') t.push(['skills', 'Skills'], ['progression', 'Progression']);
   if (type() === 'osr.weapon') t.push(['weapon', 'Weapon']);
   if (type() === 'osr.ammunition') t.push(['ammoWeapons', 'Weapons']);
   if (type() === 'osr.container') t.push(['contents', 'Contents']);
@@ -332,6 +334,7 @@ function details() {
     case 'osr.class': return classBody();
     case 'osr.ancestry': return markdown('description', d().description, 'Description');
     case 'osr.ability': return abilityBody();
+    case 'osr.skills': return skillDetails({ doc: S.doc, ed: ed(), markdown });
     case 'osr.resource': return resourceBody();
     case 'osr.spell': return spellBody();
     case 'osr.container': return physicalBody(containerSidebar());
@@ -343,6 +346,8 @@ function details() {
 
 // ---- class and ancestry: the abilities they grant ----
 const GRANTERS = new Set(['osr.class', 'osr.ancestry']);
+/** What they hold to grant. */
+const GRANTED = new Set(['osr.ability', 'osr.skills']);
 const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
 
 /**
@@ -359,7 +364,7 @@ async function loadGrants() {
   const actorId = holder && ACTOR_TYPES.has(holder.type) ? holder.id : null;
   let granted = [];
   if (actorId) {
-    const near = ((await tavern.documents.list({ type: 'osr.ability', parentId: actorId })) ?? []).slice(0, 100);
+    const near = [...((await tavern.documents.list({ type: 'osr.ability', parentId: actorId })) ?? []), ...((await tavern.documents.list({ type: 'osr.skills', parentId: actorId })) ?? [])].slice(0, 100);
     granted = (near.length ? (await tavern.documents.getMany(near.map((a) => a.id))) ?? [] : []).filter((a) => a?.data?.grantedBy === id);
   }
   if (S.doc?.id !== id) return; // another document opened meanwhile
@@ -381,31 +386,52 @@ function grantsTab() {
   const isClass = type() === 'osr.class';
   const what = isClass ? 'class' : 'ancestry';
   const levelOf = (a) => Number(a.data?.grantLevel) || 1;
-  const held = (S.doc.children ?? []).filter((k) => k.type === 'osr.ability').sort((a, b) => levelOf(a) - levelOf(b) || a.name.localeCompare(b.name));
+  const held = (S.doc.children ?? []).filter((k) => GRANTED.has(k.type)).sort((a, b) => levelOf(a) - levelOf(b) || a.name.localeCompare(b.name));
+  const kindOf = (a) => (a.type === 'osr.skills' ? 'Skill system' : a.data?.category || '');
   const has = new Set(g.granted.map((a) => a.data?.grantedFrom).filter(Boolean));
   const status = (a) => !g.actorId ? '' : has.has(a.id) ? `<span class="grant-status is-granted" title="${esc(g.actorName)} has it">${icon('check')}</span>` : '<span class="grant-status" title="Not reached yet"></span>';
   const remove = ed() ? `<a class="row-remove" data-action="removeGrant" title="Delete">${icon('times')}</a>` : '';
-  const row = (a) => `<div class="contained-row grant-row" data-contained-id="${esc(a.id)}"${ed() ? ` data-drag-document="${esc(a.id)}"` : ''}>${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a>
-    <span class="grant-category">${esc(a.data?.category || '')}</span>
+  const row = (a) => `<div class="contained-row grant-row" data-contained-id="${esc(a.id)}"${ed() ? ` data-drag-document="${esc(a.id)}"` : ''}>${picture(a.data?.img, a.type, 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a>
+    <span class="grant-category">${esc(kindOf(a))}</span>
     <input type="number" class="grant-level" data-grant-level="${esc(a.id)}" min="1" max="99" step="1" value="${levelOf(a)}" title="Granted at level"${ed() ? '' : ' disabled'} />${status(a)}${remove}</div>`;
-  const head = `<div class="contained-row grant-head"><span class="item-icon"></span><span class="contained-name">Ability</span><span class="grant-category"></span><span class="grant-level">Level</span>${g.actorId ? '<span class="grant-status"></span>' : ''}${ed() ? '<span class="row-remove"></span>' : ''}</div>`;
+  const head = `<div class="contained-row grant-head"><span class="item-icon"></span><span class="contained-name">Ability or skill system</span><span class="grant-category"></span><span class="grant-level">Level</span>${g.actorId ? '<span class="grant-status"></span>' : ''}${ed() ? '<span class="row-remove"></span>' : ''}</div>`;
   const legacy = g.granted.filter((a) => !a.data?.grantedFrom);
-  const legacyRow = (a) => `<div class="contained-row" data-contained-id="${esc(a.id)}">${picture(a.data?.img, 'osr.ability', 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a><span class="grant-category">${esc(a.data?.category || '')}</span>${remove}</div>`;
+  const legacyRow = (a) => `<div class="contained-row" data-contained-id="${esc(a.id)}">${picture(a.data?.img, a.type, 'item-icon', 24)}<a class="contained-name" data-action="openContained">${esc(a.name)}</a><span class="grant-category">${esc(a.data?.category || '')}</span>${remove}</div>`;
   const levelWord = isClass ? `the ${what}'s level` : 'their level';
   return `<fieldset class="resolution-block container-contents-block" data-drop-target="grants"><legend>${g.actorId ? `Grants ${esc(g.actorName)}` : 'Grants'}</legend>
-    ${held.length ? head + held.map(row).join('') : '<p class="empty-hint">No abilities.</p>'}
+    ${held.length ? head + held.map(row).join('') : '<p class="empty-hint">No abilities or skill systems.</p>'}
     <p class="hint">${g.actorId
       ? `${icon('check')}: ${esc(g.actorName)} has a copy. The rest come when ${levelWord} reaches theirs, and go if it falls below. Changing the ${what} in the directory doesn't change these.`
       : `Whoever takes this ${what} gets a copy of each, with its effects, once ${isClass ? 'their level in it' : 'their level'} reaches the ability's. They go when the ${what} is removed.`}</p>
-    ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop abilities here.</p>` : ''}</fieldset>
+    ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop abilities and skill systems here.</p>` : ''}</fieldset>
+    ${isClass ? skillPointsBlock(held) : ''}
     ${legacy.length ? `<fieldset class="resolution-block container-contents-block"><legend>Given earlier</legend>${legacy.map(legacyRow).join('')}
       <p class="hint">Given before levels were tracked. They go with the ${what}.</p></fieldset>` : ''}`;
 }
 
-/** Copy dropped abilities (with their flags, so their effects) into this class or ancestry, as templates. */
+/**
+ * A class's skill points: lines naming a skill system (its identifier, or its name) with the points
+ * it gives at level 1 and at each level after. Formulas may use @int, @classlevel and the rest.
+ */
+function skillPointsBlock(held) {
+  const lines = d().skillPoints ?? [];
+  const known = [...new Set([...held.filter((k) => k.type === 'osr.skills').map((k) => slugify(k.data?.identifier || k.name)), ...lines.map((l) => l.system)].filter(Boolean))];
+  const row = (l, i) => `<div class="sk-points-row" data-row="${i}"><input type="text" data-list="skillPoints" data-key="system" value="${esc(l.system ?? '')}" list="sk-systems" placeholder="Skill system"${dis(ed())} />
+    <input type="text" data-list="skillPoints" data-key="first" value="${esc(l.first ?? '')}" placeholder="0" title="At level 1"${dis(ed())} />
+    <input type="text" data-list="skillPoints" data-key="perLevel" value="${esc(l.perLevel ?? '')}" placeholder="0" title="At each level after"${dis(ed())} />
+    ${ed() ? `<a class="row-remove" data-action="listRemove" data-list="skillPoints" title="Delete">${icon('trash')}</a>` : ''}</div>`;
+  return `<fieldset class="resolution-block sk-points"><legend>Skill points</legend>
+    ${lines.length ? `<div class="sk-points-row sk-head"><span>Skill system</span><span>Level 1</span><span>Each level after</span>${ed() ? '<span></span>' : ''}</div>${lines.map(row).join('')}` : '<p class="empty-hint">Gives no skill points.</p>'}
+    <datalist id="sk-systems">${known.map((k) => `<option value="${esc(k)}"></option>`).join('')}</datalist>
+    ${ed() ? `<button type="button" class="add-level" data-action="listAdd" data-list="skillPoints">${icon('plus')} Add skill points</button>` : ''}
+    <p class="hint">Points for a skill system the character has (this class's, or any other with that identifier), paid as each class level is reached: a number or a formula (<code>2 + @int</code>, <code>@classlevel</code>). The system decides whether they can be kept for later.</p></fieldset>`;
+}
+
+/** Copy dropped abilities and skill systems (with their flags, so their effects) into this class or ancestry, as templates. */
 async function copyAbilities(ids, into) {
   const docs = (await Promise.all(ids.map((id) => tavern.documents.get(id)))).filter(Boolean);
-  const entries = (withFlags) => docs.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
+  const fresh = (a) => (a.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
+  const entries = (withFlags) => docs.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, ...fresh(a), grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
   try {
     await tavern.documents.createMany(entries(true), { into });
   } catch {
@@ -438,7 +464,10 @@ function render() {
   const scroll = root.querySelector('section.tab.active')?.scrollTop ?? 0;
   const tabs = tabList();
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
-  const body = { details: details, magic: classMagic, grants: grantsTab, creation: creationTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab };
+  const body = {
+    details: details, magic: classMagic, grants: grantsTab, creation: creationTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab,
+    skills: () => skillList({ doc: S.doc, ed: ed(), onActor: S.skillOnActor }), progression: () => skillProgression({ doc: S.doc, ed: ed(), gm: isGM() }),
+  };
   root.innerHTML = header()
     + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
     + tabs.map(([id]) => tab(id, id === S.tab ? body[id]() : '')).join('');
@@ -475,7 +504,7 @@ const writeCreation = (recipe) => writeData({ creation: recipe });
 const writeData = (patch) => guard(tavern.documents.update(S.doc.id, { data: patch }));
 const writeCastings = (castings) => writeData({ castings });
 const listOf = (key) => (d()[key] ?? []).map((r) => ({ ...r }));
-const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' } };
+const BLANK = { costs: { slug: '', amount: 1 }, weaponDamages: { weaponId: '', damage: '' }, skillPoints: { system: '', first: '', perLevel: '' } };
 
 /** Smart fill-down: rows below a changed cell that still held its old value follow it. */
 function fillDown(column, row, oldValue, newValue) {
@@ -487,6 +516,8 @@ function fillDown(column, row, oldValue, newValue) {
 
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'grants') loadGrants(); },
+  // A Skill System's own buttons (skill-system.js): each gives the data to write.
+  ...Object.fromEntries(Object.entries(SKILL_ACTIONS).map(([k, fn]) => [k, (el) => { const p = fn(el, d()); if (p) writeData(p); }])),
   addStep: () => writeCreation(withStep(d().creation)),
   removeStep: (el) => writeCreation(withoutStep(d().creation, el)),
   copyStep: (el) => writeCreation(withCopy(d().creation, el)),
@@ -584,6 +615,7 @@ document.addEventListener('change', (e) => {
     return guard(tavern.documents.update(el.dataset.grantLevel, [{ op: 'set', path: 'grantLevel', value: level }])).then(syncGrants);
   }
   if (el.dataset.sf) return writeCreation(changeStep(d().creation, el));
+  if (type() === 'osr.skills') { const p = skillChange(el, d()); if (p) return writeData(p); }
   if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
   if (el.dataset.list) {
     const rows = listOf(el.dataset.list);
@@ -652,7 +684,7 @@ tavern.sheet.onDrop(async (dropped) => {
   // A class or ancestry: abilities it grants (held as templates; on a character, given to them).
   if (GRANTERS.has(type())) {
     if (!ed()) return;
-    if (dropped.type !== 'osr.ability') return toast(`Drop abilities on a ${type() === 'osr.class' ? 'class' : 'ancestry'} to grant them.`);
+    if (!GRANTED.has(dropped.type)) return toast(`Drop abilities or skill systems on a ${type() === 'osr.class' ? 'class' : 'ancestry'} to grant them.`);
     if (dropped.archived) { await importArchived(dropped, S.doc.id); return syncGrants(); }
     if (dropped.embedded && !S.grants?.actorId) { await guard(tavern.documents.adopt(dropped.id)); return; }
     await copyAbilities([dropped.id], S.doc.id);
@@ -676,4 +708,15 @@ tavern.sheet.subscribe((doc) => {
   S.doc = doc;
   render();
   if (first || S.tab === 'grants') loadGrants();
+  if (first && type() === 'osr.skills') loadSkillHolder();
 });
+
+/** Whether this skill system is a character's (or creature's): its Skills tab then shows their ranks. */
+async function loadSkillHolder() {
+  const id = S.doc.id;
+  const mine = await tavern.documents.get(id);
+  const holder = mine?.parentId ? await tavern.documents.get(mine.parentId) : null;
+  if (S.doc?.id !== id) return;
+  S.skillOnActor = !!holder && ACTOR_TYPES.has(holder.type);
+  if (S.skillOnActor) render();
+}

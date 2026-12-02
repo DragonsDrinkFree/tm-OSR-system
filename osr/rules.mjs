@@ -4,8 +4,12 @@
 // XP), run on the server so their rolls and cards are trusted. Shared logic lives in ./shared/.
 import {
   ABILITIES, ABILITY_ABBR, SAVES, WEAPON_QUALITIES, WEAPON_MODES, getModifier, getSystemShock, signed, normalizeSlug, REFRESH_PERIODS,
-  dexInitiative,
+  dexInitiative, slugify,
 } from './shared/config.js';
+import {
+  skillSystemOf, skillStateOf, systemSlug, skillCheck, checkPasses, rankCap, pointsAt, skillPointLines, systemView, UNTRAINED,
+  SKILL_DEFINITION_KEYS,
+} from './shared/skills.js';
 import {
   homebrewOf, saveLabel, currencyValue, castingsOf, computeCasting, spellAvailability, heldSpellSlugs, heldBookIds, isPreparing,
   poolCost, learnChance, spellSlug, castingEntry, evaluateArithmetic, spellUseState, usesLabel, canAccess, STATE_LABELS, creatureSaveRow,
@@ -104,6 +108,15 @@ tavern.documents.prepare('osr.character', (doc) => {
       const summary = computeCasting(out.abilities, holder, id, hb, levelCtx);
       if (summary) out.casting[summary.key] = summary;
     }
+  }
+
+  // Skill systems: the character's own (not the templates a class or ancestry holds), each skill's
+  // check worked out at the system's level (its class's, or the character's).
+  {
+    const allClasses = held.filter((i) => i.type === 'osr.class');
+    out.skills = held.filter((i) => i.type === 'osr.skills' && i.parentId === doc.id)
+      .map((s) => systemView(s, { level: skillLevelOf(s, allClasses, out.level || Number(d.level) || 1), abilities: out.abilities }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   out.saves = {};
@@ -579,6 +592,134 @@ tavern.actions.register('ability', (ctx) => {
   return tavern.chat.card(card);
 });
 
+// ---- skills (shared/skills.js) ----
+/** A skill system's level, for its level table and rank caps: the class that gave it, or the character's. */
+function skillLevelOf(sysDoc, classes, charLevel) {
+  if (skillSystemOf(sysDoc.data).levelFrom === 'class') {
+    const c = classes.find((x) => x.id === sysDoc.data?.grantedBy);
+    if (c) return Math.max(1, Number(c.data.level) || 1);
+  }
+  return Math.max(1, Number(charLevel) || 1);
+}
+
+function skillContext(ctx) {
+  const actor = charOf(ctx);
+  const doc = heldDoc(ctx.args.itemId);
+  if (doc.type !== 'osr.skills' || doc.parentId !== actor.id) throw new Error("That skill system isn't this character's.");
+  const sys = skillSystemOf(doc.data);
+  const level = skillLevelOf(doc, heldBy('osr.class', actor.id), Number(actor.derived.level) || 1);
+  return { actor, doc, sys, st: skillStateOf(doc.data), level };
+}
+
+/**
+ * A skill rolled: its system's dice, with the skill's value, the attribute (the one chosen, where
+ * the skill lets it be chosen), any untrained penalty and the roller's modifier, against the
+ * difficulty given or the system's target. `key` blank: the system's one Untrained row.
+ */
+tavern.actions.register('skill-roll', (ctx) => {
+  const { actor, doc, sys, st, level } = skillContext(ctx);
+  const key = String(ctx.args.key ?? '');
+  const skill = key ? sys.skills.find((s) => s.key === key) : UNTRAINED;
+  if (!skill) return { error: 'That skill is gone.' };
+  const c = skillCheck(sys, skill, { rank: key ? st.ranks[key] ?? 0 : 0, level, abilities: actor.derived.abilities, attribute: ctx.args.attribute, dc: ctx.args.dc, modifier: ctx.args.modifier });
+  if (sys.attributes === 'score' && !c.attribute) return { error: 'Choose the attribute to roll under.' };
+  const footer = c.parts.map((p) => `${p.label} ${p.base ? p.value : signed(p.value)}`);
+  const card = {
+    title: c.trained ? c.name : `${c.name} (untrained)`, subtitle: [doc.name, c.attribute ? ABILITY_ABBR[c.attribute] : ''].filter(Boolean).join(' · '),
+    text: skill.description ? bakeLevels(skill.description, formulaVars(actor)) || undefined : undefined, rows: footerRows(footer),
+  };
+  const target = c.target;
+  const judge = target === null || target === undefined ? null : ([r]) => {
+    const ok = checkPasses(c.compare, r.total, target);
+    const tone = ok ? 'success' : 'danger';
+    return { tone, rows: [{ label: `${c.compare === 'lte' ? '≤' : '≥'} ${target}`, value: ok ? 'Success' : 'Failure', tone }, ...footerRows(footer)] };
+  };
+  return rolledCard(card, [{ formula: c.formula, label: c.name }], judge);
+});
+
+/** A rank bought with a point (`delta` 1), or taken back for one (-1), within the system's cap. */
+tavern.actions.register('skill-rank', (ctx) => {
+  const { doc, sys, st, level } = skillContext(ctx);
+  const key = String(ctx.args.key ?? '');
+  if (!sys.skills.some((s) => s.key === key)) return { error: 'That skill is gone.' };
+  if (sys.advancement !== 'points') return { error: `${doc.name} improves by level, not by points.` };
+  const rank = st.ranks[key] ?? 0;
+  const up = Number(ctx.args.delta) > 0;
+  if (up) {
+    if (st.points < 1) return { error: `No ${doc.name} points to spend.` };
+    const cap = rankCap(sys, level);
+    if (rank >= cap) return { error: `${doc.name}: no skill goes above ${cap} rank${cap === 1 ? '' : 's'} at level ${level}.` };
+  } else if (rank < 1) return { error: 'No ranks to take back.' };
+  const ranks = { ...st.ranks, [key]: rank + (up ? 1 : -1) };
+  if (!ranks[key]) delete ranks[key];
+  tavern.documents.update(doc.id, [{ op: 'set', path: 'ranks', value: ranks }, { op: 'set', path: 'points', value: st.points + (up ? -1 : 1) }]);
+  return { ok: true, rank: ranks[key] ?? 0 };
+});
+
+/** A class's skill point lines that name one of these systems, by system (only systems bought with points). */
+function classPointLines(cls, systems) {
+  const lines = skillPointLines(cls.data?.skillPoints);
+  return systems.filter((sys) => skillSystemOf(sys.data).advancement === 'points').map((sys) => ({ sys, lines: lines.filter((l) => slugify(l.system) === systemSlug(sys)) })).filter((x) => x.lines.length);
+}
+const FORMULA = { resolve: resolveVars, evaluate: evaluateArithmetic };
+
+/**
+ * Skill points the character's classes owe their skill systems: for each class level not yet paid
+ * (the system's `awarded`, by class), the class's line (`first` at level 1, `perLevel` after).
+ * Idempotent, so it runs wherever grants are synced. What it gave, by system.
+ */
+function syncSkillPoints(actorId) {
+  const systems = heldBy('osr.skills', actorId);
+  if (!systems.length) return [];
+  const actor = tavern.documents.get(actorId);
+  const gains = new Map();
+  for (const cls of heldBy('osr.class', actorId)) {
+    const level = Number(cls.data.level) || 0;
+    const vars = formulaVars(actor, cls);
+    for (const { sys, lines } of classPointLines(cls, systems)) {
+      const g = gains.get(sys.id) ?? { sys, points: 0, awarded: { ...skillStateOf(sys.data).awarded } };
+      const from = g.awarded[cls.id] ?? 0;
+      if (level <= from) continue;
+      for (let l = from + 1; l <= level; l++) for (const line of lines) g.points += pointsAt(line, l, vars, FORMULA);
+      g.awarded[cls.id] = level;
+      gains.set(sys.id, g);
+    }
+  }
+  const out = [];
+  for (const g of gains.values()) {
+    const st = skillStateOf(g.sys.data);
+    tavern.documents.update(g.sys.id, [{ op: 'set', path: 'points', value: st.points + g.points }, { op: 'set', path: 'awarded', value: g.awarded }]);
+    out.push({ systemId: g.sys.id, name: g.sys.name, gained: g.points });
+  }
+  return out;
+}
+
+/** What a class's new level gives its skill systems, for the level-up panel. */
+function skillGainsAt(actor, cls, level) {
+  const vars = formulaVars(actor, cls);
+  return classPointLines(cls, heldBy('osr.skills', actor.id))
+    .map(({ sys, lines }) => ({ systemId: sys.id, name: sys.name, gained: lines.reduce((n, l) => n + pointsAt(l, level, vars, FORMULA), 0) }))
+    .filter((g) => g.gained > 0);
+}
+
+/**
+ * The systems of a level-up whose points must be spent before it closes (banking "spend"): those
+ * with points left and a skill that can still take a rank.
+ */
+function pointsToSpend(actorId, rec) {
+  const out = [];
+  for (const g of rec?.skills ?? []) {
+    const doc = tavern.documents.get(g.systemId);
+    if (!doc || doc.parentId !== actorId) continue;
+    const sys = skillSystemOf(doc.data);
+    const st = skillStateOf(doc.data);
+    if (sys.banking !== 'spend' || st.points < 1) continue;
+    const cap = rankCap(sys, skillLevelOf(doc, heldBy('osr.class', actorId), 1));
+    if (sys.skills.some((s) => (st.ranks[s.key] ?? 0) < cap)) out.push(`${doc.name} (${st.points})`);
+  }
+  return out;
+}
+
 // ---- spells ----
 function castingContext(ctx) {
   const actor = charOf(ctx);
@@ -706,6 +847,8 @@ tavern.actions.register('levelup', (ctx) => {
   if (!next || (Number(c.xp) || 0) < next.xp) return { error: 'Not enough XP to level up.' };
   const waiting = levelUpOf(actor.id, cls.id);
   if (choicesLeft(waiting).length) return { error: `Make level ${waiting.level}'s choices first.` };
+  const unspent = pointsToSpend(actor.id, waiting);
+  if (unspent.length) return { error: `Spend level ${waiting.level}'s skill points first: ${unspent.join(', ')}.` };
   const before = levelSnapshot(actor);
   const conMod = actor.derived.abilities.con.mod;
   const divisor = Math.max(1, activeClasses(actor.id).length);
@@ -729,6 +872,8 @@ tavern.actions.register('levelup', (ctx) => {
     attack: { before: before.attack, after: after.attack },
     saves: { before: before.saves, after: after.saves },
     steps: levelSteps(c.creation, newLevel), results: {}, partials: {},
+    // Skill points the level gave (syncGrants paid them in): spent in the panel.
+    skills: skillGainsAt(actor, tavern.documents.get(cls.id) ?? cls, newLevel),
   });
   return { gained, level: newLevel };
 });
@@ -780,6 +925,8 @@ tavern.actions.register('levelup-close', (ctx) => {
   const rec = levelUpOf(actor.id, ctx.args.itemId);
   if (!rec) return { ok: true };
   if (choicesLeft(rec).length) return { error: 'Make (or skip) every choice first.' };
+  const unspent = pointsToSpend(actor.id, rec);
+  if (unspent.length) return { error: `Spend your skill points first: ${unspent.join(', ')}.` };
   saveLevelUp(actor.id, rec.classId, null);
   return { ok: true };
 });
@@ -815,6 +962,8 @@ tavern.actions.register('distribute', (ctx) => {
 // ancestry's, the character's level (their highest active class; a creature's own level).
 // Copies come and go as the level does, and go with their template or their class.
 const GRANTER_TYPES = ['osr.class', 'osr.ancestry'];
+/** What a class or ancestry holds as templates, a copy of each given to the character as their level reaches it. */
+const GRANTED_TYPES = ['osr.ability', 'osr.skills'];
 const heldBy = (type, parentId) => heldDocs(parentId, type, 'held');
 
 function syncGrants(actorId) {
@@ -830,20 +979,23 @@ function syncGrants(actorId) {
   const raceClass = active.some((c) => c.data.raceAsClass);
   setAncestriesAside(ancestries, raceClass);
   const granters = [...classes, ...(raceClass ? [] : ancestries)];
-  const owned = heldBy('osr.ability', actorId);
+  // Abilities and skill systems alike: a copy of each template reached, beside the class.
+  const owned = GRANTED_TYPES.flatMap((t) => heldBy(t, actorId));
   const templates = new Set();
   let changed = 0;
   for (const g of granters) {
     const level = g.type === 'osr.class' ? Number(g.data.level) || 0 : ownLevel;
     const add = [];
-    for (const t of heldBy('osr.ability', g.id)) {
+    for (const t of GRANTED_TYPES.flatMap((type) => heldBy(type, g.id))) {
       templates.add(t.id);
       const copies = owned.filter((a) => a.data.grantedFrom === t.id);
       if ((Number(t.data.grantLevel) || 1) <= level) { if (!copies.length) add.push(t); }
       else for (const c of copies) { tavern.documents.delete(c.id); changed++; }
     }
     if (!add.length) continue;
-    const entries = (withFlags) => add.map((t) => ({ id: t.id, type: t.type, name: t.name, data: { ...t.data, grantedBy: g.id, grantedFrom: t.id }, ...(withFlags ? { flags: t.flags ?? {} } : {}) }));
+    // A skill system's copy starts with no ranks or points of its own (the class's points come after).
+    const fresh = (t) => (t.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
+    const entries = (withFlags) => add.map((t) => ({ id: t.id, type: t.type, name: t.name, data: { ...t.data, ...fresh(t), grantedBy: g.id, grantedFrom: t.id }, ...(withFlags ? { flags: t.flags ?? {} } : {}) }));
     try { tavern.documents.createMany(entries(true), { into: actorId }); } catch { tavern.documents.createMany(entries(false), { into: actorId }); }
     changed += add.length;
   }
@@ -857,6 +1009,7 @@ function syncGrants(actorId) {
   for (const a of owned) {
     if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) { tavern.documents.delete(a.id); changed++; }
   }
+  try { syncSkillPoints(actorId); } catch { /* points it can't write: the next sync pays them */ }
   return changed;
 }
 
@@ -887,9 +1040,11 @@ tavern.hooks.on('document.created', ({ doc }) => {
   if (!doc?.parentId) return;
   try {
     if (GRANTER_TYPES.includes(doc.type)) { syncGrants(doc.parentId); return; }
-    if (doc.type !== 'osr.ability' || doc.data?.grantedFrom) return; // a copy we made: nothing to do
+    if (!GRANTED_TYPES.includes(doc.type) || doc.data?.grantedFrom) return; // a copy we made: nothing to do
     const actorId = granterActor(doc.parentId);
     if (actorId) syncGrants(actorId);
+    // A skill system of the character's own: what their classes give it.
+    else if (doc.type === 'osr.skills') syncSkillPoints(doc.parentId);
   } catch { /* one that can't be written (no rights over it): the class's tab can sync it */ }
 });
 
@@ -900,6 +1055,26 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
   // A class's level (or its being active) changed: its abilities, and the ancestry's.
   if (doc.type === 'osr.class') {
     if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active || doc.data?.raceAsClass !== previous?.data?.raceAsClass) syncGrants(doc.parentId);
+    else if (JSON.stringify(doc.data?.skillPoints ?? null) !== JSON.stringify(previous?.data?.skillPoints ?? null)) syncSkillPoints(doc.parentId);
+    return;
+  }
+  // A skill system: a class's template changed (its copies follow, keeping their ranks), or one's
+  // identifier did (which classes pay it).
+  if (doc.type === 'osr.skills') {
+    const holder = tavern.documents.get(doc.parentId);
+    if (holder && GRANTER_TYPES.includes(holder.type) && holder.parentId) {
+      const keys = SKILL_DEFINITION_KEYS.filter((k) => k in (doc.data ?? {}) && JSON.stringify(doc.data[k]) !== JSON.stringify(previous?.data?.[k]));
+      const ops = keys.map((k) => ({ op: 'set', path: k, value: doc.data[k] }));
+      const renamed = doc.name !== previous?.name;
+      if (ops.length || renamed) {
+        for (const c of heldBy('osr.skills', holder.parentId)) {
+          if (c.data.grantedFrom !== doc.id) continue;
+          if (ops.length) tavern.documents.update(c.id, ops);
+          if (renamed) tavern.documents.update(c.id, { name: doc.name });
+        }
+      }
+      if (doc.data?.grantLevel !== previous?.data?.grantLevel) syncGrants(holder.parentId);
+    } else if (holder && doc.data?.identifier !== previous?.data?.identifier) syncSkillPoints(holder.id);
     return;
   }
   // Coins whose XP was given (the party's award, or the GM's tick): they join the No XP gold.
@@ -913,15 +1088,15 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
 
 // However a class or ancestry goes, its copies go too; and a template's copies go with it.
 tavern.hooks.on('document.deleted', ({ doc }) => {
-  if (doc?.type === 'osr.ability' && doc.parentId) {
+  if (GRANTED_TYPES.includes(doc?.type) && doc.parentId) {
     const holder = tavern.documents.get(doc.parentId);
     if (!holder || !GRANTER_TYPES.includes(holder.type) || !holder.parentId) return;
-    for (const a of heldBy('osr.ability', holder.parentId)) if (a.data.grantedFrom === doc.id) tavern.documents.delete(a.id);
+    for (const a of heldBy(doc.type, holder.parentId)) if (a.data.grantedFrom === doc.id) tavern.documents.delete(a.id);
     return;
   }
   if (!GRANTER_TYPES.includes(doc?.type) || !doc.parentId) return; // in a directory: it gave nothing
   // Its copies sit beside it, on the character.
-  for (const a of heldBy('osr.ability', doc.parentId)) if (a.data?.grantedBy === doc.id) tavern.documents.delete(a.id);
+  for (const a of GRANTED_TYPES.flatMap((t) => heldBy(t, doc.parentId))) if (a.data?.grantedBy === doc.id) tavern.documents.delete(a.id);
 });
 
 
