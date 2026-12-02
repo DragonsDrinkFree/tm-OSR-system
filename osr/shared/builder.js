@@ -262,6 +262,15 @@ export function primePercentOf(raw) {
 export const hasPrimeStep = (draft) => !!draft?.prime?.abilities?.length;
 
 /** Where a draft is: which step the player is on. */
+/**
+ * A draft's level-1 skill points (`draft.skills`, set as hit points are rolled): one offer per
+ * skill system its class advances by points, `{ slug, name, points, cap, banking, skills, ranks }`.
+ * What's spent of an offer's points, and the offers whose points must be spent before the
+ * character is made (spent at the level-up, points left, a skill under the cap).
+ */
+export const draftSpent = (o) => Object.values(o?.ranks ?? {}).reduce((n, r) => n + (Number(r) || 0), 0);
+export const skillsOwed = (draft) => (draft?.skills ?? []).filter((o) => o.banking === 'spend' && o.points - draftSpent(o) > 0 && o.skills.some((k) => (o.ranks?.[k.key] ?? 0) < o.cap));
+
 export function draftStep(draft, config = null) {
   if (!draft) return 'start';
   if (draft.pending) return 'choose';
@@ -273,5 +282,6 @@ export function draftStep(draft, config = null) {
   if (!draft.hp) return 'hp';
   if (config && config.equipment === 'choice' && !draft.equipment && (draft.steps ?? []).some((s) => s.kit)) return 'choices';
   if (config && stepsToDo(config, draft).length) return 'choices';
+  if (skillsOwed(draft).length) return 'skills';
   return 'name';
 }

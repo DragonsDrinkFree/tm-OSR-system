@@ -611,6 +611,8 @@ A Class or Ancestry can grant abilities and skill systems: a Thief's skills, an 
 - **Setting it up:** open the class or ancestry in the directory, and drop abilities (or a
   [skill system](#skills)) onto its **Grants** tab. These are templates. Set each one's **Level**: the level that grants it
   (1, the default, is from the start).
+- **Everything a level brings is on that tab:** what's granted, the **Rolls and choices** (table
+  steps by level, see the Character Builder) and, for a class, the **Skill systems** it advances.
 - **Which level counts:** for a class, the character's level in that class. For an ancestry,
   the character's level (their highest active class; a creature's own level).
 - **Taking it:** dropping the class or ancestry onto a character, from the directory or an
@@ -847,9 +849,16 @@ to make one.
      and it's done when none are left. **Finish** keeps what's had and gives up the rest.
    - Where the GM lets players choose, pick **Starting kit** or **Buy with starting gold** first.
      Buying skips the kit steps; the builder has no shop yet, so the GM adds what's bought.
-6. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
-   from the archive and their level 1 abilities, plus a copy of each document their starting
-   choices came up with. A text line that came up is listed on the chat card for the GM to add.
+6. **Abilities and skills:** what the ancestry and class give at level 1: their abilities and
+   [skill systems](#skills) (those on their **Grants** tab at level 1). For a skill system the class
+   advances by skill points, its level 1 points (the class's formula, with the rolled scores) and
+   its skills, with **+** and **−** to spend them, up to the system's cap at level 1. A system whose
+   points are spent at the level-up must have them spent before the character is made; otherwise
+   any left are kept for later.
+7. **Name,** then **Create character**. It's the player's, with the ancestry and class brought in
+   from the archive and their level 1 abilities and skill systems (with the ranks bought), plus a
+   copy of each document their starting choices came up with. A text line that came up is listed
+   on the chat card for the GM to add.
 
 A character in the making is kept, rolls and all, until it's made. Closing the widget doesn't
 throw it away, and new rolls come only from rerolls.
@@ -889,7 +898,7 @@ another.
   on the chat card for the GM.
 
   Where steps are set:
-  - **A class's or ancestry's own:** on its sheet's **Progression choices** tab. They're part of the
+  - **A class's or ancestry's own:** on its sheet's **Grants** tab, under **Rolls and choices**. They're part of the
     class, so they travel with it through archives and exports. Edit the class in the campaign's
     directory, then put it in an archive (with the tables it uses, so they travel too).
   - **This campaign's version:** the ⚙ beside a class or ancestry in the offered lists shows its
@@ -945,8 +954,8 @@ a small panel over the sheet with what the level brought:
 
 - **Hit points:** before → after, with the roll and CON.
 - **Attack bonus** and **saving throws:** before → after; the ones that changed stand out.
-- **Progression choices:** the class's steps for the new level (its **Progression choices** tab,
-  **Lvl** set to that level), made as in the builder: **Roll**, choose and **Keep**, or roll or
+- **Progression choices:** the class's steps for the new level (its **Grants** tab's **Rolls and
+  choices**, **Lvl** set to that level), made as in the builder: **Roll**, choose and **Keep**, or roll or
   choose. What each brings goes onto the character at once (a rune, a spell, an item), with a chat
   card; text lines are left on it for the GM. **Skip** gives one up.
 - **Skills:** what the class's values by level changed in its Automatic skill systems ("Climb

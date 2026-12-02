@@ -12,6 +12,7 @@ import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
   draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, equipmentOf, modifierText, stepKindTitle, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
+  draftSpent, skillsOwed,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
 import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
@@ -149,7 +150,8 @@ function buildView() {
     ${prime ? primeSection(draft, 4) : ''}
     ${section(n(4), 'Hit points', '', hpBody, !!hp, !(scoresDone && cls) || step === 'prime')}
     ${choicesSection(draft, n(5))}
-    ${section(n(6), 'Name', '', nameBody, false, step !== 'name')}</div>
+    ${grantsSection(draft, n(6))}
+    ${section(n(7), 'Name', '', nameBody, false, step !== 'name')}</div>
     <p class="bld-discard"><a data-action="discardMine" title="Throw this character away${S.isGM ? '' : ': it uses up one of your allowance'}">${icon('trash')} Throw this character away</a></p>`;
 }
 
@@ -255,7 +257,32 @@ function choicesSection(draft, n) {
   if (mode === 'buy') body += '<p class="hint">Buying equipment isn\'t in the builder yet: the GM adds what you buy. The kit steps are skipped.</p>';
   const shown = steps.filter((st) => !(st.kit && mode === 'buy'));
   body += shown.map((st) => stepRow(draft, st, mode)).join('') || (body ? '' : '<p class="hint">Nothing to roll or choose.</p>');
-  return section(n, 'Starting choices', '', body, draftStep(draft, c) === 'name', false);
+  return section(n, 'Starting choices', '', body, ['skills', 'name'].includes(draftStep(draft, c)), false);
+}
+
+// ---- Abilities and skills: what level 1 gives, and its skill points to spend.
+function grantsSection(draft, n) {
+  if (!draft.hp) return section(n, 'Abilities and skills', '', '<p class="hint">What your ancestry and class give you at level 1 (abilities, skill systems, skill points to spend) comes up once hit points are rolled.</p>', false, true);
+  const grants = draft.grants ?? [];
+  const kind = (g) => (g.type === 'osr.skills' ? 'Skill system' : g.category || 'Ability');
+  const list = grants.length
+    ? `<div class="bld-got bld-grants">${grants.map((g) => `<span class="bld-item" title="${esc(`${kind(g)}, from ${g.from}`)}">${g.type === 'osr.skills' ? '🎯 ' : ''}${esc(g.name)} <small>${esc(kind(g))}</small></span>`).join('')}</div>`
+    : '<p class="hint">Nothing at level 1.</p>';
+  const offers = (draft.skills ?? []).map((o) => {
+    const left = o.points - draftSpent(o);
+    const must = o.banking === 'spend';
+    const rows = o.skills.map((k) => {
+      const r = o.ranks?.[k.key] ?? 0;
+      return `<div class="bld-skill"><span>${esc(k.name)}</span><span class="bld-skill-rank">
+        <a class="res-step${r ? '' : ' is-off'}" data-action="draftSkill" data-slug="${esc(o.slug)}" data-key="${esc(k.key)}" data-delta="-1" title="Take a rank back">&minus;</a><b>${r}</b>
+        <a class="res-step${left > 0 && r < o.cap ? '' : ' is-off'}" data-action="draftSkill" data-slug="${esc(o.slug)}" data-key="${esc(k.key)}" data-delta="1" title="${left > 0 ? (r < o.cap ? 'Spend a point on a rank' : `At most ${o.cap} at level 1`) : 'No points left'}">+</a></span></div>`;
+    }).join('');
+    return `<div class="bld-choice${left ? '' : ' is-done'}"><div class="bld-choice-head"><b>${esc(o.name)}</b><span class="hint"><b>${left}</b> of ${o.points} point${o.points === 1 ? '' : 's'} left${left ? (must ? ': spend them now' : ', or keep them for later') : ''} · at most ${o.cap} rank${o.cap === 1 ? '' : 's'} a skill</span></div>
+      <div class="bld-skills">${rows}</div></div>`;
+  }).join('');
+  const owed = skillsOwed(draft);
+  const done = !owed.length;
+  return section(n, 'Abilities and skills', '', `${list}${offers ? `<h4 class="bld-sub">Skill points</h4>${offers}` : ''}`, done, false);
 }
 
 // ---- GM: editing steps (the campaign's, and a class's or ancestry's for this campaign)
@@ -441,6 +468,7 @@ const ACTIONS = {
     if (r?.ok) S.prime = null;
   },
   hp: () => runAction('builder-hp', {}),
+  draftSkill: (el) => { if (!el.classList.contains('is-off')) return runAction('builder-skill', { slug: el.dataset.slug, key: el.dataset.key, delta: Number(el.dataset.delta) }); return undefined; },
   finish: async () => { const r = await runAction('builder-finish', { name: S.name }); if (r?.ok) { S.name = ''; S.prime = null; toast('Character made.'); } },
   refreshLists,
   runStep: (el) => runAction('builder-step', { key: el.dataset.key, bonus: Number(S.bonus[el.dataset.key]) || 0 }),

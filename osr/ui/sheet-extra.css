@@ -258,6 +258,16 @@
 .wr-builder .bld-set { display: flex; flex-direction: column; gap: 0.4rem; align-items: stretch; padding: 0.4rem; border: 1px dashed color-mix(in srgb, var(--wr-bronze) 70%, transparent); border-radius: 5px; }
 .wr-builder .bld-set .bld-rolls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wr-builder .bld-sub { margin-top: 0.6rem; }
+/* Abilities and skills: what level 1 gives, and its skill points to spend. */
+.wr-builder .bld-grants .bld-item small { margin-left: 0.25rem; font-size: 0.68rem; opacity: 0.75; }
+.wr-builder .bld-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.1rem 1rem; margin-top: 0.3rem; }
+.wr-builder .bld-skill { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.1rem 0.2rem; border-radius: 3px; }
+.wr-builder .bld-skill:hover { background: color-mix(in srgb, var(--wr-gold) 8%, transparent); }
+.wr-builder .bld-skill-rank { display: inline-flex; align-items: center; gap: 0.2rem; font-variant-numeric: tabular-nums; }
+.wr-builder .bld-skill-rank b { min-width: 1.1rem; text-align: center; }
+.wr-builder .bld-skill .res-step { color: var(--wr-bronze); cursor: pointer; font-weight: bold; padding: 0 0.25rem; }
+.wr-builder .bld-skill .res-step:hover { color: var(--wr-gold-bright); }
+.wr-builder .bld-skill .res-step.is-off { opacity: 0.25; cursor: default; pointer-events: none; }
 .wr-builder .bld-assign { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 0.3rem 0.8rem; }
 .wr-builder .bld-assign-row { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 2rem; align-items: center; gap: 0.35rem; }
 .wr-builder .bld-ability { color: var(--wr-gold); letter-spacing: 0.05em; }

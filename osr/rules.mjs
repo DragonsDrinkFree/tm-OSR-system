@@ -28,7 +28,7 @@ import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
   hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, stepKindTitle, partialOf, isNoneLine, archiveLink, equipmentOf, EQUIPMENT_MODES,
   levelSteps, stepHasModifier, playerBonus,
-  primeRequisitesOf, primePercentOf, hasPrimeStep,
+  primeRequisitesOf, primePercentOf, hasPrimeStep, draftSpent,
 } from './shared/builder.js';
 import {
   newCamp, SEASONS, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, DIFFICULTIES, splitWood, choiceFits, burnPlan, firewoodOf, beddingOf, matchesRef,
@@ -2146,9 +2146,86 @@ tavern.actions.register('builder-hp', (ctx) => {
   });
   draft.results = {};
   draft.partials = {};
+  // What level 1 gives (abilities, skill systems) and the skill points to spend, taken now too.
+  Object.assign(draft, levelOneGrants(config, draft, scores));
   saveDraft(ctx.user.id, draft);
   return { ok: true, hp: draft.hp.total };
 });
+
+/**
+ * What a new character's ancestry and class give at level 1, read from their archive entries: the
+ * abilities and skill systems held there with a grant level of 1 (`grants`, to show), and for each
+ * skill system the class advances by points, its level-1 points (the line's formula with the
+ * rolled scores), cap and skills (`skills`, to spend before the character is made).
+ */
+function levelOneGrants(config, draft, scores) {
+  const vars = { charlevel: 1, level: 1, classlevel: 1, casterlevel: 1, ...Object.fromEntries(ABILITY_KEYS.map((k) => [k, getModifier(scores[k])])) };
+  const grants = [];
+  const systems = new Map();
+  for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
+    const o = config.options[key];
+    if (!o) continue;
+    let held = [];
+    try { held = tavern.archives.search({ archive: o.archive, folder: o.entry, data: true, limit: 100 })?.entries ?? []; } catch { held = []; }
+    for (const e of held) {
+      if (!['osr.ability', 'osr.skills'].includes(e.type) || (Number(e.data?.grantLevel) || 1) > 1) continue;
+      grants.push({ name: e.name, type: e.type, from: o.name, category: e.type === 'osr.ability' ? String(e.data?.category ?? '') : '' });
+      if (e.type === 'osr.skills') systems.set(slugify(e.data?.identifier || e.name), e);
+    }
+  }
+  const offers = new Map();
+  const cls = config.options[draft.class];
+  let lines = [];
+  try { lines = cls ? skillPointLines(tavern.archives.get({ archive: cls.archive, entry: cls.entry })?.data?.skillPoints) : []; } catch { lines = []; }
+  for (const line of lines.filter((l) => l.advancement === 'points')) {
+    const slug = slugify(line.system);
+    const e = systems.get(slug);
+    if (!e) continue;
+    const sys = skillSystemOf(e.data);
+    if (!sys.skills.length) continue;
+    const points = pointsAt(line, 1, vars, FORMULA);
+    const had = offers.get(slug);
+    if (had) { had.points += points; continue; }
+    const cap = rankCap(sys, 1);
+    offers.set(slug, { slug, name: e.name, points, cap: Number.isFinite(cap) ? cap : 99, banking: sys.banking, skills: sys.skills.map((k) => ({ key: k.key, name: k.name })), ranks: {} });
+  }
+  return { grants, skills: [...offers.values()].filter((o) => o.points > 0) };
+}
+
+/** A rank of a new character's skill bought (`delta` 1) with their level-1 points, or taken back (-1). */
+tavern.actions.register('builder-skill', (ctx) => {
+  const { draft, error } = myDraft(ctx);
+  if (error) return { error };
+  const o = (draft.skills ?? []).find((x) => x.slug === String(ctx.args.slug ?? ''));
+  const key = String(ctx.args.key ?? '');
+  if (!o || !o.skills.some((k) => k.key === key)) return { error: 'That skill is gone.' };
+  const rank = Number(o.ranks?.[key]) || 0;
+  if (Number(ctx.args.delta) > 0) {
+    if (draftSpent(o) >= o.points) return { error: `No ${o.name} points left.` };
+    if (rank >= o.cap) return { error: `${o.name}: no skill goes above ${o.cap} rank${o.cap === 1 ? '' : 's'} at level 1.` };
+    o.ranks = { ...o.ranks, [key]: rank + 1 };
+  } else {
+    if (rank < 1) return { error: 'No ranks to take back.' };
+    o.ranks = { ...o.ranks, [key]: rank - 1 };
+    if (!o.ranks[key]) delete o.ranks[key];
+  }
+  saveDraft(ctx.user.id, draft);
+  return { ok: true };
+});
+
+/** A new character's skill ranks, chosen in the builder, onto their copies of the systems (the points they cost taken off). */
+function applyDraftSkills(actorId, draft) {
+  const mine = heldBy('osr.skills', actorId).filter((d) => d.parentId === actorId);
+  for (const o of draft.skills ?? []) {
+    const spent = draftSpent(o);
+    const doc = spent ? mine.find((d) => systemSlug(d) === o.slug) : null;
+    if (!doc) continue;
+    const st = skillStateOf(doc.data);
+    const ranks = { ...st.ranks };
+    for (const [k, n] of Object.entries(o.ranks ?? {})) ranks[k] = (ranks[k] ?? 0) + (Number(n) || 0);
+    tavern.documents.update(doc.id, [{ op: 'set', path: 'ranks', value: ranks }, { op: 'set', path: 'points', value: Math.max(0, st.points - spent) }]);
+  }
+}
 
 /** A class's or ancestry's own progression choices (`data.creation`), read from its archive entry. */
 function ownRecipe(option) {
@@ -2485,6 +2562,7 @@ tavern.actions.register('builder-finish', (ctx) => {
     if (d?.type === 'osr.class') tavern.documents.update(id, [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }]);
   }
   syncGrants(made.id);
+  try { applyDraftSkills(made.id, draft); } catch { /* the ranks can be bought on the Skills tab */ }
   // What the starting choices came up with: documents onto the character, text noted for the GM.
   const mode = equipmentOf(config, draft);
   const got = [];
