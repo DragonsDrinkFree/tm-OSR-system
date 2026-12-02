@@ -408,7 +408,8 @@ function grantsTab() {
     <p class="hint">${g.actorId
       ? `${icon('check')}: ${esc(g.actorName)} has a copy. The rest come when ${levelWord} reaches theirs, and go if it falls below. Changing the ${what} in the directory doesn't change these.`
       : `Whoever takes this ${what} gets a copy of each, with its effects, once ${isClass ? 'their level in it' : 'their level'} reaches the ability's. They go when the ${what} is removed.`}</p>
-    ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop abilities and skill systems here.</p>` : ''}</fieldset>
+    ${ed() ? `<p class="grant-new"><button type="button" class="add-level" data-action="newGrant" data-type="osr.ability">${icon('plus')} New ability</button><button type="button" class="add-level" data-action="newGrant" data-type="osr.skills">${icon('plus')} New skill system</button></p>
+      <p class="drop-hint">${icon('arrow-down')} Drop abilities and skill systems here.</p>` : ''}</fieldset>
     ${choicesBlock()}
     ${isClass ? skillSystemsBlock(held) : ''}
     ${legacy.length ? `<fieldset class="resolution-block container-contents-block"><legend>Given earlier</legend>${legacy.map(legacyRow).join('')}
@@ -471,11 +472,17 @@ async function syncGrants() {
   return loadGrants();
 }
 
+/** A change as the effect list shows it: "skill.listen ≥ 5", "abilities.str.bonus +1". */
+const MODE_SIGN = { override: '=', upgrade: '≥', downgrade: '≤', multiply: '×' };
+const changeText = (c) => `${String(c.key).replace(/^data\./, '')} ${!c.mode || c.mode === 'add' ? signed(c.value) : `${MODE_SIGN[c.mode] ?? '='} ${c.value}`}`;
+
 function effectsTab() {
-  const list = S.doc.effects ?? [];
+  // Its own effects (TM F64). `S.doc.effects` are those that apply to it, which an item's own
+  // don't: they go to whoever holds it.
+  const list = S.doc.ownEffects ?? S.doc.effects ?? [];
   return `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Effects</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
     <ul class="effects-list">${list.map((e) => `<li class="effect-row" data-effect-id="${esc(e.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
-      <span class="effect-duration">${esc((e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', '))}</span>
+      <span class="effect-duration">${esc((e.changes ?? []).map(changeText).join(', '))}${e.disabled ? ' (off)' : ''}</span>
       ${ed() ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>` : ''}</li>`).join('') || '<li class="effect-empty empty-hint">No effects.</li>'}</ul>
     <p class="hint">An item's effects apply to the character holding it${type() === 'osr.ability' ? ' (a toggle ability: only while it is on)' : ''}.</p></div></div>`;
 }
@@ -603,6 +610,15 @@ const ACTIONS = {
     const id = el.closest('[data-contained-id]').dataset.containedId;
     const kid = (S.doc.children ?? []).find((k) => k.id === id);
     if (kid && await tavern.ui.confirm(`Delete **${kid.name}** from this container?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
+  },
+  // A new ability or skill system made here, inside this class or ancestry (granted at level 1), and opened to fill in.
+  newGrant: async (el) => {
+    const t = el.dataset.type;
+    const data = t === 'osr.skills' ? { grantLevel: 1 } : { grantLevel: 1, category: type() === 'osr.class' ? 'Class Feature' : 'Ancestry Trait' };
+    const id = await guard(tavern.documents.create({ type: t, name: t === 'osr.skills' ? 'New Skill System' : 'New Ability', data }));
+    if (typeof id !== 'string') return;
+    await syncGrants();
+    tavern.sheet.open(id).catch(() => undefined);
   },
   removeGrant: async (el) => {
     const id = el.closest('[data-contained-id]').dataset.containedId;
@@ -745,12 +761,23 @@ const importArchived = (dropped, into) =>
   guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into }));
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
+/** What names a skill system's or resource's effect targets: its name, identifier and skills. */
+const targetNames = (doc) => JSON.stringify([doc?.name, doc?.base?.data?.identifier ?? doc?.data?.identifier, doc?.base?.data?.skills ?? doc?.data?.skills ?? null]);
+let targetsTimer = 0;
 tavern.sheet.subscribe((doc) => {
   const first = S.doc?.id !== doc.id;
+  // A GM's skill system or resource changed its names (here, or in an archive, where no hook hears
+  // it): the campaign's effect targets set again, once the typing stops.
+  if (!first && isGM() && ['osr.skills', 'osr.resource'].includes(doc.type) && targetNames(doc) !== targetNames(S.doc)) {
+    clearTimeout(targetsTimer);
+    targetsTimer = setTimeout(() => runAction('effect-targets', {}), 1500);
+  }
   S.doc = doc;
   render();
   if (first || S.tab === 'grants') loadGrants();
   if (first && type() === 'osr.skills') loadSkillHolder();
+  // A GM on a skill system or resource: the campaign's effect targets for skills and pools, set again.
+  if (first && isGM() && ['osr.skills', 'osr.resource'].includes(type())) runAction('effect-targets', {}).catch?.(() => undefined);
 });
 
 /** Whether this skill system is a character's (or creature's): its Skills tab then shows their ranks. */

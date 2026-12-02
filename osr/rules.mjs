@@ -7,7 +7,7 @@ import {
   dexInitiative, slugify,
 } from './shared/config.js';
 import {
-  skillSystemOf, skillStateOf, systemSlug, skillCheck, checkPasses, rankCap, pointsAt, skillPointLines, systemView, withTable, UNTRAINED,
+  skillSystemOf, skillStateOf, systemSlug, skillCheck, checkPasses, rankCap, pointsAt, skillPointLines, systemView, withTable, skillBoostsOf, dedupeSkills, skillsOf, UNTRAINED,
   SKILL_DEFINITION_KEYS,
 } from './shared/skills.js';
 import {
@@ -114,8 +114,11 @@ tavern.documents.prepare('osr.character', (doc) => {
   // check worked out at the system's level, with its class's values by level.
   {
     const allClasses = held.filter((i) => i.type === 'osr.class');
-    out.skills = held.filter((i) => i.type === 'osr.skills' && i.parentId === doc.id)
-      .map((s) => { const src = skillSourceOf(s, allClasses, out.level || Number(d.level) || 1); return systemView(s, { level: src.level, table: src.table, advancement: src.advancement, abilities: out.abilities }); })
+    // Effects on skills (an ancestry's +1 to Listen) reach that skill in every system; a skill in
+    // more than one system shows once, where it's better.
+    const boosts = skillBoostsOf(doc.effects);
+    out.skills = dedupeSkills(held.filter((i) => i.type === 'osr.skills' && i.parentId === doc.id)
+      .map((s) => { const src = skillSourceOf(s, allClasses, out.level || Number(d.level) || 1); return systemView(s, { level: src.level, table: src.table, advancement: src.advancement, abilities: out.abilities, boosts }); }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -217,6 +220,13 @@ const footerRows = (parts) => (parts.length ? [{ label: '', value: parts.join(' 
  * (`all`: the dagger in the backpack). Listed by holder, so a big campaign's other documents
  * don't crowd them out of the list's limit; fetched 100 at a time.
  */
+/**
+ * Everything a character (or creature) holds, at every depth, with data, in one call: its classes,
+ * their templates, the copies, its gear. No flags (fetch those for the few that need them). An
+ * action may make 50 calls, so the grant and skill syncs read this once rather than type by type.
+ */
+const heldAll = (holderId) => (holderId ? (tavern.documents.list({ parentId: holderId, depth: 'all', data: true }) ?? []).map((d) => ({ ...d, data: d.data ?? {} })) : []);
+
 function heldDocs(holderId, type, depth = 'all') {
   if (!holderId) return [];
   const ids = tavern.documents.list({ type, parentId: holderId, depth }).map((x) => x.id);
@@ -611,7 +621,7 @@ function skillContext(ctx) {
   const doc = heldDoc(ctx.args.itemId);
   if (doc.type !== 'osr.skills' || doc.parentId !== actor.id) throw new Error("That skill system isn't this character's.");
   const src = skillSourceOf(doc, heldBy('osr.class', actor.id), Number(actor.derived.level) || 1);
-  return { actor, doc, sys: withTable(skillSystemOf(doc.data), src.table, src.advancement), st: skillStateOf(doc.data), level: src.level };
+  return { actor, doc, sys: withTable(skillSystemOf(doc.data), src.table, src.advancement), st: skillStateOf(doc.data), level: src.level, boosts: skillBoostsOf(actor.effects) };
 }
 
 /**
@@ -620,11 +630,11 @@ function skillContext(ctx) {
  * difficulty given or the system's target. `key` blank: the system's one Untrained row.
  */
 tavern.actions.register('skill-roll', (ctx) => {
-  const { actor, doc, sys, st, level } = skillContext(ctx);
+  const { actor, doc, sys, st, level, boosts } = skillContext(ctx);
   const key = String(ctx.args.key ?? '');
   const skill = key ? sys.skills.find((s) => s.key === key) : UNTRAINED;
   if (!skill) return { error: 'That skill is gone.' };
-  const c = skillCheck(sys, skill, { rank: key ? st.ranks[key] ?? 0 : 0, level, abilities: actor.derived.abilities, attribute: ctx.args.attribute, dc: ctx.args.dc, modifier: ctx.args.modifier });
+  const c = skillCheck(sys, skill, { rank: key ? st.ranks[key] ?? 0 : 0, level, abilities: actor.derived.abilities, attribute: ctx.args.attribute, dc: ctx.args.dc, modifier: ctx.args.modifier, boost: key ? boosts[skill.ref ?? key] : null });
   if (sys.attributes === 'score' && !c.attribute) return { error: 'Choose the attribute to roll under.' };
   const footer = c.parts.map((p) => `${p.label} ${p.base ? p.value : signed(p.value)}`);
   const card = {
@@ -671,12 +681,13 @@ const FORMULA = { resolve: resolveVars, evaluate: evaluateArithmetic };
  * (the system's `awarded`, by class), the class's line (`first` at level 1, `perLevel` after).
  * Idempotent, so it runs wherever grants are synced. What it gave, by system.
  */
-function syncSkillPoints(actorId) {
-  const systems = heldBy('osr.skills', actorId);
+function syncSkillPoints(actorId, actorDoc = null) {
+  const all = heldAll(actorId);
+  const systems = all.filter((d) => d.type === 'osr.skills' && d.parentId === actorId);
   if (!systems.length) return [];
-  const actor = tavern.documents.get(actorId);
+  const actor = actorDoc ?? tavern.documents.get(actorId);
   const gains = new Map();
-  for (const cls of heldBy('osr.class', actorId)) {
+  for (const cls of all.filter((d) => d.type === 'osr.class' && d.parentId === actorId)) {
     const level = Number(cls.data.level) || 0;
     const vars = formulaVars(actor, cls);
     for (const { sys, lines } of classPointLines(cls, systems)) {
@@ -689,11 +700,13 @@ function syncSkillPoints(actorId) {
     }
   }
   const out = [];
+  const changes = [];
   for (const g of gains.values()) {
     const st = skillStateOf(g.sys.data);
-    tavern.documents.update(g.sys.id, [{ op: 'set', path: 'points', value: st.points + g.points }, { op: 'set', path: 'awarded', value: g.awarded }]);
+    changes.push({ id: g.sys.id, change: [{ op: 'set', path: 'points', value: st.points + g.points }, { op: 'set', path: 'awarded', value: g.awarded }] });
     out.push({ systemId: g.sys.id, name: g.sys.name, gained: g.points });
   }
+  if (changes.length) tavern.documents.updateMany(changes);
   return out;
 }
 
@@ -710,7 +723,9 @@ function skillGainsAt(actor, cls, level) {
  * skill whose value moved, for the level-up panel.
  */
 function skillChangesAt(actor, cls, level) {
-  const abilities = tavern.documents.get(actor.id)?.derived?.abilities ?? actor.derived?.abilities ?? {};
+  const now = tavern.documents.get(actor.id) ?? actor;
+  const abilities = now.derived?.abilities ?? {};
+  const boosts = skillBoostsOf(now.effects);
   const classes = heldBy('osr.class', actor.id);
   const out = [];
   for (const doc of heldBy('osr.skills', actor.id)) {
@@ -719,7 +734,7 @@ function skillChangesAt(actor, cls, level) {
     if (src.classId !== cls.id || !src.table.length) continue;
     const sys = withTable(skillSystemOf(doc.data), src.table, src.advancement);
     if (sys.advancement !== 'auto') continue;
-    const changes = sys.skills.map((s) => ({ name: s.name, from: skillCheck(sys, s, { level: level - 1, abilities }).display, to: skillCheck(sys, s, { level, abilities }).display }))
+    const changes = sys.skills.map((s) => ({ name: s.name, from: skillCheck(sys, s, { level: level - 1, abilities, boost: boosts[s.ref] }).display, to: skillCheck(sys, s, { level, abilities, boost: boosts[s.ref] }).display }))
       .filter((c) => c.from !== c.to);
     if (changes.length) out.push({ systemId: doc.id, name: doc.name, changes });
   }
@@ -881,10 +896,10 @@ tavern.actions.register('levelup', (ctx) => {
   const { messageId } = tavern.chat.card({ title: `${cls.name}: Level ${newLevel}`, subtitle: `${actor.name} · Hit Dice ${c.hitDice}` });
   const roll = tavern.rolls.onCard(messageId, { formula: hd, label: 'Hit points' });
   const gained = Math.max(1, Math.floor((roll.total + conMod) / divisor));
-  tavern.documents.update(cls.id, [{ op: 'set', path: 'level', value: newLevel }]);
+  quietly(() => tavern.documents.update(cls.id, [{ op: 'set', path: 'level', value: newLevel }])); // synced just below
   tavern.documents.update(actor.id, [{ op: 'inc', path: 'hp.max', by: gained }, { op: 'inc', path: 'hp.value', by: gained }]);
   tavern.chat.updateCard(messageId, { tone: 'success', rows: [{ label: 'HP gained', value: `+${gained}` }, { label: '', value: `CON ${signed(conMod)}${divisor > 1 ? ` · ÷${divisor} classes` : ''}` }] });
-  syncGrants(actor.id); // also on the update's hook; doing it here shows the new abilities at once
+  syncGrants(actor.id); // the level was set quietly: this is its one sync
   const party = partyOf(actor.id); // not in one: no session of theirs to log to
   if (party) logToSession(`**${actor.name}** reached level ${newLevel} as a ${cls.name} (+${gained} HP).`, ['level-up', characterTag(actor.name)], party.id);
   // For the panel: before and after, and this level's Progression Choices (the class's own steps).
@@ -995,48 +1010,54 @@ const heldBy = (type, parentId) => heldDocs(parentId, type, 'held');
 function syncGrants(actorId) {
   const actor = actorId ? tavern.documents.get(actorId) : null;
   if (!actor || !['osr.character', 'osr.creature'].includes(actor.type)) return 0;
-  const classes = heldBy('osr.class', actorId);
+  const all = heldAll(actorId);
+  const of = (type, parentId) => all.filter((d) => d.type === type && d.parentId === parentId);
+  const classes = of('osr.class', actorId);
   const active = classes.filter((c) => c.data.active !== false);
   const ownLevel = active.length ? Math.max(...active.map((c) => Number(c.data.level) || 0)) : Number(actor.data.level) || 1;
   // A race-as-class class (B/X Elf), while active, is the ancestry: an ancestry the character
   // has grants nothing and its effects are off (switched back on when it's no longer set aside,
   // unless the switch was someone else's).
-  const ancestries = heldBy('osr.ancestry', actorId);
+  const ancestries = of('osr.ancestry', actorId);
   const raceClass = active.some((c) => c.data.raceAsClass);
-  setAncestriesAside(ancestries, raceClass);
+  // Setting aside reads their flags: fetched for those there are.
+  if (ancestries.length) setAncestriesAside(tavern.documents.getMany(ancestries.map((a) => a.id)).filter(Boolean), raceClass);
   const granters = [...classes, ...(raceClass ? [] : ancestries)];
   // Abilities and skill systems alike: a copy of each template reached, beside the class.
-  const owned = GRANTED_TYPES.flatMap((t) => heldBy(t, actorId));
+  const owned = GRANTED_TYPES.flatMap((t) => of(t, actorId));
   const templates = new Set();
-  let changed = 0;
+  const add = []; // [template, granter]
+  const gone = new Set();
   for (const g of granters) {
     const level = g.type === 'osr.class' ? Number(g.data.level) || 0 : ownLevel;
-    const add = [];
-    for (const t of GRANTED_TYPES.flatMap((type) => heldBy(type, g.id))) {
+    for (const t of GRANTED_TYPES.flatMap((type) => of(type, g.id))) {
       templates.add(t.id);
       const copies = owned.filter((a) => a.data.grantedFrom === t.id);
-      if ((Number(t.data.grantLevel) || 1) <= level) { if (!copies.length) add.push(t); }
-      else for (const c of copies) { tavern.documents.delete(c.id); changed++; }
+      if ((Number(t.data.grantLevel) || 1) <= level) { if (!copies.length) add.push([t, g]); }
+      else for (const c of copies) gone.add(c.id);
     }
-    if (!add.length) continue;
-    // A skill system's copy starts with no ranks or points of its own (the class's points come after).
-    const fresh = (t) => (t.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
-    const entries = (withFlags) => add.map((t) => ({ id: t.id, type: t.type, name: t.name, data: { ...t.data, ...fresh(t), grantedBy: g.id, grantedFrom: t.id }, ...(withFlags ? { flags: t.flags ?? {} } : {}) }));
-    try { tavern.documents.createMany(entries(true), { into: actorId }); } catch { tavern.documents.createMany(entries(false), { into: actorId }); }
-    changed += add.length;
   }
   // Copies an ancestry set aside gave.
   if (raceClass) {
     const aside = new Set(ancestries.map((a) => a.id));
-    for (const a of owned) if (a.data.grantedFrom && aside.has(a.data.grantedBy)) { tavern.documents.delete(a.id); changed++; }
+    for (const a of owned) if (a.data.grantedFrom && aside.has(a.data.grantedBy)) gone.add(a.id);
   }
   // A copy whose template has gone (deleted while this ran, or before).
   const granterIds = new Set(granters.map((g) => g.id));
   for (const a of owned) {
-    if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) { tavern.documents.delete(a.id); changed++; }
+    if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) gone.add(a.id);
   }
-  try { syncSkillPoints(actorId); } catch { /* points it can't write: the next sync pays them */ }
-  return changed;
+  if (add.length) {
+    // The templates' flags (their effects) come with them: read for these alone. All in one go.
+    const full = new Map(tavern.documents.getMany(add.map(([t]) => t.id)).filter(Boolean).map((d) => [d.id, d]));
+    // A skill system's copy starts with no ranks or points of its own (the class's points come after).
+    const fresh = (t) => (t.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
+    const entries = (withFlags) => add.map(([t, g]) => ({ id: t.id, type: t.type, name: t.name, data: { ...t.data, ...fresh(t), grantedBy: g.id, grantedFrom: t.id }, ...(withFlags ? { flags: full.get(t.id)?.flags ?? {} } : {}) }));
+    try { tavern.documents.createMany(entries(true), { into: actorId }); } catch { tavern.documents.createMany(entries(false), { into: actorId }); }
+  }
+  if (gone.size) tavern.calls.many('documents.delete', [...gone].map((id) => [id]));
+  try { syncSkillPoints(actorId, actor); } catch { /* points it can't write: the next sync pays them */ }
+  return add.length + gone.size;
 }
 
 /**
@@ -1052,6 +1073,85 @@ function setAncestriesAside(ancestries, aside) {
   }
 }
 
+// ---- effect targets the campaign defines (TM F63): "Skill: Listen", "Resource: Ki" ----
+// Skills and resource pools are named by the GM, so their effect targets can't be in the manifest.
+// Core keeps the list with the campaign (`effects.defineTargets`); our copy is in the store, so it's
+// only sent when it changes. A hook (a skill system made or changed, an archive imported: each
+// document fires one) only adds that document's own keys: no scan, as hooks run inside others' work
+// (making a character imports a class and its skill systems) and a scan of the campaign and every
+// archive is slow. The whole list, campaign and archives (archive edits fire no hooks), is set
+// again by a GM: deleting one, or opening or editing a Skill System or Resource sheet (its action).
+const TARGETS_AREA = 'effectTargets';
+/**
+ * Documents of a type with their data: the campaign's, and every archive's the member may browse
+ * (a class kept in an archive holds its skill systems there, not in the campaign). A few pages of
+ * each at most, to keep within an action's calls.
+ */
+function everywhere(type) {
+  const out = [...(tavern.documents.list({ type, data: true }) ?? [])];
+  for (let offset = 0, page = 0; page < 3; page++, offset += 100) {
+    let r = null;
+    try { r = tavern.archives.search({ type, data: true, limit: 100, offset }); } catch { break; }
+    const got = r?.entries ?? [];
+    out.push(...got);
+    if (got.length < 100 || offset + got.length >= (r?.total ?? 0)) break;
+  }
+  return out;
+}
+function effectTargetsNow() {
+  const skills = new Map();
+  for (const sys of everywhere('osr.skills')) for (const s of skillsOf(sys.data?.skills)) if (!skills.has(s.ref)) skills.set(s.ref, s.name);
+  const pools = new Map();
+  for (const r of everywhere('osr.resource')) {
+    const slug = normalizeSlug(r.data?.identifier || r.name);
+    if (slug && !pools.has(slug)) pools.set(slug, r.name);
+  }
+  return [
+    ...[...skills].map(([key, name]) => ({ key: `data.bonuses.skill.${key}`, label: `Skill: ${name}`, group: 'Skills', types: ['osr.character'] })),
+    ...[...pools].map(([slug, name]) => ({ key: `data.bonuses.resource.${slug}`, label: `Resource: ${name}`, group: 'Resources', types: ['osr.character'] })),
+  ];
+}
+function refreshEffectTargets(full = false) {
+  const had = tavern.store.get(TARGETS_AREA) ?? [];
+  const byKey = new Map((full ? [] : had).map((t) => [t.key, t]));
+  for (const t of effectTargetsNow()) byKey.set(t.key, t);
+  const next = [...byKey.values()].sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)).slice(0, 500);
+  if (JSON.stringify(next) === JSON.stringify(had)) return next;
+  try { tavern.effects.defineTargets(next); } catch { return had; /* a core without it: typed keys still work */ }
+  tavern.store.set(TARGETS_AREA, next);
+  return next;
+}
+/** A skill system's or resource's naming changed (not a class's copy on a character, not ranks): new targets added. */
+const namesTargets = (doc, previous) => {
+  if (doc?.type === 'osr.skills' && !doc.data?.grantedFrom) return !previous || doc.name !== previous.name || JSON.stringify(doc.data?.skills ?? null) !== JSON.stringify(previous.data?.skills ?? null);
+  if (doc?.type === 'osr.resource') return !previous || doc.name !== previous.name || doc.data?.identifier !== previous.data?.identifier;
+  return false;
+};
+const byGM = (actor) => actor?.role === 'gm';
+/** One document's own targets: a skill system's skills, a resource's pool. */
+const targetsOf = (doc) => (doc.type === 'osr.skills'
+  ? skillsOf(doc.data?.skills).map((s) => ({ key: `data.bonuses.skill.${s.ref}`, label: `Skill: ${s.name}`, group: 'Skills', types: ['osr.character'] }))
+  : [{ key: `data.bonuses.resource.${normalizeSlug(doc.data?.identifier || doc.name)}`, label: `Resource: ${doc.name}`, group: 'Resources', types: ['osr.character'] }]);
+/** Add these to the campaign's list (those it has already: nothing sent). One store read, at most a send and a write. */
+function addEffectTargets(targets) {
+  const had = tavern.store.get(TARGETS_AREA) ?? [];
+  const keys = new Set(had.map((t) => t.key));
+  const fresh = targets.filter((t) => t.key && !keys.has(t.key));
+  if (!fresh.length) return;
+  const next = [...had, ...fresh].sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)).slice(0, 500);
+  try { tavern.effects.defineTargets(next); } catch { return; }
+  tavern.store.set(TARGETS_AREA, next);
+}
+tavern.hooks.on('document.created', ({ doc }) => { if (namesTargets(doc)) { try { addEffectTargets(targetsOf(doc)); } catch { /* the GM's next visit sets them */ } } });
+tavern.hooks.on('document.updated', ({ doc, previous }) => { if (namesTargets(doc, previous ?? {})) { try { addEffectTargets(targetsOf(doc)); } catch { /* as above */ } } });
+// Gone: its skills go from the list when a GM deleted it (no copy's deletion counts).
+tavern.hooks.on('document.deleted', ({ actor, doc }) => {
+  if (!byGM(actor) || !((doc?.type === 'osr.skills' && !doc.data?.grantedFrom) || doc?.type === 'osr.resource')) return;
+  try { refreshEffectTargets(true); } catch { /* as above */ }
+});
+/** The whole list again, as a GM sees everything (a Skill System or Resource sheet opened by one). */
+tavern.actions.register('effect-targets', (ctx) => (ctx.user.role === 'gm' ? { count: refreshEffectTargets(true).length } : { count: 0 }));
+
 tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
 
 /** The character (or creature) holding this class or ancestry, if one does. */
@@ -1060,28 +1160,55 @@ function granterActor(granterId) {
   return g && GRANTER_TYPES.includes(g.type) && g.parentId ? g.parentId : null;
 }
 
+/**
+ * Core passes document events to our hooks at once, inside the call that caused them, and a run
+ * inside another shares its 50 ms. An action that syncs grants itself (making a character imports a
+ * class and each ability and skill system in it, a level-up sets the level) does its work `quietly`:
+ * the hooks it sets off skip their own syncs meanwhile (nested runs are this same script, so they see
+ * the flag), and it syncs once at the end.
+ */
+let quiet = 0;
+const quietly = (fn) => { quiet++; try { return fn(); } finally { quiet--; } };
+const hookGrants = (actorId) => { if (!quiet) syncGrants(actorId); };
+const hookPoints = (actorId) => { if (!quiet) syncSkillPoints(actorId); };
+
+// A toggle ability's effects apply only while it's on: `effectsOn` (what core goes by) follows `active`,
+// for one made off (a class's copy, a new one), switched, or made a toggle. Made passive or active
+// again, its effects apply. One write, and only when they differ.
+function toggleEffects(doc, previous) {
+  if (doc?.type !== 'osr.ability') return;
+  const d = doc.data ?? {};
+  let want = null;
+  if (d.activation === 'toggle') want = !!d.active;
+  else if (previous?.data?.activation === 'toggle') want = true;
+  if (want === null || d.effectsOn === want) return;
+  try { tavern.documents.update(doc.id, [{ op: 'set', path: 'effectsOn', value: want }]); } catch { /* not ours to change: the sheet's switch sets both */ }
+}
+tavern.hooks.on('document.created', ({ doc }) => toggleEffects(doc, null));
+tavern.hooks.on('document.updated', ({ doc, previous }) => toggleEffects(doc, previous));
+
 // However a class or ancestry and its abilities arrive on a character (the sheet's drop, an
 // archive dropped straight on it, a move), grant what's reached as each template arrives.
 tavern.hooks.on('document.created', ({ doc }) => {
-  if (!doc?.parentId) return;
+  if (!doc?.parentId || quiet) return;
   try {
-    if (GRANTER_TYPES.includes(doc.type)) { syncGrants(doc.parentId); return; }
+    if (GRANTER_TYPES.includes(doc.type)) { hookGrants(doc.parentId); return; }
     if (!GRANTED_TYPES.includes(doc.type) || doc.data?.grantedFrom) return; // a copy we made: nothing to do
     const actorId = granterActor(doc.parentId);
-    if (actorId) syncGrants(actorId);
+    if (actorId) hookGrants(actorId);
     // A skill system of the character's own: what their classes give it.
-    else if (doc.type === 'osr.skills') syncSkillPoints(doc.parentId);
+    else if (doc.type === 'osr.skills') hookPoints(doc.parentId);
   } catch { /* one that can't be written (no rights over it): the class's tab can sync it */ }
 });
 
 tavern.hooks.on('document.updated', ({ doc, previous }) => {
   if (!doc?.parentId) return;
   // A class or ancestry moved onto a character.
-  if (GRANTER_TYPES.includes(doc.type) && doc.parentId !== previous?.parentId) { syncGrants(doc.parentId); return; }
+  if (GRANTER_TYPES.includes(doc.type) && doc.parentId !== previous?.parentId) { hookGrants(doc.parentId); return; }
   // A class's level (or its being active) changed: its abilities, and the ancestry's.
   if (doc.type === 'osr.class') {
-    if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active || doc.data?.raceAsClass !== previous?.data?.raceAsClass) syncGrants(doc.parentId);
-    else if (JSON.stringify(doc.data?.skillPoints ?? null) !== JSON.stringify(previous?.data?.skillPoints ?? null)) syncSkillPoints(doc.parentId);
+    if (doc.data?.level !== previous?.data?.level || doc.data?.active !== previous?.data?.active || doc.data?.raceAsClass !== previous?.data?.raceAsClass) hookGrants(doc.parentId);
+    else if (JSON.stringify(doc.data?.skillPoints ?? null) !== JSON.stringify(previous?.data?.skillPoints ?? null)) hookPoints(doc.parentId);
     return;
   }
   // A skill system: a class's template changed (its copies follow, keeping their ranks), or one's
@@ -1099,8 +1226,8 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
           if (renamed) tavern.documents.update(c.id, { name: doc.name });
         }
       }
-      if (doc.data?.grantLevel !== previous?.data?.grantLevel) syncGrants(holder.parentId);
-    } else if (holder && doc.data?.identifier !== previous?.data?.identifier) syncSkillPoints(holder.id);
+      if (doc.data?.grantLevel !== previous?.data?.grantLevel) hookGrants(holder.parentId);
+    } else if (holder && doc.data?.identifier !== previous?.data?.identifier) hookPoints(holder.id);
     return;
   }
   // Coins whose XP was given (the party's award, or the GM's tick): they join the No XP gold.
@@ -1108,7 +1235,7 @@ tavern.hooks.on('document.updated', ({ doc, previous }) => {
   // A template's level changed, in a class or ancestry a character has.
   if (doc.type === 'osr.ability' && doc.data?.grantLevel !== previous?.data?.grantLevel) {
     const holder = tavern.documents.get(doc.parentId);
-    if (holder && GRANTER_TYPES.includes(holder.type) && holder.parentId) syncGrants(holder.parentId);
+    if (holder && GRANTER_TYPES.includes(holder.type) && holder.parentId) hookGrants(holder.parentId);
   }
 });
 
@@ -2215,7 +2342,9 @@ tavern.actions.register('builder-skill', (ctx) => {
 
 /** A new character's skill ranks, chosen in the builder, onto their copies of the systems (the points they cost taken off). */
 function applyDraftSkills(actorId, draft) {
-  const mine = heldBy('osr.skills', actorId).filter((d) => d.parentId === actorId);
+  if (!(draft.skills ?? []).some((o) => draftSpent(o))) return;
+  const mine = (tavern.documents.list({ type: 'osr.skills', parentId: actorId, data: true }) ?? []).map((d) => ({ ...d, data: d.data ?? {} }));
+  const changes = [];
   for (const o of draft.skills ?? []) {
     const spent = draftSpent(o);
     const doc = spent ? mine.find((d) => systemSlug(d) === o.slug) : null;
@@ -2223,8 +2352,9 @@ function applyDraftSkills(actorId, draft) {
     const st = skillStateOf(doc.data);
     const ranks = { ...st.ranks };
     for (const [k, n] of Object.entries(o.ranks ?? {})) ranks[k] = (ranks[k] ?? 0) + (Number(n) || 0);
-    tavern.documents.update(doc.id, [{ op: 'set', path: 'ranks', value: ranks }, { op: 'set', path: 'points', value: Math.max(0, st.points - spent) }]);
+    changes.push({ id: doc.id, change: [{ op: 'set', path: 'ranks', value: ranks }, { op: 'set', path: 'points', value: Math.max(0, st.points - spent) }] });
   }
+  if (changes.length) tavern.documents.updateMany(changes);
 }
 
 /** A class's or ancestry's own progression choices (`data.creation`), read from its archive entry. */
@@ -2551,41 +2681,65 @@ tavern.actions.register('builder-finish', (ctx) => {
   const made = makeOwnedCharacter(user, name, data);
   if (made.error) return made;
   // The ancestry and class, with their abilities (the grant hooks copy those reached at level 1).
-  const imported = [];
-  for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
-    const o = config.options[key];
-    try { imported.push(...tavern.archives.import({ archive: o.archive, entry: o.entry }, { into: made.id })); }
-    catch (e) { tavern.chat.post(`Couldn't bring in ${o.name}: ${e?.message ?? e}. The GM can add it to ${name}.`); }
-  }
-  for (const id of imported) {
-    const d = tavern.documents.get(id);
-    if (d?.type === 'osr.class') tavern.documents.update(id, [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }]);
-  }
-  syncGrants(made.id);
-  try { applyDraftSkills(made.id, draft); } catch { /* the ranks can be bought on the Skills tab */ }
+  // Quietly: each document the imports bring would set off a sync of its own, inside this run.
+  quietly(() => {
+    const imported = [];
+    for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
+      const o = config.options[key];
+      try { imported.push(...tavern.archives.import({ archive: o.archive, entry: o.entry }, { into: made.id })); }
+      catch (e) { tavern.chat.post(`Couldn't bring in ${o.name}: ${e?.message ?? e}. The GM can add it to ${name}.`); }
+    }
+    const classIds = (imported.length ? tavern.documents.getMany(imported) : []).filter((d) => d?.type === 'osr.class').map((d) => d.id);
+    if (classIds.length) tavern.documents.updateMany(classIds.map((id) => ({ id, change: [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }] })));
+    syncGrants(made.id);
+    try { applyDraftSkills(made.id, draft); } catch { /* the ranks can be bought on the Skills tab */ }
+  });
   // What the starting choices came up with: documents onto the character, text noted for the GM.
+  // Each line can take a dozen calls (a copy, a spell granted), so they go to a job, a line a run.
   const mode = equipmentOf(config, draft);
-  const got = [];
-  const byHand = [];
-  for (const step of draft.steps ?? []) {
-    if (step.kit && mode === 'buy') continue;
-    const r = applyLines(made.id, draft.results?.[step.key]?.lines ?? []);
-    got.push(...r.got);
-    byHand.push(...r.byHand);
-  }
+  const lines = (draft.steps ?? []).filter((step) => !(step.kit && mode === 'buy')).flatMap((step) => draft.results?.[step.key]?.lines ?? []);
   if (user.role !== 'gm') spendAllowance(user.id);
   saveDraft(user.id, null);
   const anc = draft.raceAsClass ? '' : config.options[draft.ancestry]?.name ?? '';
   const cls = config.options[draft.class]?.name ?? '';
-  tavern.chat.card({ title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
+  const card = { title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
     rows: [
       { label: '', value: ABILITY_KEYS.map((k) => `${ABILITY_ABBR[k]} ${scores[k]}`).join(' · ') }, { label: 'Hit points', value: String(draft.hp.total) },
       ...(hasPrimeStep(draft) ? [{ label: 'Prime Requisite', value: `${draft.prime.abilities.map((k) => ABILITY_ABBR[k]).join(', ')} · ${signed(draft.prime.value)}% XP` }] : []),
-      ...(got.length ? [{ label: 'Starting with', value: got.join(', ') }] : []),
       ...(mode === 'buy' ? [{ label: 'Equipment', value: 'Buys it with starting gold', tone: 'warning' }] : []),
-      ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : []),
-    ] });
+    ] };
+  if (lines.length) tavern.jobs.start(STARTING_LINES, lines, { batch: 1, data: { charId: made.id, card } });
+  else tavern.chat.card(card);
   return { ok: true, id: made.id };
+});
+
+// ---- a new character's starting choices, a line a run (core's jobs: each run has its own calls)
+const STARTING_LINES = 'builder-lines';
+/** What the lines came up with so far, by job (the store, so each run adds to it). */
+const startingJobs = () => ({ ...(tavern.store.get('builderJobs') ?? {}) });
+const startingSoFar = (id) => startingJobs()[id] ?? { got: [], byHand: [] };
+tavern.hooks.on('job.batch', (e) => {
+  if (e.name !== STARTING_LINES) return;
+  const so = startingSoFar(e.id);
+  try {
+    const r = applyLines(e.data.charId, e.items);
+    so.got.push(...r.got);
+    so.byHand.push(...r.byHand);
+  } catch (err) { so.byHand.push(`a starting choice (${err?.message ?? err})`); }
+  tavern.store.set('builderJobs', { ...startingJobs(), [e.id]: so });
+});
+tavern.hooks.on('job.done', (e) => {
+  if (e.name !== STARTING_LINES) return;
+  const so = startingSoFar(e.id);
+  const card = e.data?.card ?? { title: 'A new character', rows: [] };
+  const rows = [...(card.rows ?? [])];
+  if (so.got.length) rows.splice(Math.min(rows.length, 2), 0, { label: 'Starting with', value: so.got.join(', ') });
+  if (so.byHand.length) rows.push({ label: 'For the GM to add', value: so.byHand.join('; '), tone: 'warning' });
+  if (e.cancelled) rows.push({ label: 'Starting choices', value: 'Not all brought in: the GM adds the rest', tone: 'warning' });
+  tavern.chat.card({ ...card, rows });
+  const jobs = startingJobs();
+  delete jobs[e.id];
+  tavern.store.set('builderJobs', jobs);
 });
 
 /** One of a player's allowance is spent: a character made, or one thrown away (`discarded`). */

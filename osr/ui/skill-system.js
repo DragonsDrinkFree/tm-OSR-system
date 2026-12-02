@@ -70,7 +70,7 @@ export function skillList({ doc, ed, onActor = false }) {
   const ranked = onActor;
   const baseHint = sys.applyTo === 'target' ? `Blank: ${sys.attributes === 'score' ? 'the score alone' : `the system's (${sys.targetValue})`}` : 'Blank: 0';
   const row = (sk, i) => `<div class="sk-row" data-skill-row="${i}">
-    <input type="text" class="sk-name" data-skill-field="name" value="${esc(sk.name)}" placeholder="Skill"${dis(ed)} />
+    <input type="text" class="sk-name" data-skill-field="name" value="${esc(sk.name)}" placeholder="Skill" title="Key: ${esc(sk.ref)}. Effects reach it in any skill system with data.bonuses.skill.${esc(sk.ref)}: Add for a bonus, At least for a floor"${dis(ed)} />
     ${attrs ? `<select class="sk-attr" data-skill-field="attribute"${dis(ed)}>${options(ABILITY_ABBR, sk.attribute, { blank: '—' })}</select>
       <label class="sk-lock" title="Always this attribute. Unticked, it's a suggestion: the roller can pick another"><input type="checkbox" data-skill-field="locked"${chk(sk.locked)}${dis(ed)} />${icon('lock')}</label>` : ''}
     <input type="number" class="sk-base" data-skill-field="base" value="${sk.base ?? ''}" placeholder="—" title="Its starting value. ${esc(baseHint)}"${dis(ed)} />
@@ -83,7 +83,8 @@ export function skillList({ doc, ed, onActor = false }) {
     ${sys.skills.length ? head + sys.skills.map(row).join('') : '<p class="empty-hint">No skills yet.</p>'}
     <div class="sk-list-foot">${ed ? `<button type="button" class="add-level" data-action="skillAdd">${icon('plus')} Add skill</button>` : ''}
       <span class="sk-fold" title="On the character sheet, skills with no ranks (or no value from the class table) show as one Untrained skill roll, to keep long lists short"><input type="checkbox" id="sk-fold" data-field="compressUntrained"${chk(sys.compressUntrained)}${dis(ed)} /><label for="sk-fold">Show untrained skills as one row</label></span></div>
-    <p class="hint">${attrs ? `${icon('lock')} ticked: always that attribute. Unticked: a suggestion the roller can change. ` : ''}Base: where a skill starts (${esc(baseHint.toLowerCase())}); where a class advances it automatically, its values by level replace it.</p></fieldset>`;
+    <p class="hint">${attrs ? `${icon('lock')} ticked: always that attribute. Unticked: a suggestion the roller can change. ` : ''}Base: where a skill starts (${esc(baseHint.toLowerCase())}); where a class advances it automatically, its values by level replace it.</p>
+    ${sys.skills.length ? `<p class="hint sk-keys">Each skill's <b>key</b> is how effects and other systems know it: the same key in two systems is the same skill (a character with both sees it once, where it's better). An effect (an ancestry's, say) reaches it in any system: pick <b>Skill: Listen</b> (and so on) in the effect editor, under Skills, or type <code>data.bonuses.skill.&lt;key&gt;</code>. In mode <b>Add</b> it adds (always stacks); in <b>At least</b> it sets the skill to at least that value (the better one counts). Keys here: ${sys.skills.map((k) => `${esc(k.name)} <code>${esc(k.ref)}</code>`).join(', ')}.</p>` : ''}</fieldset>`;
 }
 
 /**
@@ -163,7 +164,10 @@ export function skillChange(el, s) {
     const key = el.dataset.skillField;
     const v = el.type === 'checkbox' ? el.checked : key === 'base' ? (el.value === '' ? null : Math.trunc(Number(el.value)) || 0) : el.value;
     if (!rows[i]) return null;
-    rows[i] = { ...rows[i], [key]: v };
+    // A new skill's placeholder key (skill-3) follows its first name; a real rename keeps the key,
+    // so characters' ranks and effects on it stay with it.
+    const placeholder = key === 'name' && /^skill-\d+(-\d+)?$/.test(rows[i].key) && slugify(v);
+    rows[i] = { ...rows[i], [key]: v, ...(placeholder ? { key: slugify(v) } : {}) };
     return { skills: rows };
   }
   if (el.dataset.capField) {

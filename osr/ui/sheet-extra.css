@@ -533,6 +533,14 @@
 .wr .sk-rows { display: flex; flex-direction: column; gap: 0.05rem; }
 .wr .sk-skill { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 0.4rem; padding: 0.12rem 0.2rem; border-radius: 3px; }
 .wr .sk-skill.is-spending { grid-template-columns: 1.3rem minmax(0, 1fr) 7rem 2.6rem; }
+/* A toggle ability's switch on the Abilities tab (and favourites). */
+.wr-actor .ability-switch { flex: none; position: relative; display: inline-block; width: 1.9rem; height: 1rem; margin: 0 0.3rem; border-radius: 999px; border: 1px solid var(--wr-bronze); background: color-mix(in srgb, var(--wr-text-dim) 20%, transparent); cursor: pointer; transition: background 0.12s ease, border-color 0.12s ease; }
+.wr-actor .ability-switch .sw-knob { position: absolute; top: 50%; left: 0.12rem; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--wr-text-dim); transform: translateY(-50%); transition: left 0.12s ease, background 0.12s ease; }
+.wr-actor .ability-switch.is-on { background: color-mix(in srgb, var(--wr-gold) 45%, transparent); border-color: var(--wr-gold-bright); }
+.wr-actor .ability-switch.is-on .sw-knob { left: calc(100% - 0.82rem); background: var(--wr-gold-bright); }
+.wr-actor .ability-switch:hover { border-color: var(--wr-gold-bright); }
+.wr-actor .ability-switch.is-static { cursor: default; }
+.wr .sk-skill .sk-else { font-size: 0.68rem; color: var(--wr-text-dim); font-style: italic; }
 .wr .sk-skill .sk-rec { margin-left: 0.35rem; font-weight: normal; font-size: 0.72rem; color: var(--wr-text-dim); }
 .wr .lvl-rec-note { margin: 0.2rem 0 0; }
 .wr .lvl-skill-set { margin-bottom: 0.3rem; }
@@ -617,3 +625,4 @@
 .wr-item .sk-fold label { flex: 1; margin: 0; color: inherit; font-weight: normal; text-transform: none; }
 .wr-item .sk-field-hint { display: block; margin-top: 0.15rem; font-size: 0.75rem; line-height: 1.25; color: var(--osr-text-dim, #a6a094); }
 .wr-item .skill-system fieldset, .wr-item .sk-list { min-width: 0; }
+.wr-item .grant-new { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0 0.2rem; }

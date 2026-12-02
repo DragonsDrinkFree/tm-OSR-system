@@ -18,7 +18,7 @@ import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/enc
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES } from '../shared/currency.js';
-import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable } from '../shared/skills.js';
+import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable, skillBoostsOf, dedupeSkills } from '../shared/skills.js';
 
 // Sample skill systems for the skill tests: dials and skills of common systems.
 const SKILL_PRESETS = {
@@ -450,6 +450,45 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   const line = skillPointLines([{ system: 'Thief skills', first: '4', perLevel: '@int + 1' }, { system: '' }])[0];
   const F = { resolve: resolveVars, evaluate: evaluateArithmetic };
   eq('points: first level, then by formula', [pointsAt(line, 1, { int: 2 }, F), pointsAt(line, 2, { int: 2 }, F), pointsAt({ perLevel: 'nonsense' }, 2, {}, F)], [4, 3, 0]);
+
+  // Effects on skills, by key: a bonus always stacks, a floor is "at least", the better one.
+  const fx = [{ name: 'Elf', changes: [{ key: 'data.bonuses.skillFloor.listen', mode: 'add', value: 5 }] }, { name: 'Keen ears', changes: [{ key: 'bonuses.skill.listen', value: '1' }, { key: 'bonuses.skill.Bad Key', value: 1 }, { key: 'bonuses.skill.search', mode: 'multiply', value: 2 }] }];
+  eq('boosts from effects, by key', skillBoostsOf(fx), { listen: { bonus: [{ label: 'Keen ears', value: 1 }], floor: [{ label: 'Elf', value: 5 }] } });
+  eq('modes: At least / Set to make a floor (either key), Add on skill a bonus, Multiply / At most nothing', skillBoostsOf([{ name: 'A', changes: [
+    { key: 'data.bonuses.skill.listen', mode: 'upgrade', value: 5 }, { key: 'data.bonuses.skill.search', mode: 'override', value: 4 }, { key: 'data.bonuses.skillFloor.survival', mode: 'override', value: 5 },
+    { key: 'data.bonuses.skill.climb', mode: 'add', value: 1 }, { key: 'data.bonuses.skill.hide', mode: 'multiply', value: 2 }, { key: 'data.bonuses.skillFloor.hide', mode: 'downgrade', value: 2 }] }]),
+    { listen: { bonus: [], floor: [{ label: 'A', value: 5 }] }, search: { bonus: [], floor: [{ label: 'A', value: 4 }] }, survival: { bonus: [], floor: [{ label: 'A', value: 5 }] }, climb: { bonus: [{ label: 'A', value: 1 }], floor: [] } });
+  const listen = dw.skills.find((k) => k.key === 'listen');
+  const elf = { bonus: [], floor: [{ label: 'Elf', value: 5 }] };
+  eq('d6: the Elf floor makes untrained Listen 5+', skillCheck(dw, listen, { boost: elf }).display, '5+');
+  eq('d6: ranks better than the floor win (rank 2: 4+)', skillCheck(dw, listen, { rank: 2, boost: elf }).display, '4+');
+  eq('d6: the floor shows as the base part', skillCheck(dw, listen, { boost: elf }).parts, [{ label: 'Elf (at least)', value: 5, base: true }]);
+  eq('d6: a bonus stacks on the floor (and a +1 modifier)', skillCheck(dw, listen, { boost: { ...elf, bonus: [{ label: 'Keen ears', value: 1 }] }, modifier: 1 }).target, 3);
+  eq('a boosted skill is boosted', [skillCheck(dw, listen, { boost: elf }).boosted, skillCheck(dw, listen).boosted], [true, false]);
+  const swnNotice = swn.skills[0];
+  eq('2d6: a floor of +2 lifts untrained (-1 + WIS 2 = +1) to +2, a bonus adds', [skillCheck(swn, swnNotice, { abilities: ab, boost: { bonus: [], floor: [{ label: 'X', value: 2 }] } }).bonus, skillCheck(swn, swnNotice, { abilities: ab, boost: { bonus: [{ label: 'Y', value: 1 }], floor: [] } }).bonus], [2, 2]);
+  const thPct = withTable(preset('thief'), [], 'auto');
+  eq('%: a floor raises the chance (roll under), a bonus adds', skillCheck(thPct, thPct.skills[0], { boost: { bonus: [{ label: 'B', value: 5 }], floor: [{ label: 'F', value: 30 }] } }).display, '35%');
+  // The same skill in two systems shows once, where it's better.
+  const general = systemView({ id: 'g', name: 'Dolmenwood Skills', data: { ...SKILL_PRESETS.dolmenwood.dials, compressUntrained: true, skills: SKILL_PRESETS.dolmenwood.skills.map(([key, name]) => ({ key, name })) } }, { boosts: { listen: elf } });
+  const bard = systemView({ id: 'b', name: 'Bard Skills', data: { ...SKILL_PRESETS.dolmenwood.dials, skills: [{ key: 'listen', name: 'Listen' }, { key: 'music', name: 'Music' }] } }, { advancement: 'auto', table: [{ level: 1, values: { listen: 4, music: 5 } }], boosts: { listen: elf } });
+  eq('untrained but boosted: not folded (Listen 5+ has its own row)', [general.rows.map((r) => r.key), general.untrained.untrainedSkills.map((k) => k.key)], [['listen'], ['search', 'survival']]);
+  const [g2, b2] = dedupeSkills([general, bard]);
+  eq('Listen shows in the Bard list (trained, 4+), not the general one', [g2.rows.map((r) => r.key), b2.rows.map((r) => r.key), g2.all.find((r) => r.key === 'listen').elsewhere], [[], ['listen', 'music'], 'Bard Skills']);
+  eq('the general list keeps its other untrained skills folded', g2.untrained.untrainedSkills.map((k) => k.key), ['search', 'survival']);
+  const [g3] = dedupeSkills([general, { ...bard, all: bard.all.map((r) => ({ ...r, trained: false })), applyTo: 'roll' }]);
+  eq('rolled differently and both untrained: the first keeps it', g3.rows.map((r) => r.key), ['listen']);
+  // Leftover placeholder keys (skill-1, skill-2: skills renamed from "Skill 1"): across systems they're
+  // known by name, so every system's first skill isn't one skill.
+  const dwDials = SKILL_PRESETS.dolmenwood.dials;
+  const genP = systemView({ id: 'g', name: 'General', data: { ...dwDials, skills: [{ key: 'skill-1', name: 'Listen' }, { key: 'skill-2', name: 'Search' }, { key: 'skill-3', name: 'Survival' }] } },
+    { boosts: { listen: { bonus: [], floor: [{ label: 'Elf', value: 5 }] }, search: { bonus: [], floor: [{ label: 'Elf', value: 5 }] } } });
+  const bardP = systemView({ id: 'b', name: 'Bard Skills', data: { ...dwDials, skills: [{ key: 'skill-1', name: 'Decipher Document' }, { key: 'skill-2', name: 'Legerdemain' }, { key: 'skill-3', name: 'Listen' }] } },
+    { advancement: 'auto', table: [{ level: 1, values: { 'skill-1': 6, 'skill-2': 6, 'skill-3': 5 } }], boosts: { listen: { bonus: [], floor: [{ label: 'Elf', value: 5 }] }, search: { bonus: [], floor: [{ label: 'Elf', value: 5 }] } } });
+  eq('placeholder keys: refs from names; the class table still by key', [genP.all.map((r) => r.ref), bardP.all.map((r) => [r.ref, r.display])], [['listen', 'search', 'survival'], [['decipher-document', '6+'], ['legerdemain', '6+'], ['listen', '5+']]]);
+  eq('the Elf floor reaches Listen and Search, not Decipher Document', [genP.all.map((r) => r.display), bardP.all[0].boosted], [['5+', '5+', '6+'], false]);
+  const [gD, bD] = dedupeSkills([genP, bardP]);
+  eq('only Listen is shared (in the Bard list: trained by the table); Search and Survival stay in General', [gD.all.filter((r) => r.elsewhere).map((r) => r.name), bD.all.filter((r) => r.elsewhere).length], [['Listen'], 0]);
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

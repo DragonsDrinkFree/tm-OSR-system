@@ -38,7 +38,16 @@ export function skillOf(raw = {}, i = 0) {
   };
 }
 
-/** A system's skills, cleaned, keys made unique. */
+/** A placeholder key, from a new skill's "Skill 3" (renamed before its key could follow). */
+const PLACEHOLDER_KEY = /^skill-\d+(-\d+)?$/;
+
+/**
+ * A system's skills, cleaned, keys made unique. `key` is the skill within its system (ranks, a
+ * class's values by level); `ref` is the skill across systems: the same ref in two systems is the
+ * same skill (shown once), and effects name it (`data.bonuses.skill.<ref>`). They're the same,
+ * unless the key is a leftover placeholder (`skill-1`), when the ref is the name's (`listen`): so
+ * every system's first skill isn't one skill.
+ */
 export function skillsOf(list) {
   const seen = new Set();
   return (Array.isArray(list) ? list : []).map((r, i) => {
@@ -46,7 +55,7 @@ export function skillsOf(list) {
     let key = s.key;
     for (let n = 2; seen.has(key); n++) key = `${s.key}-${n}`;
     seen.add(key);
-    return { ...s, key };
+    return { ...s, key, ref: PLACEHOLDER_KEY.test(key) ? slugify(s.name) || key : key };
   });
 }
 
@@ -125,7 +134,7 @@ export function rankCap(sys, level) {
 export const rankWorth = (sys, rank) => (rank > 0 ? sys.firstRank + (rank - 1) * sys.perRank : 0);
 
 /** The skill that stands for every untrained one, when they're folded together. */
-export const UNTRAINED = { key: '', name: 'Untrained skill', attribute: '', locked: false, base: null, description: '' };
+export const UNTRAINED = { key: '', ref: '', name: 'Untrained skill', attribute: '', locked: false, base: null, description: '' };
 
 /**
  * A skill's check, worked out: what's rolled, what it's against, and how it reads on the sheet.
@@ -133,7 +142,7 @@ export const UNTRAINED = { key: '', name: 'Untrained skill', attribute: '', lock
  * roll (only when the skill's isn't locked); `dc`: the GM's difficulty; `modifier`: a situational
  * one (onto the roll when the skill adds to it, else moving the target in the roller's favour).
  */
-export function skillCheck(sys, skill, { rank: ranks = 0, level = 1, abilities = {}, attribute, dc, modifier = 0 } = {}) {
+export function skillCheck(sys, skill, { rank: ranks = 0, level = 1, abilities = {}, attribute, dc, modifier = 0, boost = null } = {}) {
   // Automatic: the level table sets the value, ranks don't count. Skill points: ranks, no table.
   const auto = sys.advancement === 'auto';
   const rank = auto ? 0 : ranks;
@@ -152,27 +161,43 @@ export function skillCheck(sys, skill, { rank: ranks = 0, level = 1, abilities =
   if (worth) parts.push({ label: `Rank ${rank}`, value: worth });
   if (mod) parts.push({ label: ABILITY_ABBR[attr], value: mod });
   if (penalty) parts.push({ label: 'Untrained', value: penalty });
-  if (extra) parts.push({ label: 'Modifier', value: extra });
-  const shift = worth + mod + penalty + extra;
-  const out = { key: skill.key, name: skill.name, rank, trained, attribute: attr, dice: sys.dice, compare: sys.compare, parts };
+  // Effects on the skill (an ancestry's, say: `skillBoostsOf`). A floor sets the value to at least
+  // its own, if that's better (the best floor counts); bonuses then add, in the roller's favour.
+  const bonuses = (boost?.bonus ?? []).filter((b) => b.value);
+  const floors = boost?.floor ?? [];
+  const plus = bonuses.reduce((n, b) => n + b.value, 0);
+  const after = [...bonuses.map((b) => ({ label: b.label, value: b.value })), ...(extra ? [{ label: 'Modifier', value: extra }] : [])];
+  const out = { key: skill.key, ref: skill.ref ?? skill.key, name: skill.name, rank, trained, attribute: attr, dice: sys.dice, compare: sys.compare, boosted: !!(bonuses.length || floors.length) };
+  const floorPart = (f) => ({ label: `${f.label} (at least)`, value: f.value, base: true });
   if (sys.applyTo === 'roll') {
-    const bonus = (tv ?? skill.base ?? 0) + shift;
+    let natural = (tv ?? skill.base ?? 0) + worth + mod + penalty;
+    let own = parts;
+    const best = floors.reduce((m, f) => (m === null || f.value > m.value ? f : m), null);
+    if (best && best.value > natural) { natural = best.value; own = [floorPart(best)]; }
+    const bonus = natural + plus + extra;
     const dcN = dc === '' || dc == null || !Number.isFinite(Number(dc)) ? null : Math.trunc(Number(dc));
+    out.parts = [...own, ...after];
     out.bonus = bonus;
     out.formula = bonus ? `${sys.dice} ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}` : sys.dice;
     out.target = score !== null ? score : sys.target === 'fixed' ? sys.targetValue : dcN;
   } else {
     const start = score !== null ? score + (tv ?? skill.base ?? 0) : tv ?? skill.base ?? sys.targetValue;
     const dir = sys.compare === 'gte' ? -1 : 1;
-    out.bonus = 0;
-    out.formula = sys.dice;
-    out.target = start + dir * shift;
+    let natural = start + dir * (worth + mod + penalty);
     // Shown as what each does to the target: a rank takes one off a d6's 6, adds to a % chance.
-    out.parts = [
+    let own = [
       ...(score !== null ? [{ label: `${ABILITY_ABBR[attr]} score`, value: score, base: true }] : []),
       ...(tv === null && skill.base === null && score === null ? [{ label: 'Untrained target', value: sys.targetValue, base: true }] : []),
       ...parts.map((p) => (p.base ? p : { ...p, value: p.value * dir })),
     ];
+    // A floor is a target: better is lower when rolling over it, higher when rolling under.
+    const better = (x, y) => (dir < 0 ? x < y : x > y);
+    const best = floors.reduce((m, f) => (m === null || better(f.value, m.value) ? f : m), null);
+    if (best && better(best.value, natural)) { natural = best.value; own = [floorPart(best)]; }
+    out.bonus = 0;
+    out.formula = sys.dice;
+    out.target = natural + dir * (plus + extra);
+    out.parts = [...own, ...after.map((p) => ({ ...p, value: p.value * dir }))];
   }
   // Rolling under a score that isn't chosen yet: say so, rather than a target of nothing.
   out.needsAttribute = sys.attributes === 'score' && !attr;
@@ -224,32 +249,95 @@ export const skillPointLines = (list) => (Array.isArray(list) ? list : []).map((
 })).filter((r) => r.system || r.first || r.perLevel || r.table.length);
 
 /**
+ * What effects do to skills, by skill key. A floor sets the skill to at least that value (a target
+ * for d6 or % skills, a bonus for those added to the roll), the better of it and the skill's own;
+ * a bonus adds (always stacks: an elf's +1 to Listen). `data.bonuses.skill.<key>` in the effect
+ * editor's Add mode is a bonus, At least or Set to a floor; `data.bonuses.skillFloor.<key>` is a
+ * floor in any of those. Multiply and At most mean nothing for a skill. A key reaches that skill
+ * in every system the character has. `{ listen: { bonus, floor } }`.
+ */
+export function skillBoostsOf(effects) {
+  const out = {};
+  for (const e of effects ?? []) {
+    for (const c of e.changes ?? []) {
+      const mode = c.mode || 'add';
+      if (!['add', 'upgrade', 'override'].includes(mode)) continue;
+      const m = /^(?:data\.)?bonuses\.(skill|skillFloor)\.([a-z0-9-]+)$/.exec(String(c.key ?? '').trim());
+      const value = Number(c.value);
+      if (!m || !Number.isFinite(value)) continue;
+      const b = (out[m[2]] ??= { bonus: [], floor: [] });
+      (m[1] === 'skill' && mode === 'add' ? b.bonus : b.floor).push({ label: e.name || 'Effect', value: Math.trunc(value) });
+    }
+  }
+  return out;
+}
+
+/** Which of two checks of the same skill is better for the roller; null when they can't be compared (rolled differently). */
+function betterCheck(a, b) {
+  if (a.trained !== b.trained) return a.trained ? a : b;
+  if (a.sys.applyTo !== b.sys.applyTo || a.sys.compare !== b.sys.compare || a.sys.dice !== b.sys.dice) return null;
+  if (a.sys.applyTo === 'roll') return b.check.bonus > a.check.bonus ? b : a;
+  const lower = a.sys.compare === 'gte';
+  return (lower ? b.check.target < a.check.target : b.check.target > a.check.target) ? b : a;
+}
+
+/**
+ * A skill in more than one of a character's systems (Listen in everyone's list and the Bard's)
+ * shows once: in the system where it's better (trained before untrained; then the better value,
+ * when they roll alike; else the first). The others mark theirs `elsewhere` (that system's name)
+ * and leave it out of their rows and Untrained row; it stays in `all`, to buy ranks in.
+ */
+export function dedupeSkills(views) {
+  const byKey = new Map();
+  for (const v of views) for (const r of v.all) {
+    const at = { v, check: r, trained: r.trained, sys: v };
+    const ref = r.ref ?? r.key;
+    const had = byKey.get(ref);
+    if (!had) { byKey.set(ref, at); continue; }
+    byKey.set(ref, betterCheck(had, at) ?? had);
+  }
+  return views.map((v) => {
+    const all = v.all.map((r) => { const best = byKey.get(r.ref ?? r.key); return best && best.v !== v ? { ...r, elsewhere: best.v.name } : r; });
+    const here = all.filter((r) => !r.elsewhere);
+    const fold = !!v.untrained;
+    const left = here.filter((r) => !r.trained && !r.boosted);
+    return {
+      ...v, all,
+      rows: fold ? here.filter((r) => r.trained || r.boosted) : here,
+      untrained: fold && left.length ? { ...v.untrained, untrainedSkills: left.map((r) => ({ key: r.key, name: r.name })) } : null,
+    };
+  });
+}
+
+/**
  * A system on a character, for the sheet: each skill's check (folded into one Untrained row when
  * the system says so), the points left, and the cap. `level`: the system's level (its class's);
  * `table`: that class's values by level for it (`tableRows`). Bought with points, the table holds
  * recommended ranks instead: a skill below its class's has `recommended` ("rank 2").
  */
-export function systemView(doc, { level = 1, abilities = {}, table = [], advancement = 'points' } = {}) {
+export function systemView(doc, { level = 1, abilities = {}, table = [], advancement = 'points', boosts = {} } = {}) {
   const sys = withTable(skillSystemOf(doc.data), table, advancement);
   const st = skillStateOf(doc.data);
   const points = sys.advancement === 'points';
   const cap = points ? rankCap(sys, level) : 0;
   const rows = sys.skills.map((s) => {
     const rank = st.ranks[s.key] ?? 0;
-    const c = skillCheck(sys, s, { rank, level, abilities });
+    const c = skillCheck(sys, s, { rank, level, abilities, boost: boosts[s.ref ?? s.key] });
     const rec = points ? tableValue(sys, s.key, level) : null;
     return { ...c, description: s.description, locked: s.locked, defaultAttribute: s.attribute, canRaise: points && st.points > 0 && rank < cap, canLower: points && rank > 0,
       recommended: rec !== null && rank < rec ? `rank ${rec}` : null };
   });
   const fold = sys.compressUntrained;
-  const untrained = fold && rows.some((r) => !r.trained)
-    ? { ...skillCheck(sys, UNTRAINED, { rank: 0, level, abilities }), locked: false, defaultAttribute: '', untrainedSkills: rows.filter((r) => !r.trained).map((r) => ({ key: r.key, name: r.name })) }
+  // Folded: untrained skills with nothing on them share one row (one an effect boosts keeps its own).
+  const plain = (r) => !r.trained && !r.boosted;
+  const untrained = fold && rows.some(plain)
+    ? { ...skillCheck(sys, UNTRAINED, { rank: 0, level, abilities }), locked: false, defaultAttribute: '', untrainedSkills: rows.filter(plain).map((r) => ({ key: r.key, name: r.name })) }
     : null;
   return {
     id: doc.id, name: doc.name, img: doc.data?.img ?? '', level, cap: points && Number.isFinite(cap) ? cap : null, points: points ? st.points : 0, banking: sys.banking,
     advancement: sys.advancement,
-    summary: systemSummary(sys), attributes: sys.attributes, applyTo: sys.applyTo, target: sys.target,
-    rows: fold ? rows.filter((r) => r.trained) : rows, all: rows, untrained, grantedBy: doc.data?.grantedBy ?? '',
+    summary: systemSummary(sys), attributes: sys.attributes, applyTo: sys.applyTo, target: sys.target, compare: sys.compare, dice: sys.dice,
+    rows: fold ? rows.filter((r) => !plain(r)) : rows, all: rows, untrained, grantedBy: doc.data?.grantedBy ?? '',
     usesRanks: points,
   };
 }

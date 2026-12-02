@@ -601,7 +601,12 @@ hit points. With no Hit Dice, or one that isn't a formula, the token keeps the s
 **Add** and the pencil on an Effects tab open Tavern Moot's effect editor: any number of
 changes, formulas, durations, auras and the rest. OSR's own targets come first in its list:
 ability scores, AC, attack, initiative, magic resist and each save on a character; AC, morale
-and movement rate on a creature. A resource's maximum isn't listed: type its key,
+and movement rate on a creature. Then, for a character, each skill and resource pool the campaign
+has: **Skill: Listen** (under Skills; see [Effects on skills](#effects-on-skills)) and **Resource:
+Ki** (a pool's maximum). They come from the campaign and from every archive the GM can browse (a
+class kept in an archive holds its skill systems there). The list keeps itself up to date as skill
+systems and resources are made, imported, renamed or deleted by a GM, and as a GM edits one on its
+sheet (in an archive too, where nothing else would notice). A player's own changes only add to it. Their keys can be typed too: `data.bonuses.skill.<key>`,
 `data.bonuses.resource.<identifier>`.
 
 ## Abilities from a class or ancestry
@@ -609,8 +614,9 @@ and movement rate on a creature. A resource's maximum isn't listed: type its key
 A Class or Ancestry can grant abilities and skill systems: a Thief's skills, an elf's infravision.
 
 - **Setting it up:** open the class or ancestry in the directory, and drop abilities (or a
-  [skill system](#skills)) onto its **Grants** tab. These are templates. Set each one's **Level**: the level that grants it
-  (1, the default, is from the start).
+  [skill system](#skills)) onto its **Grants** tab, or make one there with **New ability** / **New
+  skill system** (it opens to fill in). These are templates. Set each one's **Level**: the level
+  that grants it (1, the default, is from the start).
 - **Everything a level brings is on that tab:** what's granted, the **Rolls and choices** (table
   steps by level, see the Character Builder) and, for a class, the **Skill systems** it advances.
 - **Which level counts:** for a class, the character's level in that class. For an ancestry,
@@ -756,6 +762,34 @@ and those in the directory.
   or Enter.
 
 The card shows the sum, and Success or Failure when there's a target.
+
+### Effects on skills
+
+An effect (an ancestry's, an item's, a spell's) can change a skill by its **key**, in every skill
+system the character has it in. A skill's key is shown when pointing at its name on the system's
+**Skills** tab, and listed under it: Listen is `listen`. In the effect editor, pick **Skill: Listen**
+(under Skills), or type its key:
+
+- **`data.bonuses.skill.<key>`, mode Add: a bonus.** Always stacks with everything else, in the
+  roller's favour: added to the roll (2d6, d20), taking from a d6 target (6 → 5), adding to a %
+  chance.
+- **`data.bonuses.skill.<key>`, mode At least (or Set to): a floor.** The skill is at least this value, written as the
+  system shows it: a target for d6 and % skills (Listen 5), a bonus for skills added to the roll
+  (+2). Whichever is better counts: an Elf's Listen 5 until a Bard's table makes it 4. The best of
+  several floors counts; bonuses then add. `data.bonuses.skillFloor.<key>` is a floor too, in Add,
+  At least or Set to. Multiply and At most do nothing to a skill.
+
+The roll's menu and card show each as a part ("Elf (at least) 5", "Keen ears +1"). A skill an
+effect changes keeps its own row, not folded into the Untrained row.
+
+**The same skill in two systems** (Listen in everyone's Dolmenwood list and in the Bard's) is
+one skill: the character sees it once, in the system where it's better (trained before untrained;
+then the better value, when the two roll the same way; else the first). So the general list can
+keep Search, Listen and Survival for everyone, and a class list can still advance one of them.
+While spending points, the hidden copy shows, marked with the system it's shown in.
+
+A new skill's key comes from its name. Renaming a skill later keeps its key, so the ranks
+characters have bought and the effects on it stay with it.
 
 ### Arranging the Skills tab
 

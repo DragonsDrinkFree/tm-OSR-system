@@ -727,8 +727,16 @@
       "read": "everyone",
       "write": "rules"
     },
+    "builderJobs": {
+      "read": "gm",
+      "write": "rules"
+    },
     "activities": {
       "read": "everyone",
+      "write": "rules"
+    },
+    "effectTargets": {
+      "read": "gm",
       "write": "rules"
     }
   },

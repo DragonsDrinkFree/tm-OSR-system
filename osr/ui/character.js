@@ -392,9 +392,12 @@ function abilityRow(a, compact) {
   const icn = picture(a.img, 'osr.ability', 'ability-icon', 24, a.name);
   let head;
   if (a.activation === 'active') head = `<a class="ability-use-trigger" data-action="useAbility" title="Use"><span class="ability-icon-wrap">${icn}${icon('dice-d20', 'ability-icon-d20')}</span><span class="ability-title">${esc(a.name)}</span></a>`;
-  else if (a.activation === 'toggle') head = `<a class="ability-use-trigger ability-toggle-trigger" data-action="toggleAbility" title="Toggle"><span class="ability-icon-wrap">${icn}${icon('toggle-on', 'ability-icon-toggle')}</span><span class="ability-title">${esc(a.name)}</span></a>`;
+  else if (a.activation === 'toggle') head = `<a class="ability-use-trigger ability-toggle-trigger" data-action="toggleAbility" title="${a.active ? 'On: turn it off' : 'Off: turn it on'}"><span class="ability-icon-wrap">${icn}${icon(a.active ? 'toggle-on' : 'toggle-off', 'ability-icon-toggle')}</span><span class="ability-title">${esc(a.name)}</span></a>`;
   else head = `${icn}<a class="ability-title" data-action="editItem">${esc(a.name)}</a>`;
   const uses = a.usesLimited ? `<span class="ability-uses">${a.uses.value}/${a.uses.max}${a.periodLabel ? ` · ${esc(a.periodLabel)}` : ''}</span>` : '';
+  // A toggle ability's switch, always showing: on or off (its effects apply only while on).
+  const sw = a.activation === 'toggle'
+    ? `<a class="ability-switch${a.active ? ' is-on' : ''}${ed() ? '' : ' is-static'}"${ed() ? ' data-action="toggleAbility"' : ''} role="switch" aria-checked="${a.active}" title="${a.active ? 'On (its effects apply): turn it off' : 'Off: turn it on'}"><span class="sw-knob"></span></a>` : '';
   const target = a.targetLabel ? `<span class="ability-target">${esc(a.targetLabel)}</span>` : '';
   let tail;
   if (compact) {
@@ -408,7 +411,7 @@ function abilityRow(a, compact) {
     tail = a.costs.map((c) => `<span class="ability-cost${c.affordable ? '' : ' short'}"${c.missing ? ' title="No such resource"' : ''}>${esc(c.label)} ${c.amount}</span>`).join('')
       + (ed() ? `<span class="ability-controls"><a class="ability-favorite${a.favorite ? ' on' : ''}" data-action="toggleFavorite" title="Favorite">${icon(a.favorite ? 'star' : 'star-o')}</a><a data-action="editItem" title="Edit">${icon('edit')}</a><a data-action="deleteItemConfirm" title="Delete">${icon('times')}</a></span>` : '');
   }
-  return `<li class="ability-item${a.active ? ' is-on' : ''}" data-item-id="${a.id}"${dragAttr(a.id)} data-drop-target="ability:${esc(a.id)}">${head}${uses}${target}${tail}</li>`;
+  return `<li class="ability-item${a.active ? ' is-on' : ''}" data-item-id="${a.id}"${dragAttr(a.id)} data-drop-target="ability:${esc(a.id)}">${head}${uses}${target}${sw}${tail}</li>`;
 }
 
 function itemCard(row, compact) {
@@ -694,7 +697,7 @@ function skillRow(v, r, untrained = false, spend = false) {
       ${ed() ? `<div class="item-card-attack-row"><a class="item-card-attack" data-action="rollSkillMenu">${icon('dice-d20')} Roll</a></div>` : ''}</div>`;
   return `<div class="sk-skill${r.trained ? '' : ' is-untrained'}${untrained ? ' is-fold' : ''}${rank ? ' is-spending' : ''}" data-skill-key="${esc(r.key)}">
     ${ed() ? `<a class="sk-roll" data-action="rollSkill" title="Roll ${esc(r.name)}">${icon('dice-d20')}</a>` : '<span></span>'}
-    <details class="sk-drop" data-sync="${esc(sync)}"><summary class="sk-name"${tip ? ` title="${esc(tip)}"` : ''}>${esc(r.name)}${attr}${icon('caret-down', 'caret')}</summary>${menu}</details>
+    <details class="sk-drop" data-sync="${esc(sync)}"><summary class="sk-name"${tip ? ` title="${esc(tip)}"` : ''}>${esc(r.name)}${attr}${r.elsewhere ? `<small class="sk-else" title="Shown in ${esc(r.elsewhere)}, where it's better">in ${esc(r.elsewhere)}</small>` : ''}${icon('caret-down', 'caret')}</summary>${menu}</details>
     <span class="sk-value">${esc(r.display)}${spend && r.recommended ? `<small class="sk-rec" title="The ranks the class recommends by this level">→ ${esc(r.recommended)}</small>` : ''}</span>${rank}</div>`;
 }
 
