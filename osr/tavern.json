@@ -1044,6 +1044,27 @@
               "default": 0
             },
             {
+              "key": "damage",
+              "type": "number",
+              "label": "Damage",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "damageMelee",
+              "type": "number",
+              "label": "Melee damage",
+              "integer": true,
+              "default": 0
+            },
+            {
+              "key": "damageMissile",
+              "type": "number",
+              "label": "Missile damage",
+              "integer": true,
+              "default": 0
+            },
+            {
               "key": "initiative",
               "type": "number",
               "label": "Initiative",
@@ -1423,6 +1444,21 @@
         {
           "key": "data.bonuses.attackMissile",
           "label": "Missile attack",
+          "group": "Combat"
+        },
+        {
+          "key": "data.bonuses.damage",
+          "label": "Damage",
+          "group": "Combat"
+        },
+        {
+          "key": "data.bonuses.damageMelee",
+          "label": "Melee damage",
+          "group": "Combat"
+        },
+        {
+          "key": "data.bonuses.damageMissile",
+          "label": "Missile damage",
           "group": "Combat"
         },
         {

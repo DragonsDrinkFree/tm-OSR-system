@@ -28,6 +28,16 @@ body.wr { background: var(--wr-bg); color: var(--wr-text); font-family: var(--fo
 .wr textarea { width: 100%; min-height: 6rem; resize: vertical; }
 .wr .markdown-view { border: 1px solid color-mix(in srgb, var(--wr-border) 40%, transparent); border-radius: 3px; padding: .3rem .5rem; min-height: 3rem; }
 .wr .markdown-view p:first-child { margin-top: 0; }
+/* Embeds in rendered text (markdown.render, ADR 0111): rolls and actions as small badges, values as
+   quieter ones, document links dotted. Core's own chip styles don't reach a sheet's page. */
+.wr a[data-tavern-embed] { display: inline-block; padding: 0 .35em; margin: 0 .05em; border: 1px solid var(--wr-bronze); border-radius: 3px;
+  background: color-mix(in srgb, var(--wr-gold) 14%, transparent); color: var(--wr-gold); font-weight: 600; line-height: 1.35;
+  white-space: nowrap; text-decoration: none; vertical-align: baseline; }
+.wr a[data-tavern-embed]:hover { border-color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 26%, transparent); color: var(--wr-gold-bright); }
+.wr span[data-tavern-embed="value"] { padding: 0 .3em; border-radius: 3px; background: color-mix(in srgb, var(--wr-gold) 10%, transparent);
+  color: var(--wr-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wr a[data-wiki] { color: var(--wr-gold); text-decoration: underline dotted; text-underline-offset: 2px; }
+.wr a[data-wiki]:hover { color: var(--wr-gold-bright); }
 .wr .profile-img { width: 100px; height: 100px; }
 
 /* Tabs: Foundry hid inactive tabs and laid the nav out as a row. */

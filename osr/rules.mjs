@@ -159,6 +159,10 @@ tavern.documents.prepare('osr.character', (doc) => {
   attackSources.push({ label: 'DEX (Missile)', value: mod('dex'), conditional: true });
   for (const r of effectSources(doc.effects, 'bonuses.attackMelee')) attackSources.push({ label: `${r.label} (Melee)`, value: r.value, conditional: true });
   for (const r of effectSources(doc.effects, 'bonuses.attackMissile')) attackSources.push({ label: `${r.label} (Missile)`, value: r.value, conditional: true });
+  // Damage bonuses ride along in the list (they add to weapon damage, not the attack roll).
+  for (const [path, tag] of [['bonuses.damage', 'Damage'], ['bonuses.damageMelee', 'Melee damage'], ['bonuses.damageMissile', 'Missile damage']]) {
+    for (const r of effectSources(doc.effects, path)) attackSources.push({ label: `${r.label} (${tag})`, value: r.value, conditional: true });
+  }
   out.attack = { value: attackValue, sources: attackSources };
 
   out.carriedWeight = Math.round(carriedWeight(doc.id, held, coinWeightOf(hb)) * 100) / 100;
@@ -532,7 +536,13 @@ function weaponAction(ctx) {
 
   // One damage value (the original's S/M vs L split is simplified away). DEX never adds damage.
   const damage = mode === 'melee' ? w.melee?.damage : mode === 'thrown' ? w.thrown?.damage : ammoRow?.damage;
-  const flat = (Number(w.damageBonus) || 0) + (Number(ammo?.data.damageBonus) || 0) + (mode === 'missile' ? 0 : ab.str.mod);
+  // The character's Damage bonus applies to every weapon; Melee / Missile damage by the same split
+  // as the attack pools (a thrown weapon is a missile).
+  const dmgAll = Number(actor.data.bonuses?.damage) || 0;
+  const dmgPool = isMelee ? Number(actor.data.bonuses?.damageMelee) || 0 : Number(actor.data.bonuses?.damageMissile) || 0;
+  const flat = (Number(w.damageBonus) || 0) + (Number(ammo?.data.damageBonus) || 0) + (mode === 'missile' ? 0 : ab.str.mod) + dmgAll + dmgPool;
+  if (damage && dmgAll) footer.push(`Damage ${signed(dmgAll)}`);
+  if (damage && dmgPool) footer.push(`${WEAPON_QUALITIES[mode]} damage ${signed(dmgPool)}`);
   const rolls = [{ formula: attack ? `${die()} + ${attack}` : die(), label: 'Attack' }];
   if (damage) rolls.push({ formula: flat ? `${damage} + ${flat}` : damage, label: 'Damage' });
 
