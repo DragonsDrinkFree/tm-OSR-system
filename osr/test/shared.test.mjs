@@ -9,7 +9,7 @@ import {
 } from '../shared/magic.js';
 import { getModifier, getSystemShock } from '../shared/config.js';
 import {
-  formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
+  formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine } from '../shared/movement.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
@@ -128,10 +128,8 @@ eq('vars divine', formulaVars(mage, { data: { level: 1, sources: ['divine'] } })
 eq('vars creature', formulaVars({ type: 'osr.creature', data: { level: 6 } }).casterlevel, 6);
 eq('resolve', resolveVars('@casterlevel d6 + @level + @str + @derived.x', vars), '4 d6 + 3 + (-1) + @derived.x');
 eq('resolve charlevel', resolveVars('1d8+@charlevel', vars), '1d8+5');
-eq('bake', bakeLevels('Burns. @damage[@casterlevel d6](type: fire) then @level stays and @save[spell](bonus: "@level")', vars),
-  'Burns. @damage[4 d6](type: fire) then @level stays and @save[spell](bonus: "3")');
-eq('bake prefixed', bakeLevels('@osr.heal[1d8+@level]{Cure}', vars), '@osr.heal[1d8+3]{Cure}');
-eq('bake none', bakeLevels('', vars), '');
+eq('card source', cardSource('sp1', vars), { documentId: 'sp1', values: { level: 3, casterlevel: 4, charlevel: 5 } });
+eq('card source, no doc', cardSource(null, { level: 2, casterlevel: 'x' }), { values: { level: 2 } });
 eq('save keys', ['spell', 'Doom', 'blast', 'Paralysis', 'wands', 'x'].map(saveKey), ['spell', 'death', 'breath', 'hold', 'ray', null]);
 eq('creature saves', creatureSaves([{ label: 'Doom', target: 12 }, { label: 'Spell', target: 15 }]), { death: 12, ray: null, hold: null, breath: null, spell: 15 });
 // Home Brew ▸ Creatures: saves by Hit Dice (B/X Fighter), own saves over them.

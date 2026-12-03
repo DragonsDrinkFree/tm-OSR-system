@@ -37,20 +37,16 @@ export function resolveVars(formula, vars) {
   });
 }
 
-/** Our embeds' names, as written in text (bare or `@osr.`-prefixed). */
-const OURS = '(?:osr\\.)?(?:attack|damage|heal|save)';
-const EMBED = new RegExp(`@${OURS}\\[[^\\]]*\\](?:\\{[^}]*\\})?(?:\\([^)]*\\))?`, 'gi');
-
 /**
- * Text posted on a card (a spell's description) with the level variables in our embeds baked in.
- * A card's embeds run as its speaker (the character), which no longer knows which spell it was, so
- * `@level` and `@casterlevel` are fixed when the card is posted, as the original re-resolved them from
- * the message's flags.
+ * A card's `source` (ADR 0168), for a card whose text is a spell's, ability's or skill's: the document
+ * it came from (so core's `@effect` finds its effects there) and the levels fixed as it's posted, which
+ * every embed's formula on the card reads first (`@damage[1d6 + @level]`, `@status[held](rounds:
+ * @casterlevel)`), core's, ours or a module's.
  */
-export function bakeLevels(text, vars) {
-  if (!text || !text.includes('@')) return text;
-  const levels = { level: vars.level, casterlevel: vars.casterlevel, charlevel: vars.charlevel };
-  return text.replace(EMBED, (embed) => embed.replace(/@(casterlevel|charlevel|level)\b/gi, (w, n) => String(levels[n.toLowerCase()] ?? w)));
+export function cardSource(documentId, vars) {
+  const values = {};
+  for (const k of ['level', 'casterlevel', 'charlevel']) if (Number.isFinite(Number(vars?.[k]))) values[k] = Number(vars[k]);
+  return { ...(documentId ? { documentId } : {}), values };
 }
 
 /**

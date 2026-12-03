@@ -5060,6 +5060,12 @@
       ]
     },
     {
+      "name": "level",
+      "target": "none",
+      "does": "value",
+      "path": "derived.level"
+    },
+    {
       "name": "charlevel",
       "target": "none",
       "does": "value",

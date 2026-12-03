@@ -21,7 +21,7 @@ import { encumbranceOf } from './shared/encumbrance.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import {
-  ATTACK_MODES, formulaVars, resolveVars, bakeLevels, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
+  ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
   reactionBand, moraleResult,
 } from './shared/embeds.js';
 import {
@@ -604,7 +604,7 @@ tavern.actions.register('ability', (ctx) => {
   for (const s of spends) footer.push(`${s.res.name} −${s.cost.amount}`);
   if (a.modifier) footer.push(`${ABILITY_ABBR[a.modifier]} ${signed(abilMod)}`);
   // Who the user had targeted goes on the card, for its embeds (@save, @attack) whoever presses them.
-  const card = { title: item.name, subtitle: a.category || 'Ability', text: bakeLevels(a.description, formulaVars(actor, item)) || undefined, rows: footerRows(footer), ...posterTargets() };
+  const card = { title: item.name, subtitle: a.category || 'Ability', text: a.description || undefined, source: cardSource(item.id, formulaVars(actor, item)), rows: footerRows(footer), ...posterTargets() };
 
   if ((a.resolution === 'formula' || a.resolution === 'target') && a.formula) {
     const t = Number(a.target) || 0;
@@ -659,7 +659,7 @@ tavern.actions.register('skill-roll', (ctx) => {
   const footer = c.parts.map((p) => `${p.label} ${p.base ? p.value : signed(p.value)}`);
   const card = {
     title: c.trained ? c.name : `${c.name} (untrained)`, subtitle: [doc.name, c.attribute ? ABILITY_ABBR[c.attribute] : ''].filter(Boolean).join(' · '),
-    text: skill.description ? bakeLevels(skill.description, formulaVars(actor)) || undefined : undefined, rows: footerRows(footer),
+    text: skill.description || undefined, source: cardSource(doc.id, formulaVars(actor)), rows: footerRows(footer),
   };
   const target = c.target;
   const judge = target === null || target === undefined ? null : ([r]) => {
@@ -841,9 +841,11 @@ function castAction(ctx) {
   const time = s.castingTimeValue > 0 ? `Casting time: ${s.castingTimeValue} ${s.castingTimeUnit}` : '';
   const undeclared = undeclaredNote(actor.id);
   return tavern.chat.card({
-    // Its description's embeds become buttons on the card; @level / @casterlevel are this spell's and this casting's.
+    // Its description's embeds become buttons on the card. Its source is the spell (so @effect finds the
+    // spell's effects), and @level / @casterlevel are this spell's and this casting's.
     title: spell.name, subtitle: `Level ${level} · ${holder.name}`,
-    text: bakeLevels(s.description, { ...formulaVars(actor, spell), level, casterlevel: summary.castingLevel || formulaVars(actor, spell).casterlevel }) || undefined,
+    text: s.description || undefined,
+    source: cardSource(spell.id, { ...formulaVars(actor, spell), level, casterlevel: summary.castingLevel || formulaVars(actor, spell).casterlevel }),
     rows: [...footerRows([time, footer].filter(Boolean)), ...(undeclared ? [{ label: 'Combat', value: undeclared, tone: 'warning' }] : [])],
     // Who the caster targeted, for its embeds (@save, @attack) whoever presses them (a GM rolling the saves).
     ...posterTargets(),
@@ -1671,6 +1673,10 @@ tavern.documents.prepare('osr.creature', (doc) => ({
   speeds: speedsOf(doc.data.movement, homebrew().movementRules),
 }));
 
+// A spell's level where the `level` value embed looks (`derived.level`, as on actors): `@level` in a
+// spell's text is the spell's level, and in an ability's or skill's (which have none) its holder's.
+tavern.documents.prepare('osr.spell', (doc) => ({ level: Number(doc.data.level) || 0 }));
+
 // ---- embeds (ADR 0111): the original's enrichers, @attack / @damage / @heal / @save, and B/X extras ----
 const ACTOR_TYPES = new Set(['osr.character', 'osr.creature']);
 
@@ -1730,15 +1736,24 @@ tavern.actions.register('apply-hp', (ctx) => {
   const change = kind === 'heal'
     ? { op: 'adjust', path: 'data.hp.value', amount: n, max: 'data.hp.max' }
     : { op: 'adjust', path: 'data.hp.value', amount: -n, min: 0 };
-  const results = tavern.targets.apply([change], { label: kind === 'heal' ? `Healed ${n}` : `${n} damage` });
+  return appliedResult(tavern.targets.apply([change], { label: kind === 'heal' ? `Healed ${n}` : `${n} damage` }));
+});
+
+/**
+ * What a card's Apply did, for the presser: how many it changed, and why any were refused. Tavern
+ * Moot's own rule decides who may change what: a GM anything, a player what they can edit, plus
+ * creatures (the system holds their write grant).
+ */
+function appliedResult(results) {
   if (!results.length) return { error: 'Target someone first: Apply uses your targets as you press it.' };
-  // Tavern Moot's own rule decides who may change what: a GM anything, a player only what they can
-  // edit (the system holds no write grant on actors). The rest are refused, and said so.
   const refused = results.filter((r) => r.refused);
   const why = refused.map((r) => r.refused).join('; ');
   if (refused.length === results.length) return { error: why };
   return { applied: results.length - refused.length, ...(refused.length ? { error: `Not applied: ${why}` } : {}) };
-});
+}
+
+// `@status` and `@effect` are core's embeds (ADR 0168): a spell's card names the spell as its
+// `source`, with the levels it was cast at, so their effects and `@level` read from it.
 
 /** A rolled amount (damage or healing) on a card, with its Apply buttons. */
 function amountCard(ctx, kind) {

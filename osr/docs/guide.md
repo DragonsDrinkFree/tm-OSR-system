@@ -21,6 +21,9 @@ tome or chat. Each is a button.
   `breath`, `blast` and `Dragon Breath` are the same save. When some passed and some failed, the
   card has **Target failed** and **Target passed** buttons that re-target just that group: a
   fireball's damage on the failed, then Half on the passed.
+- `@status[paralyzed](rounds: 9)` and `@effect[Bless](turns: 6)` put a condition on targets.
+  These two are Tavern Moot's own embeds; the card has **Apply** and **Remove** buttons, which
+  act on whatever the presser has targeted (see Conditions from spells).
 - `@check[str]` is an ability check (see Ability checks). On a character's text the character
   checks; otherwise each targeted character does.
 - `@reaction` and `@morale` are the B/X reaction roll and morale check.
@@ -38,11 +41,42 @@ The Documentation page's **Embeds** tab lists all of them with examples.
   **Target failed** / **Target passed** then target that group for the GM to apply damage.
 - **Apply uses your targets as you press it,** not as they were when the roll was made. Roll,
   change your targets, then apply.
-- **You apply only to what you own.** A player's Apply changes their own characters; a GM's
-  changes anything. So players roll damage and the GM applies it to monsters (or a player heals
-  their own character). Targets you can't change are refused, and named.
+- **What you may apply to:** a GM's Apply changes anything. A player's changes creatures and their
+  own characters, but not other players' characters. Targets you can't change are refused, and
+  named.
 - **A save rolled for a token you don't control** (a player saving for the GM's monster) is
   worked out on the server: its row shows the total instead of the dice.
+
+## Conditions from spells
+
+`@status` and `@effect` let a spell (or an ability, or any text) put something on its targets.
+They're Tavern Moot's own embeds, which work the same in every system; this is how they fit OSR.
+Each posts a card saying what and for how long, with **Apply** and **Remove**:
+
+- **`@status[id]`** uses one of the campaign's statuses (Campaign settings ▸ Statuses), by its
+  id or its label, in any case: `@status[paralyzed]`, `@status[Held Fast]`. One the campaign
+  doesn't have is drawn broken in the text, with the list of those it has.
+- **`@effect[name]`** uses an effect on the spell itself: add it on the spell's **Effects** tab
+  and set **Applies** to **Never**, so it stays off the caster. It's found by name, in any case.
+  Whatever it changes (AC, attack, saves, movement) goes onto the target, along with who cast it.
+- **How long:** `rounds: N` (combat rounds, counted only during combat), `turns: N` (10-minute
+  Turns of game time), `hours: N` or `days: N`: any of the calendar's units, by name. A formula
+  is rolled on the card: `@status[asleep](turns: 4d4)`, `@effect[Haste](rounds: @level)`. One
+  duration at a time.
+- **Until the combat ends:** `combat: true`, as in `@status[frightened](combat: true)`. It comes
+  off everyone in the combat when it ends. Put on outside combat, it lasts through the next one.
+  With `rounds` as well, it's "up to N rounds": `@effect[Rage](combat: true, rounds: 4)`.
+- **By the caster's turns:** `combatTurns: 1` lasts to the end of the caster's next turn in
+  combat (`until: start` for the start; `whose: holder` for the target's own turns).
+- **With no duration**, a status lasts its usual time (its default in Campaign settings, or
+  until taken off), and an effect keeps the timing set on it.
+- **Saves first:** roll the `@save`, press **Target failed**, then press **Apply** on the
+  condition's card.
+- **Remove** takes it off the presser's targets again. Applying the same card twice renews the
+  effect; casting again makes a new card, whose effect stacks with the first.
+- **Levels:** on a spell's card, `@level` and `@casterlevel` in the duration are the ones it was
+  cast at (see Level variables). Pressed from a spell's sheet, `@level` is the spell's level and
+  `@charlevel` the caster's; `@casterlevel` works only on the card.
 
 ## Dragging
 
@@ -65,7 +99,8 @@ abilities, a container's contents and a class's abilities.
 
 ## Level variables
 
-Inside `@damage`, `@heal` and `@save` formulas:
+Inside `@damage`, `@heal` and `@save` formulas, and on a card in `@status` and `@effect`
+durations:
 
 - `@charlevel`: the character's level (its highest active class).
 - `@level`: the spell's level when the text is on a spell; otherwise `@charlevel`.
@@ -73,8 +108,9 @@ Inside `@damage`, `@heal` and `@save` formulas:
   otherwise `@charlevel`.
 - `@str`, `@int`, `@wis`, `@dex`, `@con`, `@cha`: ability modifiers.
 
-On a spell's or ability's chat card, `@level` and `@casterlevel` are fixed when it's cast, so the
-card's buttons roll with the level it was cast at.
+On a spell's, ability's or skill's chat card, `@level`, `@casterlevel` and `@charlevel` are fixed
+when it's cast, so every button on the card (Tavern Moot's own embeds included) rolls with the level
+it was cast at.
 
 In `@save`'s `bonus`, they're the **target's**, not the caster's.
 

@@ -4,7 +4,7 @@
     "examples": ["@attack", "@attack[melee]", "@attack[ranged]{Longbow shot}", "@attack[flat](modifier: 2)"]
   },
   "damage": {
-    "description": "Rolls damage, with Apply damage, Double and Half buttons on the card. Apply takes HP from whatever the presser has targeted when pressing: a GM can apply to anything, a player only to what they own. `@level`, `@casterlevel`, `@charlevel` and `@str`…`@cha` work in the formula. `type` is flavour only.",
+    "description": "Rolls damage, with Apply damage, Double and Half buttons on the card. Apply takes HP from whatever the presser has targeted when pressing: a GM can apply to anything, a player to creatures and their own characters. `@level`, `@casterlevel`, `@charlevel` and `@str`…`@cha` work in the formula. `type` is flavour only.",
     "examples": ["@damage[1d6]", "@damage[2d6 + @casterlevel](type: fire)", "@damage[1d8]{Bite}"]
   },
   "heal": {
@@ -34,6 +34,10 @@
   "xp": {
     "description": "GM only: award XP to the active party. It waits on the party sheet (XP & Treasure) with the party's treasure until the GM distributes it, split by each member's share into their Awarded XP. Logged to the session.",
     "examples": ["@xp[150]", "@xp[600](reason: \"Ogre lair\")"]
+  },
+  "level": {
+    "description": "In a spell's text, the spell's level; elsewhere, the character's or creature's level (an ability or skill reads its holder's). On a spell's card it's the level it was cast at. Works in formulas, including @status and @effect durations.",
+    "examples": ["@level", "@status[held](rounds: @level)", "@damage[@level d6]"]
   },
   "charlevel": {
     "description": "The character's level (its highest active class), or a creature's level. Works in formulas.",
