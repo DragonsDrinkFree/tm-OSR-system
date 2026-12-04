@@ -120,7 +120,7 @@ function context() {
       favorite: !!a.favorite, resolution: a.resolution ?? 'none', formula: a.formula || null,
       targetLabel: a.resolution === 'target' ? `${a.comparison === 'lte' ? '≤' : '≥'} ${a.target ?? 0}` : null,
       modifierAbbr: a.modifier ? ABILITY_ABBR[a.modifier] : null, modifierValue: a.modifier ? der.abilities?.[a.modifier]?.mod ?? 0 : null,
-      usesLimited: (a.uses?.max ?? 0) > 0, uses: a.uses ?? { max: 0, value: 0 }, periodLabel: periodLabel(a.uses?.period, a.uses?.customLabel), costs,
+      usesLimited: der.abilityUses?.[i.id] !== undefined, uses: { ...(a.uses ?? {}), max: der.abilityUses?.[i.id] ?? 0, value: Number(a.uses?.value) || 0 }, periodLabel: periodLabel(a.uses?.period, a.uses?.customLabel), costs,
     };
   });
 
@@ -1011,7 +1011,7 @@ const ACTIONS = {
     closeCard(el);
     const it = itemOf(el);
     if (!it) return;
-    if (await tavern.ui.confirm(`Delete **${shownName(it)}**?${it.type === 'osr.container' ? ' Its contents go with it.' : ''}`, { ok: 'Delete' })) guard(tavern.documents.delete(it.id));
+    if (await tavern.ui.confirm(`Delete **${shownName(it)}**?${it.type === 'osr.container' ? ' Its contents go with it.' : it.type === 'osr.class' || it.type === 'osr.ancestry' ? ' The abilities and skill systems it grants go with it.' : ''}`, { ok: 'Delete' })) guard(tavern.documents.delete(it.id));
   },
   createItem: async (el) => {
     const type = el.dataset.type;
@@ -1178,7 +1178,7 @@ const ACTIONS = {
     const it = itemOf(el);
     if (!it) return;
     const a = it.data;
-    if ((a.uses?.max ?? 0) > 0 && (a.uses?.value ?? 0) <= 0) return toast(`${it.name} has no uses left.`);
+    if (D().abilityUses?.[it.id] !== undefined && (a.uses?.value ?? 0) <= 0) return toast(`${it.name} has no uses left.`);
     const resources = allItems().filter((i) => i.type === 'osr.resource').map((r) => ({ id: r.id, slug: r.data.identifier || r.name, name: r.name }));
     const costs = (a.costs ?? []).filter((c) => c.slug);
     let resourceId = '';
@@ -1466,33 +1466,13 @@ tavern.sheet.onDrop(async (dropped) => {
     else if (ok) await settle(dropped.id, dropped.data);
     return;
   }
-  const id = await guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
-  if (typeof id === 'string' && target) await guard(tavern.documents.move(id, target.id));
-  else if (typeof id === 'string') await settle(id, dropped.data);
-  if (typeof id === 'string' && (dropped.type === 'osr.class' || dropped.type === 'osr.ancestry')) await grantAbilities(dropped.id, id);
+  // From a directory: copied whole (TM rnd25 follow-up): its effects, even those that never pass
+  // to a holder (a spell's @effect ones), and what it holds (a class's abilities, a pack's contents).
+  const [id] = (await guard(tavern.documents.copy([dropped.id], { into: target ? target.id : S.doc.id }))) ?? [];
+  if (typeof id !== 'string') return;
+  if (dropped.type === 'osr.class' || dropped.type === 'osr.ancestry') await runAction('grants-sync', { actorId: S.doc.id });
+  if (!target) await settle(id, dropped.data);
 });
-
-/**
- * A Class or Ancestry just taken: copy the abilities it holds into the copy made here (`into`), with
- * their levels and flags (so their effects), then have the rules give the character those reached
- * (`grants-sync`): a copy of each beside the class, marked `grantedBy` it and `grantedFrom` its
- * template. Later level changes add and remove them (rules: `document.updated`).
- */
-async function grantAbilities(sourceId, into) {
-  const listed = [...((await tavern.documents.list({ type: 'osr.ability', parentId: sourceId })) ?? []), ...((await tavern.documents.list({ type: 'osr.skills', parentId: sourceId })) ?? [])];
-  const templates = listed.length ? ((await tavern.documents.getMany(listed.slice(0, 100).map((a) => a.id))) ?? []).filter(Boolean) : [];
-  if (!templates.length) return;
-  const fresh = (a) => (a.type === 'osr.skills' ? { points: 0, ranks: {}, awarded: {} } : {});
-  const entries = (withFlags) => templates.map((a) => ({ id: a.id, type: a.type, name: a.name, data: { ...a.data, ...fresh(a), grantedBy: '', grantedFrom: '' }, ...(withFlags ? { flags: a.flags ?? {} } : {}) }));
-  try {
-    await tavern.documents.createMany(entries(true), { into });
-  } catch {
-    // Flags this sheet may not write: the abilities without their effects, rather than none.
-    await guard(tavern.documents.createMany(entries(false), { into }));
-    toast('Some granted abilities came without their effects.');
-  }
-  await runAction('grants-sync', { actorId: S.doc.id });
-}
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
 watchLevelUps(() => S.doc?.id, () => { if (S.doc) render(); });

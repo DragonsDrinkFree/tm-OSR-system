@@ -7,13 +7,15 @@
 // A step's table is picked in a search window (`pickTable`), not a list: a built-up world can have
 // far too many tables to scroll through. It asks core for tables by part of their name, in the
 // campaign and in every archive the viewer may browse.
-import { STEP_KINDS, recipeOf, stepOf, blankStep, archiveLink } from '../shared/builder.js';
+import { STEP_KINDS, recipeOf, stepOf, blankStep, archiveLink, isGiveStep } from '../shared/builder.js';
+import { PHYSICAL_TYPES } from '../shared/config.js';
 
 /** A step's number box: how many rolls (roll), how many picks at most (choose), how many results (either). */
 const STEP_NUM = {
   roll: { title: 'How many times to roll', label: '×', field: 'times' },
   choose: { title: 'How many may be chosen, at most', label: 'Up to', field: 'count' },
   either: { title: 'How many results: each one rolled or chosen, as the player likes', label: '×', field: 'times' },
+  give: { title: 'How many of it (its quantity)', label: 'Qty', field: 'quantity', max: 9999 },
 };
 import { esc, icon, options, modal } from './lib.js';
 
@@ -58,25 +60,32 @@ function tableButton(ref, editable) {
   return `<button type="button" class="step-table${ref ? '' : ' is-empty'}${n?.missing ? ' is-missing' : ''}" data-action="pickTable" title="${esc(title)}"${editable ? '' : ' disabled'}>${icon('search')}<span>${esc(label)}</span>${n?.where ? `<small>${esc(n.where)}</small>` : ''}</button>`;
 }
 
+function itemButton(ref, editable) {
+  const n = ref ? names.get(ref) : null;
+  const label = !ref ? 'Choose an item…' : n?.missing ? `Missing: ${ref}` : n ? n.name : 'Reading…';
+  const title = !ref ? 'Choose the item it gives' : n?.missing ? "This item can't be found or read" : n?.where ? `In ${n.where}` : 'In this campaign';
+  return `<button type="button" class="step-table${ref ? '' : ' is-empty'}${n?.missing ? ' is-missing' : ''}" data-action="pickStepItem" title="${esc(title)}"${editable ? '' : ' disabled'}>${icon('search')}<span>${esc(label)}</span>${n?.where ? `<small>${esc(n.where)}</small>` : ''}</button>`;
+}
+
 /**
  * The editor for one recipe. `scope` names it for the page's handlers (rows carry `data-scope` and
  * `data-index`, fields `data-sf`, buttons `data-action="addStep"` / `"copyStep"` / `"moveStep"` (`data-delta`) /
- * `"sortSteps"` / `"removeStep"` / `"pickTable"`).
+ * `"sortSteps"` / `"removeStep"` / `"pickTable"` / `"pickStepItem"` (a give step's item).
  */
 export function stepsEditor(scope, recipe, { editable = true } = {}) {
   const off = editable ? '' : ' disabled';
   const steps = recipeOf(recipe).steps;
-  lookUp(steps.map((st) => st.table));
+  lookUp(steps.map((st) => (isGiveStep(st) ? st.item : st.table)));
   const rows = steps.map((st, i) => `<div class="step-edit" data-scope="${esc(scope)}" data-index="${i}">
     <select data-sf="kind" title="What the step does"${off}>${options(STEP_KINDS, st.kind)}</select>
     <input type="text" data-sf="label" value="${esc(st.label)}" placeholder="Label (Armour, Starting spell…)"${off} />
-    ${tableButton(st.table, editable)}
-    <label class="step-num" title="${STEP_NUM[st.kind].title}"><span>${STEP_NUM[st.kind].label}</span><input type="number" min="1" max="20" step="1" data-sf="${STEP_NUM[st.kind].field}" value="${st[STEP_NUM[st.kind].field]}"${off} /></label>
-    ${st.kind !== 'choose' ? `<label class="step-tick" title="${st.kind === 'either' ? 'Nothing twice: a roll goes again on something already had, and a pick can\'t be one' : 'Roll again when the same thing comes up'}"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
+    ${isGiveStep(st) ? itemButton(st.item, editable) : tableButton(st.table, editable)}
+    <label class="step-num" title="${STEP_NUM[st.kind].title}"><span>${STEP_NUM[st.kind].label}</span><input type="number" min="1" max="${STEP_NUM[st.kind].max ?? 20}" step="1" data-sf="${STEP_NUM[st.kind].field}" value="${st[STEP_NUM[st.kind].field]}"${off} /></label>
+    ${st.kind === 'roll' || st.kind === 'either' ? `<label class="step-tick" title="${st.kind === 'either' ? 'Nothing twice: a roll goes again on something already had, and a pick can\'t be one' : 'Roll again when the same thing comes up'}"><input type="checkbox" data-sf="unique"${st.unique ? ' checked' : ''}${off} />No repeats</label>` : '<span></span>'}
     <label class="step-tick" title="Part of the starting kit: skipped when the character buys equipment instead"><input type="checkbox" data-sf="kit"${st.kit ? ' checked' : ''}${off} />Kit</label>
     <label class="step-num" title="The level it's for: 1 is when the character is made (later levels are for levelling up)"><span>Lvl</span><input type="number" min="1" max="20" step="1" data-sf="level" value="${st.level}"${off} /></label>
     ${editable ? `<span class="step-controls"><a class="step-move${i === 0 ? ' is-off' : ''}" data-action="moveStep" data-delta="-1" title="Move up">↑</a><a class="step-move${i === steps.length - 1 ? ' is-off' : ''}" data-action="moveStep" data-delta="1" title="Move down">↓</a><a class="step-copy" data-action="copyStep" title="Copy it, for the next level (change its Lvl for another)">${icon('copy')}</a><a class="step-remove" data-action="removeStep" title="Delete">${icon('trash')}</a></span>` : '<span></span>'}
-    ${st.kind !== 'choose' ? `<div class="step-mod" title="Added to the table's roll (Dolmenwood's Rune Granted: 2d6 + @classlevel, asking the player)"><span>Roll +</span>
+    ${st.kind === 'roll' || st.kind === 'either' ? `<div class="step-mod" title="Added to the table's roll (Dolmenwood's Rune Granted: 2d6 + @classlevel, asking the player)"><span>Roll +</span>
       <label class="step-bonus" title="A number or a formula: @classlevel (this class's level), @charlevel (the character's), an ability's modifier (@str, @dex…). 1d6 tables etc. add it to their roll."><span>Bonus</span><input type="text" maxlength="80" data-sf="bonus" value="${esc(st.bonus)}" placeholder="@classlevel + 1"${off} /></label>
       <label class="step-tick" title="The player types a bonus of their own as they roll"><input type="checkbox" data-sf="askBonus"${st.askBonus ? ' checked' : ''}${off} />Ask the player</label></div>` : ''}</div>`).join('');
   const sorted = steps.every((st, i) => i === 0 || steps[i - 1].level <= st.level);
@@ -89,6 +98,8 @@ export function stepsEditor(scope, recipe, { editable = true } = {}) {
  * (its id, or `archive:<archive>/<entry>`) and closes.
  */
 export const pickTable = (onPick, { current = '' } = {}) => pickDocument(onPick, { current, types: ['core.table'], title: 'Choose a table', noun: 'tables' });
+/** The same window for a give step's item: any physical item (gear, a weapon, armour, a container…). */
+export const pickStepItem = (onPick, { current = '' } = {}) => pickDocument(onPick, { current, types: [...PHYSICAL_TYPES], title: 'Choose an item', noun: 'items' });
 
 /**
  * A search window for documents of some types (`types`), in the campaign and every archive the

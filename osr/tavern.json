@@ -1472,6 +1472,16 @@
           "group": "Saves"
         },
         {
+          "key": "data.bonuses.saves.all.always",
+          "label": "All saves (always)",
+          "group": "Saves"
+        },
+        {
+          "key": "data.bonuses.saves.all.optional",
+          "label": "All saves (optional)",
+          "group": "Saves"
+        },
+        {
           "key": "data.bonuses.saves.death.always",
           "label": "Death save (always)",
           "group": "Saves"
@@ -2441,6 +2451,15 @@
           "hint": "The abilities the class's XP adjustment looks at. The Character Builder shows them with the character's scores, and the player types the % their rules give"
         },
         {
+          "key": "primeNotes",
+          "type": "text",
+          "label": "Prime requisite notes",
+          "multiline": true,
+          "max": 1000,
+          "default": "",
+          "hint": "How this class's prime requisites adjust XP, e.g. \"STR 13-15: +5% XP; STR 16-18: +10% XP\". The Character Builder shows it beside the prime requisites"
+        },
+        {
           "key": "raceAsClass",
           "type": "boolean",
           "label": "Race as class",
@@ -2857,6 +2876,13 @@
               "default": 0
             },
             {
+              "key": "maxFormula",
+              "type": "text",
+              "label": "Max",
+              "max": 200,
+              "default": ""
+            },
+            {
               "key": "value",
               "type": "number",
               "label": "Left",
@@ -3212,10 +3238,9 @@
             },
             {
               "key": "description",
-              "type": "text",
-              "label": "Notes",
-              "max": 2000,
-              "multiline": true
+              "type": "markdown",
+              "label": "Description",
+              "max": 6000
             }
           ]
         },

@@ -22,11 +22,11 @@ import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCo
 import { checkSpec, checkPassed } from './shared/checks.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
-  reactionBand, moraleResult,
+  reactionBand, moraleResult, usesMaxOf,
 } from './shared/embeds.js';
 import {
   REROLL_KINDS, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, scoresOf, isAssignment,
-  hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, stepKindTitle, partialOf, isNoneLine, archiveLink, equipmentOf, EQUIPMENT_MODES,
+  hitDieFormula, hitDieMax, draftStep, creationSteps, stepsToDo, stepKindTitle, isGiveStep, partialOf, isNoneLine, archiveLink, equipmentOf, EQUIPMENT_MODES,
   levelSteps, stepHasModifier, playerBonus,
   primeRequisitesOf, primePercentOf, hasPrimeStep, draftSpent,
 } from './shared/builder.js';
@@ -122,12 +122,32 @@ tavern.documents.prepare('osr.character', (doc) => {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // Abilities' uses limits (`uses.maxFormula`: a number, or a formula with @charlevel, @classlevel,
+  // @str…), worked out now, by ability id; an ability without a limit isn't here. @classlevel: the
+  // level of the class that granted it, else the character's.
+  out.abilityUses = {};
+  {
+    const base = formulaVars({ derived: out, data: d });
+    for (const a of held) {
+      if (a.type !== 'osr.ability') continue;
+      const cls = held.find((c) => c.type === 'osr.class' && c.id === a.data?.grantedBy);
+      const max = usesMaxOf(a.data?.uses, { ...base, classlevel: cls ? Number(cls.data.level) || 0 : base.charlevel });
+      if (max !== null) out.abilityUses[a.id] = max;
+    }
+  }
+
   out.saves = {};
   out.saveBonuses = {};
+  // `bonuses.saves.all.*` applies to every save type, on top of that save's own bonuses.
+  const allAlways = Number(d.bonuses?.saves?.all?.always) || 0;
+  const allOptional = effectSources(doc.effects, 'bonuses.saves.all.optional');
   for (const key of Object.keys(SAVES)) {
     const targets = classes.map((c) => rowOf(c)?.[key]).filter((v) => Number.isFinite(v));
     out.saves[key] = targets.length ? Math.min(...targets) : null;
-    out.saveBonuses[key] = { always: Number(d.bonuses?.saves?.[key]?.always) || 0, optional: effectSources(doc.effects, `bonuses.saves.${key}.optional`) };
+    out.saveBonuses[key] = {
+      always: (Number(d.bonuses?.saves?.[key]?.always) || 0) + allAlways,
+      optional: [...effectSources(doc.effects, `bonuses.saves.${key}.optional`), ...allOptional],
+    };
   }
 
   const mod = (k) => out.abilities[k].mod;
@@ -574,7 +594,8 @@ tavern.actions.register('ability', (ctx) => {
   const item = heldDoc(ctx.args.itemId);
   const a = item.data;
   if (item.type !== 'osr.ability') return { error: 'Not an ability.' };
-  if ((a.uses?.max ?? 0) > 0 && (a.uses?.value ?? 0) <= 0) return { error: `${item.name} has no uses left.` };
+  const usesMax = actor.derived?.abilityUses?.[item.id] ?? null;
+  if (usesMax !== null && (a.uses?.value ?? 0) <= 0) return { error: `${item.name} has no uses left.` };
 
   // Resource costs: every one ("all"), or the one chosen in the sheet ("choice"). The sheet passes the
   // character's resources as { id, slug }; their values are read here.
@@ -594,13 +615,13 @@ tavern.actions.register('ability', (ctx) => {
   }
   for (const s of spends) if ((Number(s.res.data.value) || 0) < s.cost.amount) return { error: `Not enough ${s.res.name}.` };
 
-  if ((a.uses?.max ?? 0) > 0) tavern.documents.update(item.id, [{ op: 'inc', path: 'uses.value', by: -1, min: 0 }]);
+  if (usesMax !== null) tavern.documents.update(item.id, [{ op: 'inc', path: 'uses.value', by: -1, min: 0 }]);
   for (const s of spends) tavern.documents.update(s.res.id, [{ op: 'inc', path: 'value', by: -s.cost.amount, min: 0 }]);
 
   const abilMod = a.modifier ? actor.derived.abilities[a.modifier]?.mod ?? 0 : 0;
   const withMod = (f) => (abilMod ? `${f} + ${abilMod}` : f);
   const footer = [];
-  if ((a.uses?.max ?? 0) > 0) footer.push(`Uses ${Math.max(0, a.uses.value - 1)}/${a.uses.max}`);
+  if (usesMax !== null) footer.push(`Uses ${Math.max(0, a.uses.value - 1)}/${usesMax}`);
   for (const s of spends) footer.push(`${s.res.name} −${s.cost.amount}`);
   if (a.modifier) footer.push(`${ABILITY_ABBR[a.modifier]} ${signed(abilMod)}`);
   // Who the user had targeted goes on the card, for its embeds (@save, @attack) whoever presses them.
@@ -925,6 +946,16 @@ tavern.actions.register('levelup', (ctx) => {
   const party = partyOf(actor.id); // not in one: no session of theirs to log to
   if (party) logToSession(`**${actor.name}** reached level ${newLevel} as a ${cls.name} (+${gained} HP).`, ['level-up', characterTag(actor.name)], party.id);
   // For the panel: before and after, and this level's Progression Choices (the class's own steps).
+  // Items it gives outright go onto the character now, with a card saying so.
+  const steps = levelSteps(c.creation, newLevel);
+  const given = givenResults(steps);
+  const givenLines = Object.values(given).flatMap((r) => r.lines);
+  if (givenLines.length) {
+    const { got, byHand } = applyLines(actor.id, givenLines);
+    for (const r of Object.values(given)) r.applied = true;
+    tavern.chat.card({ title: `${actor.name}: ${cls.name} level ${newLevel}`, subtitle: 'Given',
+      rows: [{ label: 'Gained', value: got.join(', ') || 'Nothing' }, ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : [])] });
+  }
   const now = tavern.documents.get(actor.id);
   const after = now ? levelSnapshot(now) : { ...before, hp: before.hp + gained };
   saveLevelUp(actor.id, cls.id, {
@@ -932,7 +963,7 @@ tavern.actions.register('levelup', (ctx) => {
     hp: { roll: roll.total, conMod, divisor, gained, before: before.hp, after: after.hp },
     attack: { before: before.attack, after: after.attack },
     saves: { before: before.saves, after: after.saves },
-    steps: levelSteps(c.creation, newLevel), results: {}, partials: {},
+    steps, results: given, partials: {},
     // Skill points the level gave (syncGrants paid them in): spent in the panel.
     skills: skillGainsAt(actor, tavern.documents.get(cls.id) ?? cls, newLevel),
     // What the class's values by level changed in its Automatic skill systems.
@@ -1334,8 +1365,9 @@ function refreshActor(actorId, period) {
     changed++;
   }
   for (const doc of heldDocs(actorId, 'osr.ability')) {
-    if (!(doc.data.uses?.max > 0) || doc.data.uses.period !== period || doc.data.uses.value === doc.data.uses.max) continue;
-    tavern.documents.update(doc.id, [{ op: 'set', path: 'uses.value', value: doc.data.uses.max }]);
+    const max = derived.abilityUses?.[doc.id] ?? null;
+    if (max === null || doc.data.uses?.period !== period || doc.data.uses.value === max) continue;
+    tavern.documents.update(doc.id, [{ op: 'set', path: 'uses.value', value: max }]);
     changed++;
   }
   return changed;
@@ -2385,7 +2417,7 @@ tavern.actions.register('builder-pick', (ctx) => {
     // well (B/X Elf), read from its archive entry now. A race-as-class class is the ancestry.
     let entry = null;
     try { entry = tavern.archives.get({ archive: option.archive, entry: option.entry }); } catch { entry = null; }
-    draft.prime = { abilities: primeRequisitesOf(entry?.data?.primeRequisites), value: null };
+    draft.prime = { abilities: primeRequisitesOf(entry?.data?.primeRequisites), notes: String(entry?.data?.primeNotes ?? '').trim().slice(0, 1000), value: null };
     draft.raceAsClass = !!entry?.data?.raceAsClass;
     if (draft.raceAsClass) draft.ancestry = null;
   }
@@ -2426,7 +2458,8 @@ tavern.actions.register('builder-hp', (ctx) => {
     ancestry: draft.ancestry, class: draft.class,
     ancestryRecipe: ownRecipe(config.options[draft.ancestry]), classRecipe: ownRecipe(cls),
   });
-  draft.results = {};
+  // Items given outright are had already (a kit one is dropped if the character buys instead).
+  draft.results = givenResults(draft.steps);
   draft.partials = {};
   // What level 1 gives (abilities, skill systems) and the skill points to spend, taken now too.
   Object.assign(draft, levelOneGrants(config, draft, scores));
@@ -2529,6 +2562,18 @@ function linkedName(link) {
   try { return (a ? tavern.archives.get(a) : tavern.documents.get(link))?.name ?? ''; } catch { return ''; }
 }
 const stepTitle = (step) => step.label || stepKindTitle(step.kind);
+/**
+ * The results of the give steps among `steps` (their item, its quantity), by step key: had as soon
+ * as the steps come up. One with no item set gives nothing.
+ */
+function givenResults(steps) {
+  const out = {};
+  for (const st of steps) {
+    if (!isGiveStep(st)) continue;
+    out[st.key] = { lines: st.item ? [{ link: st.item, name: linkedName(st.item), type: '', text: '', ...(st.quantity > 1 ? { count: st.quantity } : {}) }] : [] };
+  }
+  return out;
+}
 
 /**
  * Roll a step's table its number of times, in chat; on a repeat a unique step rolls again (a few
@@ -2774,21 +2819,11 @@ function bringOnto(charId, link, count) {
   }
   return ids;
 }
-/** The copy itself; the new top document's id first. */
+/** The copy itself: the new top document's id first. Whole: its flags and effects, and what it holds (ADR 0160). */
 function copyOnto(charId, link) {
   const a = archiveLink(link);
   if (a) return tavern.archives.import(a, { into: charId });
-  const top = tavern.documents.get(link);
-  if (!top) throw new Error('not found');
-  const held = tavern.documents.list({ parentId: top.id, depth: 'all' }).map((x) => x.id);
-  const docs = [top];
-  for (let i = 0; i < held.length; i += 100) docs.push(...tavern.documents.getMany(held.slice(i, i + 100)).filter(Boolean));
-  const depth = (d) => { let n = 0; for (let p = d.parentId; p && p !== top.parentId && n < 20; p = docs.find((x) => x.id === p)?.parentId) n++; return n; };
-  const entries = docs.sort((x, y) => depth(x) - depth(y)).map((d) => ({
-    id: d.id, type: d.type, name: d.name, data: d.data ?? {}, ...(d.id === top.id ? {} : { parentId: d.parentId }),
-  }));
-  const made = tavern.documents.createMany(entries, { into: charId });
-  return [made[top.id], ...Object.entries(made).filter(([k]) => k !== top.id).map(([, v]) => v)];
+  return tavern.documents.copy([link], { into: charId });
 }
 
 /**

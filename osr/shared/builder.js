@@ -144,9 +144,13 @@ export function hitDieMax(formula) {
 // A table is a campaign table's id, or an archived one's link (`archive:<archive>/<entry>`).
 // `either` (roll or choose) gives `times` results, each one rolled or picked as the player likes:
 // 2 rolls and 2 picks, 4 picks, … Its results so far are the draft's `partials[key]` until all are had.
-export const STEP_KINDS = { roll: 'Roll on a table', choose: 'Choose from a table', either: 'Roll or choose from a table' };
+// - give    an item (`item`: a campaign document's id or an archive link), `quantity` of it, with
+//           no table and nothing to choose (a thief's tools). It's had as soon as the step comes up.
+export const STEP_KINDS = { roll: 'Roll on a table', choose: 'Choose from a table', either: 'Roll or choose from a table', give: 'Give an item' };
 /** A step's default title. */
-export const stepKindTitle = (kind) => ({ roll: 'Roll', choose: 'Choose', either: 'Roll or choose' }[kind] ?? 'Step');
+export const stepKindTitle = (kind) => ({ roll: 'Roll', choose: 'Choose', either: 'Roll or choose', give: 'Given' }[kind] ?? 'Step');
+/** Whether a step gives its item outright (no table, no choice). */
+export const isGiveStep = (step) => step?.kind === 'give';
 /**
  * A rolled line that gives nothing: no document, and text that's blank or says so ("None",
  * "Nothing", "—", "n/a"). It shows as None and isn't listed for the GM to add.
@@ -181,6 +185,8 @@ export function stepOf(raw) {
     kind: raw.kind,
     label: String(raw.label ?? '').trim().slice(0, 80),
     table: String(raw.table ?? '').trim().slice(0, 200),
+    item: String(raw.item ?? '').trim().slice(0, 200),
+    quantity: clampInt(raw.quantity, 1, 9999, 1),
     times: clampInt(raw.times, 1, 20, 1),
     count: clampInt(raw.count, 1, 20, 1),
     unique: !!raw.unique,
@@ -195,7 +201,7 @@ export function stepOf(raw) {
 }
 
 /** Whether a step's roll has a modifier: a bonus formula, or the player's own (core adds it: TM F62). */
-export const stepHasModifier = (step) => !!step && step.kind !== 'choose' && (!!String(step.bonus ?? '').trim() || !!step.askBonus);
+export const stepHasModifier = (step) => !!step && (step.kind === 'roll' || step.kind === 'either') && (!!String(step.bonus ?? '').trim() || !!step.askBonus);
 /** The player's own bonus, kept to a sensible size. */
 export const playerBonus = (step, extra) => (step?.askBonus ? clampInt(extra, -50, 50, 0) : 0);
 /** A step's modifier in words ("+ @classlevel", "+ your bonus"); blank: none. */

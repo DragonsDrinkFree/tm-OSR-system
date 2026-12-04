@@ -586,6 +586,19 @@
 .wr-item .sk-row .sk-controls { display: flex; gap: 0.35rem; justify-content: flex-end; }
 .wr-item .sk-row .sk-controls a { cursor: pointer; color: var(--wr-bronze); }
 .wr-item .sk-row .sk-controls a.is-off { opacity: 0.25; pointer-events: none; }
+/* A skill's description: a button in its row (its first words), opening a panel below it. */
+.wr-item .sk-row .sk-desc { display: flex; align-items: center; gap: 0.3rem; min-width: 0; width: 100%; padding: 0.1rem 0.35rem; text-align: left; font-size: 0.75rem; color: var(--wr-text-muted, var(--wr-bronze)); background: transparent; border: 1px dashed var(--wr-border); border-radius: 3px; cursor: pointer; }
+.wr-item .sk-row .sk-desc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-item .sk-row .sk-desc.has-text { color: var(--wr-text); border-style: solid; }
+.wr-item .sk-row .sk-desc.is-open { border-color: var(--wr-gold); }
+.wr-item .sk-desc-panel { margin: 0.15rem 0 0.5rem; padding: 0.5rem; border: 1px solid var(--wr-border); border-left: 3px solid var(--wr-gold); border-radius: 3px; }
+.wr-item .sk-desc-panel.is-editing { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.wr-item .sk-desc-edit, .wr-item .sk-desc-preview { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.wr-item .sk-desc-edit > span, .wr-item .sk-desc-preview > span { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wr-gold); }
+.wr-item .sk-desc-edit small { text-transform: none; letter-spacing: 0; color: var(--wr-bronze); }
+.wr-item .sk-desc-edit textarea { width: 100%; min-height: 9rem; resize: vertical; font-size: 0.85rem; line-height: 1.35; }
+.wr-item .sk-desc-preview .markdown-view { font-size: 0.85rem; max-height: 18rem; overflow: auto; }
+@media (max-width: 640px) { .wr-item .sk-desc-panel.is-editing { grid-template-columns: 1fr; } }
 .wr-item .sk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.8rem; align-items: end; }
 .wr-item .sk-grid .sidebar-field input, .wr-item .sk-grid .sidebar-field select { width: 100%; }
 .wr-item .sk-cap { display: flex; align-items: center; gap: 0.4rem; padding: 0.1rem 0; font-size: 0.85rem; }
@@ -626,3 +639,9 @@
 .wr-item .sk-field-hint { display: block; margin-top: 0.15rem; font-size: 0.75rem; line-height: 1.25; color: var(--osr-text-dim, #a6a094); }
 .wr-item .skill-system fieldset, .wr-item .sk-list { min-width: 0; }
 .wr-item .grant-new { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0 0.2rem; }
+
+/* Class: prime requisite notes, a short multi-line box beside its label. */
+.wr-item .prime-notes-row { align-items: flex-start; }
+.wr-item .prime-notes-row .prime-notes { flex: 1; min-height: 2.6rem; resize: vertical; font: inherit; }
+/* Builder: the class's prime requisite notes, as the GM wrote them. */
+.wr-builder .bld-prime-notes { white-space: pre-wrap; margin: 0.5rem 0 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--wr-gold); background: color-mix(in srgb, var(--wr-gold) 8%, var(--wr-bg)); }

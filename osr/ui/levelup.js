@@ -6,7 +6,7 @@
 // made stays open to come back to: the class's row says so.
 import { SAVES } from '../shared/config.js';
 import { saveLabel } from '../shared/magic.js';
-import { stepKindTitle, isNoneLine, partialOf, modifierText } from '../shared/builder.js';
+import { stepKindTitle, isNoneLine, partialOf, modifierText, isGiveStep } from '../shared/builder.js';
 import { readTableInfo } from './table-info.js';
 import { esc, icon, signed } from './lib.js';
 
@@ -70,12 +70,13 @@ function gains(rec, hb) {
 
 function choiceRow(rec, st, ed) {
   const res = rec.results?.[st.key];
-  const t = tableInfo(st.table);
+  const give = isGiveStep(st);
+  const t = give ? null : tableInfo(st.table);
   const tName = t?.name ?? (t?.error ? "a table you can't read" : 'a table');
   const formula = t?.formula ? ` (${esc(t.formula)}${modifierText(st) ? ` ${esc(modifierText(st))}` : ''})` : '';
-  const what = st.kind === 'roll' ? `${esc(tName)}${formula}${st.times > 1 ? ` × ${st.times}` : ''}`
+  const what = give ? `given${st.quantity > 1 ? ` × ${st.quantity}` : ''}` : st.kind === 'roll' ? `${esc(tName)}${formula}${st.times > 1 ? ` × ${st.times}` : ''}`
     : st.kind === 'either' ? `roll or choose ${st.times} from ${esc(tName)}${formula}` : `choose up to ${st.count} from ${esc(tName)}`;
-  const head = `<div class="bld-choice-head"><b>${esc(st.label || t?.name || stepKindTitle(st.kind))}</b><span class="hint">${what}</span></div>`;
+  const head = `<div class="bld-choice-head"><b>${esc(st.label || t?.name || (give ? res?.lines?.[0]?.name : '') || stepKindTitle(st.kind))}</b><span class="hint">${what}</span></div>`;
   if (res) return `<div class="bld-choice is-done">${head}<div class="bld-got">${res.skipped ? '<span class="hint">Skipped.</span>' : gotList(res.lines ?? [])}</div></div>`;
   const off = ed ? '' : ' disabled';
   const key = esc(st.key);

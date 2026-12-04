@@ -289,7 +289,8 @@ tavern.sheet.onDrop(async (dropped) => {
   if ((S.doc.children ?? []).some((k) => k.id === dropped.id)) return;
   if (dropped.archived) return guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into: S.doc.id }));
   if (dropped.embedded) return guard(tavern.documents.adopt(dropped.id));
-  return guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
+  // Copied whole: its effects (even those that never pass to a holder) and what it holds.
+  return guard(tavern.documents.copy([dropped.id]));
 });
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); if (S.doc) render(); });

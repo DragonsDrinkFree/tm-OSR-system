@@ -112,6 +112,12 @@ On a spell's, ability's or skill's chat card, `@level`, `@casterlevel` and `@cha
 when it's cast, so every button on the card (Tavern Moot's own embeds included) rolls with the level
 it was cast at.
 
+An ability's **Uses ▸ Max** takes a number or a formula with the same variables, plus
+`@classlevel` (the level of the class that granted the ability, otherwise `@charlevel`), and
+`floor`, `ceil`, `round`, `min` and `max`: `@charlevel`, `floor(@classlevel / 2) + 1`,
+`max(1, @wis)`. It's worked out again as the character changes, and a Refresh fills the ability's
+uses to it. Leave it blank for unlimited uses.
+
 In `@save`'s `bonus`, they're the **target's**, not the caster's.
 
 ## Weapon attacks
@@ -728,7 +734,11 @@ Each skill has a name, an **attribute**, a 🔒 and a **Base**:
 - **🔒 ticked:** always that attribute (Athletics is STR).
 - **🔒 unticked:** the attribute is a suggestion; the roller can pick another.
 - **Base:** where the skill starts. Blank means the system's own: its untrained target, or 0 added to the roll.
-- **Notes:** these go on the skill's roll card.
+- **Description:** the text on the skill's roll card. Click the box in its row to open it below
+  the row: write on the left, and see how it reads on the card on the right. It's Markdown, so
+  bold, italics and lists work, and so do embeds (`@save[doom]`, `@roll[1d6]`, `@damage[…]`). Up to
+  6000 characters. A skill's full rules can go here (when it can be tried, retries, what a
+  natural 1 does).
 
 ↑↓ reorder.
 
@@ -916,8 +926,9 @@ to make one.
    - **Reroll one score:** click the score first; the new roll stands.
 2. **Ancestry** and 3. **Class:** from those the GM offers.
    - **Prime requisite** (only for a class that marks any): the class's prime requisites with the
-     scores rolled for them, and a box for the **XP adjustment (%)**. Nothing is worked out: look
-     it up in your game's rules and type it (0 for none). It can be changed until the character is
+     scores rolled for them, the class's **prime requisite notes** if it has any, and a box for the
+     **XP adjustment (%)**. Nothing is worked out: read it from the notes or your game's rules and
+     type it (0 for none). It can be changed until the character is
      made, and afterwards on the Details tab.
 4. **Hit points:** the class's Hit Die plus the CON modifier, or the most it rolls, as the GM
    chooses (with a minimum). Rolling them settles the scores, ancestry and class.
@@ -966,9 +977,13 @@ another.
     **Create character**, and nothing is made.
   - Browsing also lets players look through the archive themselves. Keep house-only and NPC-only
     classes in a separate archive the builder isn't given.
-- **Progression choices:** steps that use core tables (the Tables tool). Each has a **Lvl**: level
-  1's are the builder's; a class's later levels come up when a character levels up in it (see
-  Levelling up). There are three kinds:
+- **Progression choices:** steps that use core tables (the Tables tool), or give an item outright.
+  Each has a **Lvl**: level 1's are the builder's; a class's later levels come up when a character
+  levels up in it (see Levelling up). There are four kinds:
+  - **Give an item:** one item, with a **Qty**, and no table or choice: a thief's tools. Pick
+    any item, weapon, armour, container or treasure, from the campaign or an archive. In the
+    builder it shows as had already; with **Kit** ticked it's dropped when the character buys
+    their equipment instead. On a level-up it goes onto the character at once, with a chat card.
   - **Roll on a table:** a number of times, optionally with no repeats.
   - **Choose from a table:** up to a number of its document lines.
   - **Roll or choose from a table:** a number of results, each rolled or chosen as the player
@@ -1080,6 +1095,11 @@ applies however the XP was awarded (distributed from the party sheet, or typed i
 work them out differently (one score, two scores that must both be high, a class's own table), so
 OSR doesn't: the Character Builder shows a new character the class's prime requisites with their
 scores, and the player types the % their rules give. That % is what goes on the character.
+
+**Prime Req. Notes** (class Details tab, under the Prime Requisites) is a short free-text box for
+how the class's prime requisites adjust XP, such as "STR 13–15: +5% XP; STR 16–18: +10% XP". The
+Character Builder shows it beside the prime requisites and the rolled scores, so the player can
+read off their % without looking it up. It's only shown, never worked out.
 
 ## Per-spell spends and refresh (fairy runes)
 

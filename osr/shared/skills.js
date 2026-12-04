@@ -25,6 +25,9 @@ const int = (v, d, lo = -1000, hi = 1000) => Math.max(lo, Math.min(hi, Math.trun
 const pick = (v, set, d) => (v in set ? v : d);
 const abilityKey = (v) => (v in ABILITY_ABBR ? v : '');
 
+/** How long a skill's description (its roll card's text, Markdown) may be. */
+export const SKILL_DESCRIPTION_MAX = 6000;
+
 /** One skill, cleaned. `base`: null for the system's own starting value. */
 export function skillOf(raw = {}, i = 0) {
   const name = String(raw.name ?? '').trim().slice(0, 80) || `Skill ${i + 1}`;
@@ -34,7 +37,7 @@ export function skillOf(raw = {}, i = 0) {
     attribute: abilityKey(raw.attribute),
     locked: !!raw.locked,
     base: raw.base === '' || raw.base == null || !Number.isFinite(Number(raw.base)) ? null : Math.trunc(Number(raw.base)),
-    description: String(raw.description ?? '').slice(0, 2000),
+    description: String(raw.description ?? '').slice(0, SKILL_DESCRIPTION_MAX),
   };
 }
 

@@ -11,11 +11,11 @@ import { ABILITIES, ABILITY_ABBR, getModifier } from '../shared/config.js';
 import { homebrewOf } from '../shared/magic.js';
 import {
   ABILITY_KEYS, REROLL_KINDS, HP_RULES, builderConfigOf, methodsOnOffer, allowanceLeft, optionsOnOffer, optionKey, scoresOf,
-  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, equipmentOf, modifierText, stepKindTitle, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
+  draftStep, hitDieFormula, EQUIPMENT_MODES, recipeOf, equipmentOf, modifierText, stepKindTitle, isGiveStep, partialOf, isNoneLine, hasPrimeStep, PRIME_MIN, PRIME_MAX,
   draftSpent, skillsOwed,
 } from '../shared/builder.js';
 import { esc, icon, signed, options, toast, guard, runAction } from './lib.js';
-import { stepsEditor as stepsEditorHtml, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
+import { stepsEditor as stepsEditorHtml, pickTable, pickStepItem, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
 import { readTableInfo } from './table-info.js';
 
 const S = {
@@ -158,16 +158,17 @@ function buildView() {
 // ---- Prime requisite: the class's, with the scores rolled. Nothing is worked out (games differ):
 // the player types the XP % their rules give. It can be changed until the character is made.
 function primeSection(draft, n) {
-  const { abilities, value } = draft.prime;
+  const { abilities, value, notes } = draft.prime;
   const scores = scoresOf(draft) ?? {};
   const set = Number.isInteger(value);
   const typed = S.prime ?? (set ? String(value) : '');
   const chips = abilities.map((k) => `<div class="bld-roll-slot"><span class="bld-roll-label" title="${esc(ABILITIES[k])}">${ABILITY_ABBR[k]}</span><span class="bld-roll is-static"><span class="bld-roll-total">${scores[k] ?? '—'}</span><span class="bld-roll-mod">${scores[k] !== undefined ? mod(scores[k]) : ''}</span></span></div>`).join('');
   const body = `<p class="hint">Your class's prime requisite${abilities.length > 1 ? 's' : ''}, with your rolled score${abilities.length > 1 ? 's' : ''}:</p>
     <div class="bld-rolls">${chips}</div>
+    ${notes ? `<p class="bld-prime-notes">${esc(notes)}</p>` : ''}
     <div class="bld-prime"><label class="bld-num"><span>XP adjustment (%)</span><input type="number" step="1" min="${PRIME_MIN}" max="${PRIME_MAX}" value="${esc(typed)}" placeholder="0" data-prime /></label>
       <button type="button" class="bld-primary" data-action="prime">${set ? 'Change' : 'Set'}</button>${set ? `<span class="hint">Set: ${signed(value)}%</span>` : ''}</div>
-    <p class="hint">Look up your game's rules for how the prime requisite adjusts experience (B/X: −20, −10, 0, +5 or +10% by the score; some classes look at two scores, or have their own table). Type 0 for none. It adjusts the XP each class gains as Awarded XP is distributed, and can be changed later on the character's Details tab.</p>`;
+    <p class="hint">${notes ? "Use the notes above, or your game's rules," : "Look up your game's rules"} for how the prime requisite adjusts experience (B/X: −20, −10, 0, +5 or +10% by the score; some classes look at two scores, or have their own table). Type 0 for none. It adjusts the XP each class gains as Awarded XP is distributed, and can be changed later on the character's Details tab.</p>`;
   return section(n, 'Prime requisite', set ? `${signed(value)}% XP` : '', body, set, false);
 }
 
@@ -187,20 +188,23 @@ const bonusBox = (st, waiting) => (st.askBonus ? `<label class="bld-bonus" title
 
 function stepRow(draft, st, mode) {
   const res = draft.results?.[st.key];
-  const t = st.table ? tableInfo(st.table) : null;
+  const give = isGiveStep(st);
+  const t = st.table && !give ? tableInfo(st.table) : null;
   const tName = t?.name ?? (t?.error ? 'a table you can\'t read' : 'a table');
   const formula = t?.formula ? ` (${esc(t.formula)}${modifierText(st) ? ` ${esc(modifierText(st))}` : ''})` : '';
-  const what = st.kind === 'roll'
+  const what = give ? `given${st.quantity > 1 ? ` × ${st.quantity}` : ''}`
+    : st.kind === 'roll'
     ? `${esc(tName)}${formula}${st.times > 1 ? ` × ${st.times}` : ''}${st.unique ? ', no repeats' : ''}`
     : st.kind === 'either'
       ? `roll or choose ${st.times} from ${esc(tName)}${formula}${st.unique ? ', no repeats' : ''}`
       : `choose up to ${st.count} from ${esc(tName)}`;
-  const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || stepKindTitle(st.kind))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
+  const head = `<div class="bld-choice-head"><span class="bld-src">${SOURCE_LABEL[st.source] ?? ''}</span><b>${esc(st.label || t?.name || (give ? res?.lines?.[0]?.name : '') || stepKindTitle(st.kind))}</b><span class="hint">${what}${st.kit ? ' · kit' : ''}</span></div>`;
   // A line with no document is text for the GM to add, or (blank, "None"…) nothing at all.
   const gotList = (lines) => (lines.length ? lines.map((l) => (isNoneLine(l)
     ? `<span class="bld-item is-none" title="Nothing came of this">${esc(String(l.text ?? '').trim() || 'None')}</span>`
     : `<span class="bld-item${l.link ? '' : ' is-text'}" title="${l.link ? '' : 'Text: the GM adds it'}">${l.count !== undefined ? `${l.count} × ` : ''}${esc(l.name || l.text)}</span>`)).join('') : '<span class="hint">Nothing.</span>');
   if (res) return `<div class="bld-choice is-done">${head}<div class="bld-got">${gotList(res.lines)}</div></div>`;
+  if (give) return `<div class="bld-choice">${head}</div>`;
   if (!draft.hp) return `<div class="bld-choice">${head}</div>`;
   const waiting = st.kit && !mode;
   if (st.kind === 'either') return eitherRow(draft, st, t, head, gotList, waiting);
@@ -512,6 +516,10 @@ const ACTIONS = {
   pickTable: (el) => {
     const { scope, index } = stepAt(el);
     pickTable((ref) => writeRecipe(scope, withField(recipeFor(scope), index, 'table', ref)), { current: recipeFor(scope).steps[index]?.table });
+  },
+  pickStepItem: (el) => {
+    const { scope, index } = stepAt(el);
+    pickStepItem((ref) => writeRecipe(scope, withField(recipeFor(scope), index, 'item', ref)), { current: recipeFor(scope).steps[index]?.item });
   },
   removeStep: (el) => { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withoutStep(recipeFor(scope), el)); },
   copyStep: (el) => { const scope = el.closest('[data-scope]').dataset.scope; return writeRecipe(scope, withCopy(recipeFor(scope), el)); },

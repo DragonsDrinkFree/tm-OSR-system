@@ -12,11 +12,12 @@ import { coinLabel, coinOwesXp, COIN_STATES } from '../shared/currency.js';
 import { coinWeightOf, unitWeight } from '../shared/containers.js';
 import { homebrewOf, saveLabel, castingsOf, castingEntry, addProgressionRow, trimProgression, LEVEL_FROM, CASTING_HOLDERS } from '../shared/magic.js';
 import { esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath, runAction, inputValue, rememberFocus, restoreFocus } from './lib.js';
-import { stepsEditor, pickTable, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
+import { stepsEditor, pickTable, pickStepItem, onTableNames, stepAt, changeStep, withField, withStep, withoutStep, withCopy, withMoved, withSorted } from './steps-editor.js';
 import { skillDetails, skillList, skillChange, classSkillTable, classTableChange, SKILL_ACTIONS } from './skill-system.js';
 import { skillSystemOf } from '../shared/skills.js';
+import { usesMaxText, usesFormulaOk } from '../shared/embeds.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), tagFilter: '', grants: null, synced: new Set() };
+const S = { doc: null, hb: homebrewOf(null), tab: 'details', smart: true, editing: new Set(), openSkills: new Set(), tagFilter: '', grants: null, synced: new Set() };
 const $root = () => document.getElementById('sheet');
 const d = () => S.doc.data;
 const ed = () => !!S.doc.editable;
@@ -143,6 +144,7 @@ function containerSidebar() {
 function abilityBody() {
   const s = d();
   const uses = s.uses ?? {};
+  const maxText = usesMaxText(uses);
   const costs = s.costs ?? [];
   const res = s.resolution ?? 'none';
   const modifier = `<div class="field-row"><label class="field-label">Modifier</label>${select('modifier', ABILITY_ABBR, s.modifier ?? '', { blank: '' })}</div>`;
@@ -153,10 +155,10 @@ function abilityBody() {
   if (res === 'save') block = `<legend>Saving Throw</legend><div class="field-row"><label class="field-label">Save</label>${select('save', S.hb.saves?.labels ?? SAVES, s.save ?? '', { blank: '' })}</div>${modifier}`;
   return `<div class="item-layout"><div class="item-sidebar">
       <div class="sidebar-field"><label>Resolution</label>${select('resolution', ABILITY_RESOLUTIONS, res)}</div>
-      <fieldset class="uses-block"><legend>Uses</legend><div class="uses-line">
-        <div class="uses-field"><label>Max <i class="ic uses-info" title="0 means unlimited">ⓘ</i></label>${num('uses.max', uses.max, ' class="uses-max" min="0"')}</div>
-        <div class="uses-field"><label>Refresh</label>${select('uses.period', REFRESH_PERIODS, uses.period ?? '', { blank: '' })}${uses.period === 'custom' ? txt('uses.customLabel', uses.customLabel, ' class="custom-refresh" placeholder="When it refreshes"') : ''}</div></div>
-        ${(uses.max ?? 0) > 0 ? `<div class="uses-field"><label>Left</label>${num('uses.value', uses.value, ' min="0"')}</div>` : ''}</fieldset>
+      <fieldset class="uses-block"><legend>Uses</legend>
+        <div class="uses-field"><label>Refresh</label>${select('uses.period', REFRESH_PERIODS, uses.period ?? '', { blank: '' })}${uses.period === 'custom' ? txt('uses.customLabel', uses.customLabel, ' class="custom-refresh" placeholder="When it refreshes"') : ''}</div>
+        <div class="uses-field"><label>Max <i class="ic uses-info" title="A number or a formula: @charlevel (the character's level), @classlevel (the granting class's), an ability's modifier (@str, @wis…), floor(@charlevel / 2) + 1. Blank: unlimited.">ⓘ</i></label><input type="text" class="uses-max${usesFormulaOk(maxText) ? '' : ' is-invalid'}" data-uses-max value="${esc(maxText)}" maxlength="200" placeholder="∞"${usesFormulaOk(maxText) ? '' : ' title="This formula can’t be worked out"'}${dis(ed())} /></div>
+        ${maxText ? `<div class="uses-field"><label>Left</label>${num('uses.value', uses.value, ' min="0"')}</div>` : ''}</fieldset>
       <fieldset class="costs-block"><legend>Resource Costs</legend>
         ${costs.length ? '<div class="cost-header"><span class="cost-h-slug">Resource</span><span class="cost-h-amount">Amount</span><span class="cost-h-remove"></span></div>' : ''}
         ${costs.map((c, i) => `<div class="cost-row" data-row="${i}"><input type="text" data-list="costs" data-key="slug" value="${esc(c.slug)}" placeholder="Resource id"${dis(ed())} /><input class="cost-amount" type="number" data-list="costs" data-key="amount" value="${esc(c.amount)}" min="0" data-dtype="Number"${dis(ed())} />${ed() ? `<a class="row-remove" data-action="listRemove" data-list="costs" title="Delete">${icon('trash')}</a>` : ''}</div>`).join('') || '<p class="empty-hint cost-empty">No resource costs.</p>'}
@@ -178,6 +180,7 @@ function classBody() {
   const prime = new Set(s.primeRequisites ?? []);
   return `<div class="field-row"><label class="field-label">Hit Dice</label>${txt('hitDice', s.hitDice ?? 'd8', ' class="hit-dice" placeholder="d8"')}</div>
     <div class="field-row"><label class="field-label" title="The abilities this class's XP adjustment looks at. The Character Builder shows them with the new character's scores; the player types the Prime Requisite XP % their rules give.">Prime Requisites</label><div class="multi-checks">${Object.entries(ABILITY_ABBR).map(([k, abbr]) => `<label title="${esc(ABILITIES[k])}"><input type="checkbox" data-tagset="primeRequisites" value="${k}"${chk(prime.has(k))}${dis(ed())} />${abbr}</label>`).join('')}</div></div>
+    <div class="field-row prime-notes-row"><label class="field-label" title="How this class's prime requisites adjust XP. The Character Builder shows it beside the prime requisites, so the player can look up their %.">Prime Req. Notes</label><textarea class="prime-notes" data-field="primeNotes" rows="2" maxlength="1000" placeholder="e.g. STR 13–15: +5% XP; STR 16–18: +10% XP"${dis(ed())}>${esc(s.primeNotes ?? '')}</textarea></div>
     <div class="field-row"><label class="field-label" title="B/X's Elf, Dwarf and Halfling: the class is the character's ancestry too. While it's active, an ancestry the character has gives no abilities or effects, and the builder doesn't ask for one.">Race as Class</label><input type="checkbox" data-field="raceAsClass"${chk(!!s.raceAsClass)}${dis(ed())} /><span class="hint">The class is their ancestry too (B/X Elf, Dwarf, Halfling)</span></div>
     <div class="field-row"><label class="field-label">Class XP</label>${num('xp', s.xp, ' class="class-xp"')}<span class="derived">Level ${s.level ?? 1}</span></div>
     <div class="field-row"><label class="field-label">Level</label>${num('level', s.level ?? 1, ' class="class-xp" min="0"')}<span class="hint">Advanced by Level Up on the character sheet</span></div>
@@ -499,7 +502,7 @@ function render() {
   if (!tabs.some(([id]) => id === S.tab)) S.tab = 'details';
   const body = {
     details: details, magic: classMagic, grants: grantsTab, weapon: weaponTab, ammoWeapons: ammoTab, contents: contentsTab, effects: effectsTab,
-    skills: () => skillList({ doc: S.doc, ed: ed(), onActor: S.skillOnActor }),
+    skills: () => skillList({ doc: S.doc, ed: ed(), onActor: S.skillOnActor, open: S.openSkills }),
   };
   root.innerHTML = header()
     + `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, l]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>`
@@ -556,6 +559,8 @@ function fillDown(column, row, oldValue, newValue) {
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); if (S.tab === 'grants') loadGrants(); },
   // A Skill System's own buttons (skill-system.js): each gives the data to write.
+  // A skill's description, opened below its row (or closed).
+  skillDesc: (el) => { const k = el.dataset.skillKey; if (S.openSkills.has(k)) S.openSkills.delete(k); else S.openSkills.add(k); render(); },
   ...Object.fromEntries(Object.entries(SKILL_ACTIONS).map(([k, fn]) => [k, (el) => { const p = fn(el, d()); if (p) writeData(p); }])),
   addStep: () => writeCreation(withStep(d().creation)),
   removeStep: (el) => writeCreation(withoutStep(d().creation, el)),
@@ -565,6 +570,10 @@ const ACTIONS = {
   pickTable: (el) => {
     const { index } = stepAt(el);
     pickTable((ref) => writeCreation(withField(d().creation, index, 'table', ref)), { current: d().creation?.steps?.[index]?.table });
+  },
+  pickStepItem: (el) => {
+    const { index } = stepAt(el);
+    pickStepItem((ref) => writeCreation(withField(d().creation, index, 'item', ref)), { current: d().creation?.steps?.[index]?.item });
   },
   editImage: async () => { if (!ed()) return; const p = await tavern.assets.pick({ current: d().img || undefined }); if (p) setPath(S.doc.id, 'img', p); },
   toggleEdit: (el) => { const p = el.dataset.path; if (S.editing.has(p)) S.editing.delete(p); else S.editing.add(p); render(); },
@@ -653,6 +662,14 @@ document.addEventListener('click', (e) => {
   fn(t, e);
 });
 document.addEventListener('input', (e) => { if (e.target.classList?.contains('tag-filter')) { S.tagFilter = e.target.value; applyTagFilter(); } });
+// A skill's description: how it reads on the card follows as it's typed (saved when the box is left).
+let descTimer = 0;
+document.addEventListener('input', (e) => {
+  const box = e.target.closest?.('.sk-desc-panel textarea');
+  if (!box) return;
+  clearTimeout(descTimer);
+  descTimer = setTimeout(() => { const view = box.closest('.sk-desc-panel').querySelector('[data-md-view]'); if (view) { view.dataset.mdView = box.value; renderMarkdown(view.parentElement); } }, 300);
+});
 // A skill table's column under the pointer (or focused): its skill name lit, to line values up.
 function markSkillColumn(td) {
   for (const th of document.querySelectorAll('.sk-table th.is-col')) th.classList.remove('is-col');
@@ -673,6 +690,8 @@ document.addEventListener('change', (e) => {
   }
   if (el.dataset.sf) return writeCreation(changeStep(d().creation, el));
   if (type() === 'osr.skills') { const p = skillChange(el, d()); if (p) return writeData(p); }
+  // An ability's uses limit: the formula, with the older number cleared (so blank is unlimited).
+  if (el.dataset.usesMax !== undefined) return guard(tavern.documents.update(S.doc.id, [{ op: 'set', path: 'uses.maxFormula', value: el.value.trim().slice(0, 200) }, { op: 'set', path: 'uses.max', value: 0 }]));
   if (el.dataset.field) return setPath(S.doc.id, el.dataset.field, inputValue(el));
   if (el.dataset.sktLine !== undefined) { const lines = classTableChange(el, d().skillPoints, { smart: S.smart, levels: Math.max(1, (d().levels ?? []).length) }); return lines ? writeData({ skillPoints: lines }) : undefined; }
   if (el.dataset.list) {
@@ -753,7 +772,8 @@ tavern.sheet.onDrop(async (dropped) => {
   if (dropped.id === S.doc.id) return toast('A container cannot go inside itself.');
   if (dropped.archived) return importArchived(dropped, S.doc.id);
   if (dropped.embedded) { await guard(tavern.documents.adopt(dropped.id)); return; }
-  guard(tavern.documents.create({ type: dropped.type, name: dropped.name, data: dropped.data ?? {} }));
+  // Copied whole: its effects (even those that never pass to a holder) and what it holds.
+  guard(tavern.documents.copy([dropped.id]));
 });
 
 /** An archive entry dropped here (TM F42): brought in with what it holds and its flags (effects). */

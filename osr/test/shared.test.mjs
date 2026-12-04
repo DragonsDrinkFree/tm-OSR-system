@@ -10,6 +10,7 @@ import {
 import { getModifier, getSystemShock } from '../shared/config.js';
 import {
   formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
+  usesMaxOf, usesMaxText, usesFormulaOk,
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine } from '../shared/movement.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
@@ -49,7 +50,7 @@ const SKILL_PRESETS = {
   },
 };
 
-import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft, primeRequisitesOf, primePercentOf, draftStep } from '../shared/builder.js';
+import { abilityMethodsOf, builderConfigOf, optionsOnOffer, scoresOf, isAssignment, hitDieFormula, hitDieMax, allowanceLeft, primeRequisitesOf, primePercentOf, draftStep, stepOf, isGiveStep, stepHasModifier, stepsToDo, creationSteps } from '../shared/builder.js';
 
 let failures = 0;
 const eq = (label, got, want) => {
@@ -128,6 +129,12 @@ eq('vars divine', formulaVars(mage, { data: { level: 1, sources: ['divine'] } })
 eq('vars creature', formulaVars({ type: 'osr.creature', data: { level: 6 } }).casterlevel, 6);
 eq('resolve', resolveVars('@casterlevel d6 + @level + @str + @derived.x', vars), '4 d6 + 3 + (-1) + @derived.x');
 eq('resolve charlevel', resolveVars('1d8+@charlevel', vars), '1d8+5');
+// An ability's uses limit: a formula, else the older number (0: unlimited).
+eq('uses max', [usesMaxOf({ maxFormula: '@charlevel' }, vars), usesMaxOf({ maxFormula: 'floor(@charlevel / 2) + @int' }, vars), usesMaxOf({ max: 3 }, vars), usesMaxOf({ max: 0 }, vars), usesMaxOf({}, vars)], [5, 4, 3, null, null]);
+eq('uses max, formula over number', usesMaxOf({ maxFormula: '2', max: 7 }, vars), 2);
+eq('uses max, bad and negative', [usesMaxOf({ maxFormula: '2 +' }, vars), usesMaxOf({ maxFormula: '@str' }, vars)], [0, 0]);
+eq('uses max text', [usesMaxText({ max: 3 }), usesMaxText({ maxFormula: ' @charlevel ' }), usesMaxText({ max: 0 })], ['3', '@charlevel', '']);
+eq('uses formula ok', [usesFormulaOk('@classlevel + 1'), usesFormulaOk(''), usesFormulaOk('@nope'), usesFormulaOk('2 +')], [true, true, false, false]);
 eq('card source', cardSource('sp1', vars), { documentId: 'sp1', values: { level: 3, casterlevel: 4, charlevel: 5 } });
 eq('card source, no doc', cardSource(null, { level: 2, casterlevel: 'x' }), { values: { level: 2 } });
 eq('save keys', ['spell', 'Doom', 'blast', 'Paralysis', 'wands', 'x'].map(saveKey), ['spell', 'death', 'breath', 'hold', 'ray', null]);
@@ -500,3 +507,14 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
 
 console.log(failures ? `${failures} failed` : 'OK');
 process.exit(failures ? 1 : 0);
+
+// A give step: an item outright, no table, no roll modifier; the builder has its result already.
+{
+  const g = stepOf({ kind: 'give', item: 'archive:pkg.osr/thieves-tools', quantity: '3', bonus: '@classlevel', kit: true });
+  eq('give step', [g.kind, g.item, g.quantity, isGiveStep(g), stepHasModifier(g)], ['give', 'archive:pkg.osr/thieves-tools', 3, true, false]);
+  eq('give step quantity floor', stepOf({ kind: 'give' }).quantity, 1);
+  const cfg = builderConfigOf({ equipment: 'kit' });
+  const steps = creationSteps(cfg, { classRecipe: { steps: [g, { kind: 'roll', table: 't' }] } });
+  const draft = { steps, results: { [steps[0].key]: { lines: [] } } };
+  eq('give step not to do', stepsToDo(cfg, draft).map((s) => s.kind), ['roll']);
+}

@@ -6,7 +6,7 @@
 import { ABILITY_ABBR, slugify } from '../shared/config.js';
 import {
   SKILL_COMPARE, SKILL_APPLY, SKILL_TARGET, SKILL_ATTRIBUTES, SKILL_BANKING,
-  skillSystemOf, skillStateOf, skillCheck, systemSummary, tableRows,
+  skillSystemOf, skillStateOf, skillCheck, systemSummary, tableRows, SKILL_DESCRIPTION_MAX,
 } from '../shared/skills.js';
 import { esc, icon, chk, dis, options } from './lib.js';
 
@@ -60,10 +60,28 @@ export function skillDetails({ doc, ed, markdown }) {
 }
 
 /**
- * Skills: the list, each with its attribute (fixed, or suggested), base and notes. `onActor`: the
- * system is a character's, so (bought with points) each skill's ranks show, to put mistakes right.
+ * A skill's description, opened below its row: a large box to write it in (Markdown: **bold**,
+ * lists, and embeds such as @save[doom] or @roll[1d6]) beside how it reads on the card.
  */
-export function skillList({ doc, ed, onActor = false }) {
+function descPanel(sk, i, ed) {
+  const view = `<div class="markdown-view sk-desc-view" data-md-view="${esc(sk.description)}"></div>`;
+  if (!ed) return `<div class="sk-desc-panel" data-skill-row="${i}">${view}</div>`;
+  return `<div class="sk-desc-panel is-editing" data-skill-row="${i}">
+    <label class="sk-desc-edit"><span>Description <small>Markdown: **bold**, *italic*, lists; embeds like @save[doom] or @roll[1d6] work on the card.</small></span>
+      <textarea data-skill-field="description" maxlength="${SKILL_DESCRIPTION_MAX}" rows="8" placeholder="What the skill does, when it can be tried, retries, what a natural 1 means…">${esc(sk.description)}</textarea></label>
+    <div class="sk-desc-preview"><span>On the card</span>${view}</div></div>`;
+}
+
+/** A description's first words, plain, for its row's button. */
+const descSnippet = (text) => String(text ?? '').replace(/[#*_`>\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+/**
+ * Skills: the list, each with its attribute (fixed, or suggested), base and description (its roll
+ * card's text, Markdown with embeds), opened below its row (`open`: the keys of those open).
+ * `onActor`: the system is a character's, so (bought with points) each skill's ranks show, to put
+ * mistakes right.
+ */
+export function skillList({ doc, ed, onActor = false, open = new Set() }) {
   const sys = skillSystemOf(doc.data);
   const st = skillStateOf(doc.data);
   const attrs = sys.attributes !== 'none';
@@ -75,9 +93,10 @@ export function skillList({ doc, ed, onActor = false }) {
       <label class="sk-lock" title="Always this attribute. Unticked, it's a suggestion: the roller can pick another"><input type="checkbox" data-skill-field="locked"${chk(sk.locked)}${dis(ed)} />${icon('lock')}</label>` : ''}
     <input type="number" class="sk-base" data-skill-field="base" value="${sk.base ?? ''}" placeholder="—" title="Its starting value. ${esc(baseHint)}"${dis(ed)} />
     ${ranked ? `<input type="number" class="sk-ranks" min="0" data-skill-rank="${esc(sk.key)}" value="${st.ranks[sk.key] ?? 0}" title="This character's ranks: lower one and its point comes back"${dis(ed)} />` : ''}
-    <input type="text" class="sk-desc" data-skill-field="description" value="${esc(sk.description)}" placeholder="Notes for its roll card"${dis(ed)} />
-    ${ed ? `<span class="sk-controls"><a data-action="skillMove" data-delta="-1" class="${i ? '' : 'is-off'}" title="Move up">↑</a><a data-action="skillMove" data-delta="1" class="${i < sys.skills.length - 1 ? '' : 'is-off'}" title="Move down">↓</a><a class="row-remove" data-action="skillRemove" title="Delete">${icon('trash')}</a></span>` : ''}</div>`;
-  const head = `<div class="sk-row sk-head"><span class="sk-name">Skill</span>${attrs ? `<span class="sk-attr">Attribute</span><span class="sk-lock" title="Fixed">${icon('lock')}</span>` : ''}<span class="sk-base">Base</span>${ranked ? '<span class="sk-ranks">Ranks</span>' : ''}<span class="sk-desc">Notes</span>${ed ? '<span class="sk-controls"></span>' : ''}</div>`;
+    <button type="button" class="sk-desc${sk.description ? ' has-text' : ''}${open.has(sk.key) ? ' is-open' : ''}" data-action="skillDesc" data-skill-key="${esc(sk.key)}" title="${open.has(sk.key) ? 'Close the description' : 'Its description: the text on its roll card'}">${icon(sk.description ? 'book-open' : 'pen')}<span>${esc(descSnippet(sk.description) || (ed ? 'Add a description' : 'No description'))}</span></button>
+    ${ed ? `<span class="sk-controls"><a data-action="skillMove" data-delta="-1" class="${i ? '' : 'is-off'}" title="Move up">↑</a><a data-action="skillMove" data-delta="1" class="${i < sys.skills.length - 1 ? '' : 'is-off'}" title="Move down">↓</a><a class="row-remove" data-action="skillRemove" title="Delete">${icon('trash')}</a></span>` : ''}</div>
+    ${open.has(sk.key) ? descPanel(sk, i, ed) : ''}`;
+  const head = `<div class="sk-row sk-head"><span class="sk-name">Skill</span>${attrs ? `<span class="sk-attr">Attribute</span><span class="sk-lock" title="Fixed">${icon('lock')}</span>` : ''}<span class="sk-base">Base</span>${ranked ? '<span class="sk-ranks">Ranks</span>' : ''}<span class="sk-desc">Description</span>${ed ? '<span class="sk-controls"></span>' : ''}</div>`;
   return `<fieldset class="resolution-block sk-list${ranked ? ' has-ranks' : ''}"><legend>Skills</legend>
     ${ranked ? `<p class="hint sk-ranks-note">Ranks are this character's (${st.points} point${st.points === 1 ? '' : 's'} to spend). Lowering one gives its points back; raising one spends them.</p>` : ''}
     ${sys.skills.length ? head + sys.skills.map(row).join('') : '<p class="empty-hint">No skills yet.</p>'}

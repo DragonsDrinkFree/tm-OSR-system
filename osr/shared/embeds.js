@@ -1,6 +1,7 @@
 // The Foundry original's enrichers as Tavern Moot embeds (ADR 0111): the pure parts the rules script uses
 // (formula variables, save names, attack bonuses, result bands), kept here so they can be tested.
 import { ABILITIES, SAVES, SAVE_PRESETS } from './config.js';
+import { evaluateArithmetic } from './magic.js';
 
 /** The `@attack[mode]` modes: flat / bonus / melee / ranged. */
 export const ATTACK_MODES = { flat: 'Flat', bonus: 'Attack Bonus', melee: 'Melee', ranged: 'Ranged' };
@@ -36,6 +37,33 @@ export function resolveVars(formula, vars) {
     return v === undefined ? whole : v < 0 ? `(${v})` : String(v);
   });
 }
+
+/**
+ * An ability's uses limit, as written: `uses.maxFormula` (a number or a formula, `@charlevel`,
+ * `floor(@classlevel / 2) + 1`…), else the older `uses.max` number (0 there: unlimited). '' when the
+ * uses aren't limited.
+ */
+export function usesMaxText(uses) {
+  const text = String(uses?.maxFormula ?? '').trim();
+  if (text) return text;
+  const n = Math.trunc(Number(uses?.max) || 0);
+  return n > 0 ? String(n) : '';
+}
+
+/**
+ * An ability's most uses with `vars` (formulaVars, plus `classlevel`): a whole number ≥ 0, or null
+ * when its uses aren't limited. A formula that can't be worked out gives 0.
+ */
+export function usesMaxOf(uses, vars) {
+  const text = usesMaxText(uses);
+  if (!text) return null;
+  const n = evaluateArithmetic(resolveVars(text, vars));
+  return Number.isFinite(n) ? Math.max(0, Math.min(1000, Math.trunc(n))) : 0;
+}
+
+/** Whether a uses formula can be worked out (with every variable 1). */
+export const usesFormulaOk = (text) => !String(text ?? '').trim()
+  || Number.isFinite(evaluateArithmetic(resolveVars(text, { charlevel: 1, level: 1, classlevel: 1, casterlevel: 1, ...Object.fromEntries(Object.keys(ABILITIES).map((k) => [k, 1])) })));
 
 /**
  * A card's `source` (ADR 0168), for a card whose text is a spell's, ability's or skill's: the document

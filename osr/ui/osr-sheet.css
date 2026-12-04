@@ -1494,18 +1494,15 @@
   color: var(--wr-text-dim);
 }
 
-/* Max Uses and Refresh share one line in the sidebar. */
-.wr-item .uses-line {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-
+/* Refresh, Max and Left stack in the sidebar, each at full width (Max takes a formula). */
 .wr-item .uses-field {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+}
+
+.wr-item .uses-field + .uses-field {
+  margin-top: 0.4rem;
 }
 
 .wr-item .uses-field label {
@@ -1516,8 +1513,11 @@
 }
 
 .wr-item .uses-field .uses-max {
-  width: 2.75rem;
-  text-align: center;
+  width: 100%;
+}
+
+.wr-item .uses-field .uses-max.is-invalid {
+  border-color: var(--wr-danger, #d9534f);
 }
 
 .wr-item .uses-info {
@@ -1525,11 +1525,6 @@
   font-size: 0.7rem;
   margin-left: 0.15rem;
   cursor: help;
-}
-
-.wr-item .uses-field:last-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .wr-item .uses-field select {
