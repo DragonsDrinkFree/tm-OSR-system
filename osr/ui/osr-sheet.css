@@ -3200,6 +3200,50 @@
   opacity: 0.35;
 }
 
+/* A spell's detail card (as a weapon's): its picture and name are the trigger. */
+.wr-actor .spell-card-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.wr-actor .spell-card-trigger {
+  gap: 0.5rem;
+}
+
+.wr-actor .spell-card-detail:hover > summary .spell-name,
+.wr-actor .spell-card-detail[open] > summary .spell-name {
+  color: var(--wr-gold-bright);
+}
+
+.wr-actor .spell-card {
+  width: min(26rem, calc(100vw - 8px));
+}
+
+.wr-actor .spell-card .spell-card-state {
+  color: var(--wr-bronze);
+  font-style: italic;
+}
+
+.wr-actor .spell-card .spell-card-desc {
+  max-height: 45vh;
+  overflow-y: auto;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.wr-actor .spell-card .spell-card-desc > :first-child {
+  margin-top: 0;
+}
+
+.wr-actor .spell-card .spell-card-desc > :last-child {
+  margin-bottom: 0;
+}
+
+.wr-actor .spell-card .item-card-attack.is-disabled {
+  opacity: 0.35;
+}
+
 .osr-spell-card .spell-card-details {
   list-style: none;
   margin: 0.3rem 0;

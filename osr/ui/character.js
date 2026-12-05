@@ -14,6 +14,7 @@ import { speedsLine } from '../shared/movement.js';
 import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
 import { coinLabel } from '../shared/currency.js';
 import { checkRulesHint } from '../shared/checks.js';
+import { formulaVars, cardSource } from '../shared/embeds.js';
 import { LV, watchLevelUps, choicesWaiting, levelUpPanel } from './levelup.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
@@ -261,6 +262,18 @@ function castingPeriods(c) {
   return (c.levelPeriods ?? []).filter((p, i) => p in REFRESH_PERIODS && has(i));
 }
 
+const CAST_UNITS = { segment: 'segment', round: 'round', turn: 'turn', extended: 'extended' };
+/** What a spell's detail card shows beyond its row: its description and casting time (an unidentified one's own description only). */
+function spellDetail(spell, tags) {
+  if (!revealed(spell)) return { description: spell.data.unidentifiedDescription ?? '', castTime: '', ...(tags === undefined ? {} : { tags: '' }) };
+  const n = Number(spell.data.castingTimeValue) || 0;
+  const unit = CAST_UNITS[spell.data.castingTimeUnit] ?? spell.data.castingTimeUnit ?? '';
+  return {
+    description: spell.data.description ?? '', castTime: n > 0 ? `${n} ${unit}${n === 1 || unit === 'extended' ? '' : 's'}` : '',
+    ...(tags === undefined ? {} : { tags }),
+  };
+}
+
 function prepareMagic(items) {
   const held = heldSpellSlugs(items);
   const spells = items.filter((i) => i.type === 'osr.spell');
@@ -293,7 +306,7 @@ function prepareMagic(items) {
       else if (canCast && isPerSpell) canCast = uses.left > 0;
       else if (canCast && usesSlots) canCast = (Number(e.slotsUsed[lvl - 1]) || 0) < summary.slotsMax[lvl - 1];
       return {
-        id: spell.id, level: lvl, name: shownName(spell), img: spell.data.img, identified: spell.data.identified !== false,
+        id: spell.id, level: lvl, name: shownName(spell), img: spell.data.img, identified: spell.data.identified !== false, ...spellDetail(spell),
         tags: rev ? visibleTagLabels(e, spell, tagInfo).join(', ') : '', state: status.state, stateLabel: STATE_LABELS[status.state], available: status.available,
         known: isKnown && e.knownSpells.includes(slug), copies: isGranted ? e.knownSpells.filter((k) => k === slug).length : 0,
         uses: uses && uses.allowance ? { left: uses.left, max: uses.max, label: usesLabel(uses.max, uses.period) } : null, preparedCount: preparedAt(lvl).filter((p) => p.slug === slug).length, cost, canCast,
@@ -320,7 +333,8 @@ function prepareMagic(items) {
       const compact = compactPrepared(entries).map((row) => {
         const spell = spellById.get(row.spellId) ?? spells.find((s) => spellSlug(s) === row.slug);
         return {
-          id: spell?.id ?? '', name: !spell ? row.slug : shownName(spell), img: spell?.data.img, total: row.total, remaining: row.remaining,
+          id: spell?.id ?? '', name: !spell ? row.slug : shownName(spell), img: spell?.data.img, total: row.total, remaining: row.remaining, level: lvl,
+          ...(spell ? spellDetail(spell, visibleTagLabels(e, spell, tagInfo).join(', ')) : {}),
           spent: row.remaining === 0, missing: !spell, canCast: !!spell && revealed(spell) && row.remaining > 0, canUnprepare: !!spell && row.remaining > 0,
         };
       }).sort((a, b) => a.name.localeCompare(b.name));
@@ -589,9 +603,31 @@ function abilitiesTab(ctx) {
       : '<p class="empty-hint">No abilities.</p>'}</div>`);
 }
 
+/**
+ * A spell's detail card, as a weapon's: its picture and name open it (stats, the full description, Cast and Edit), so a
+ * player can read a spell without editing or casting it. `head` is what the row shows as the trigger; `primary` its
+ * main button (Cast, Prepare), if any. The description is drawn when the card first opens (renderSpellCards).
+ */
+function spellCard(row, sync, head, primary) {
+  const stats = [['Level', row.level], ['Casting time', row.castTime], ['Schools', row.tags]].filter(([, v]) => v);
+  const info = `<div class="item-card-info spell-card-info">
+      ${stats.length ? `<div class="item-card-line">${stats.map(([l, v]) => `<span class="card-stat"><span class="card-label">${l}</span>${esc(v)}</span>`).join('')}</div>` : ''}
+      ${row.stateLabel && !row.available ? `<div class="item-card-line spell-card-state">${esc(row.stateLabel)}${row.retryBlocked ? ' · retry at next level' : ''}</div>` : ''}
+      <div class="spell-card-desc markdown-view" data-md-static="${esc(row.description ?? '')}" data-spell-id="${row.id}"></div>
+      ${primary ? `<div class="item-card-attack-row">${primary}</div>` : ''}</div>`;
+  const actions = `<div class="item-card-actions compact"><a data-action="editItem" title="Edit">${icon('pen')}</a>${ed() ? `<a data-action="deleteItemConfirm" title="Delete">${icon('trash')}</a>` : ''}</div>`;
+  return `<details class="item-card-detail spell-card-detail" data-sync="${sync}"><summary class="item-card-trigger spell-card-trigger" title="Show details">${head}</summary>
+    <div class="item-card spell-card" popover="manual" data-anchor=".spell-row, .prepared-row">${info}${actions}</div></details>`;
+}
+const castButton = (enabled) => `<a class="item-card-attack${enabled ? '' : ' is-disabled'}" data-action="castSpell">${icon('wand-sparkles')} Cast</a>`;
+
 function spellRow(row, sec) {
-  return `<div class="spell-row${row.available ? '' : ' is-unavailable'}" data-item-id="${row.id}">${picture(row.img, 'osr.spell', 'spell-img', 22)}
-    <div class="spell-info"><span class="spell-name">${esc(row.name)}${row.identified ? '' : icon('question', 'unidentified-flag')}</span>${row.tags ? `<span class="spell-tags">${esc(row.tags)}</span>` : ''}</div>
+  const head = `${picture(row.img, 'osr.spell', 'spell-img', 22)}
+    <div class="spell-info"><span class="spell-name">${esc(row.name)}${row.identified ? '' : icon('question', 'unidentified-flag')}</span>${row.tags ? `<span class="spell-tags">${esc(row.tags)}</span>` : ''}</div>`;
+  const primary = sec.isPrepare
+    ? (ed() && row.canPrepare ? `<a class="item-card-attack" data-action="prepareSpell">${icon('plus')} Prepare</a>` : '')
+    : (row.available ? castButton(row.canCast) : '');
+  return `<div class="spell-row${row.available ? '' : ' is-unavailable'}" data-item-id="${row.id}">${spellCard(row, `spell-card-${sec.castingId}-${row.id}`, head, primary)}
     ${row.available ? '' : `<span class="spell-state">${esc(row.stateLabel)}${row.retryBlocked ? ' · retry at next level' : ''}</span>`}
     ${row.cost != null ? `<span class="spell-cost" title="Cost">${row.cost}</span>` : ''}${sec.isPrepare && row.preparedCount ? `<span class="spell-prepared" title="Prepared">&times;${row.preparedCount}</span>` : ''}
     ${row.uses ? `<span class="spell-uses${row.uses.left ? '' : ' is-spent'}" title="${esc(row.uses.label)}">${ed() ? '<a class="res-step" data-action="adjustSpellUse" data-delta="1" title="Spend a use">&minus;</a>' : ''}${row.uses.left} / ${row.uses.max}${ed() ? '<a class="res-step" data-action="adjustSpellUse" data-delta="-1" title="Restore a use">+</a>' : ''}</span>` : ''}
@@ -616,7 +652,9 @@ function magicTab(ctx) {
     if (sec.isPrepare) {
       body += `<details class="magic-collapse magic-block prepared-block" open data-sync="magic-${sec.castingId}-prepared"><summary class="mb-title">${icon('caret-down', 'caret')} Prepared</summary>
         ${sec.prepared.map((lvl) => `<div class="spell-level-group"><div class="slg-head"><span class="slg-title">Level ${lvl.level}</span>${pips(lvl.pips)}<span class="slg-count">${lvl.left} / ${lvl.max}</span></div>
-          ${lvl.entries.map((e) => `<div class="prepared-row${e.spent ? ' is-spent' : ''}${e.missing ? ' is-missing' : ''}" data-item-id="${e.id}">${picture(e.img, 'osr.spell', 'spell-img', 22)}<span class="spell-name">${esc(e.name)}</span><span class="prepared-casts" title="Casts left">${e.remaining} / ${e.total}</span>
+          ${lvl.entries.map((e) => `<div class="prepared-row${e.spent ? ' is-spent' : ''}${e.missing ? ' is-missing' : ''}" data-item-id="${e.id}">${e.missing
+            ? `${picture(e.img, 'osr.spell', 'spell-img', 22)}<span class="spell-name">${esc(e.name)}</span>`
+            : spellCard({ ...e, available: true }, `spell-card-${sec.castingId}-p${lvl.level}-${e.id}`, `${picture(e.img, 'osr.spell', 'spell-img', 22)}<span class="spell-name">${esc(e.name)}</span>`, e.canCast ? castButton(true) : '')}<span class="prepared-casts" title="Casts left">${e.remaining} / ${e.total}</span>
             <span class="spell-actions">${ed() && e.canUnprepare ? '<a class="res-step" data-action="unprepareSpell" title="Unprepare">&minus;</a>' : ''}${e.canCast ? `<a class="spell-cast" data-action="castSpell" title="Cast">${icon('wand-sparkles')}</a>` : ''}${e.id ? `<a data-action="editItem" title="Edit">${icon('edit')}</a>` : ''}</span></div>`).join('')}
           ${Array.from({ length: lvl.emptySlots }, () => `<a class="prepared-slot is-empty"${ed() ? ` data-action="openPrepareLookup" data-level="${lvl.level}"` : ''} title="Prepare a spell into this slot">${icon('plus')} Empty slot</a>`).join('')}</div>`).join('') || '<p class="empty-hint">No prepared slots at this level.</p>'}</details>
         <details class="magic-collapse magic-block available-block" open data-sync="magic-${sec.castingId}-available"><summary class="mb-title">${icon('caret-down', 'caret')} Available</summary>
@@ -867,6 +905,38 @@ async function renderMarkdown(root) {
   }
 }
 
+/**
+ * What a spell's text reads as it's cast from this casting system: the cast card's source (rules.mjs castAction), so its
+ * embeds on the sheet roll with the spell's level and the casting's level and find the spell's effects (TM F72).
+ */
+function spellSource(spell, castingId) {
+  const vars = formulaVars(S.doc, spell);
+  const summary = D().casting?.[castingId];
+  return cardSource(spell.id, { ...vars, level: Number(spell.data.level) || 1, casterlevel: summary?.castingLevel || vars.casterlevel });
+}
+
+/**
+ * A spell card's description, drawn when the card opens (not every spell's on every redraw; each redraw makes new
+ * cards, so its numbers follow the character). An unidentified spell's text is drawn but never acts.
+ */
+function renderSpellCards(root) {
+  const draw = async (d) => {
+    const el = d.querySelector('[data-md-static]');
+    if (!d.open || !el || el.dataset.drawn) return;
+    el.dataset.drawn = '1';
+    const text = el.dataset.mdStatic;
+    if (!text) { el.innerHTML = '<p class="empty-hint">No description.</p>'; return; }
+    const spell = itemById(el.dataset.spellId);
+    const castingId = el.closest('[data-casting-id]')?.dataset.castingId;
+    const opts = spell && revealed(spell) && castingId ? { source: spellSource(spell, castingId) } : { embeds: false };
+    try { el.innerHTML = await tavern.markdown.render(text, opts); } catch { el.textContent = text; }
+  };
+  for (const d of root.querySelectorAll('.spell-card-detail')) {
+    d.addEventListener('toggle', () => draw(d));
+    draw(d);
+  }
+}
+
 function render() {
   if (!S.doc) return;
   const root = $root();
@@ -882,6 +952,7 @@ function render() {
   wirePopovers(root);
   loadPictures(root);
   renderMarkdown(root);
+  renderSpellCards(root);
   const active = root.querySelector('section.tab.active');
   if (active) active.scrollTop = keep;
   const fav = root.querySelector('.favorites');

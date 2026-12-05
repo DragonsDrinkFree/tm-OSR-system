@@ -46,6 +46,11 @@ The Documentation page's **Embeds** tab lists all of them with examples.
   named.
 - **A save rolled for a token you don't control** (a player saving for the GM's monster) is
   worked out on the server: its row shows the total instead of the dice.
+- **A spell's picture or name on the Magic tab opens its card,** as a weapon's does: level,
+  casting time, schools, the full description, and **Cast** (or **Prepare**). The description's
+  buttons work as on the cast card: `@level` is the spell's level, `@casterlevel` that casting
+  system's, and `@effect` finds the spell's own effects. An unidentified spell's text is shown
+  but its buttons don't act.
 
 ## Conditions from spells
 
