@@ -4,6 +4,8 @@
   "kind": "system",
   "name": "OSR",
   "version": "0.2.0",
+  "manifest": "https://github.com/<owner>/<repo>/releases/latest/download/tavern.json",
+  "download": "https://github.com/<owner>/<repo>/releases/download/v0.2.0/tm-osr-system.zip",
   "description": "An OSR system for Tavern Moot: B/X and AD&D-flavoured play, Dolmenwood support, and home-brewable magic.",
   "authors": [
     "DragonsDrinkFree"
