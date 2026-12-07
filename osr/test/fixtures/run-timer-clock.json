@@ -1,0 +1,8 @@
+{
+  "event": "clock.changed",
+  "payload": { "partyId": "p1", "reason": "advance", "crossed": [] },
+  "clock": 5000,
+  "world": [{ "id": "p1", "type": "core.party", "name": "The Company", "data": { "members": [] } }],
+  "party": "p1",
+  "store": { "timers": { "p1": [{ "id": "a", "label": "Torch", "started": 1000, "endsAt": 4600 }, { "id": "b", "label": "Lantern", "started": 1000, "endsAt": 15400 }] } }
+}

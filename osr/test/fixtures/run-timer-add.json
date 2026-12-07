@@ -1,0 +1,9 @@
+{
+  "action": "timer",
+  "as": { "role": "gm" },
+  "clock": 1000,
+  "args": { "op": "add", "label": "Torch", "amount": 6, "unit": "turn", "partyId": "p1" },
+  "world": [{ "id": "p1", "type": "core.party", "name": "The Company", "data": { "members": [] } }],
+  "party": "p1",
+  "expect": { "result": { "timer": { "label": "Torch", "started": 1000, "endsAt": 4600 } } }
+}

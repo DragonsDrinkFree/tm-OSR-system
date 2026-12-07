@@ -28,7 +28,7 @@ async function run(op, args = {}) {
   if (S.busy) return;
   S.busy = true;
   try {
-    const r = await tavern.actions.run('camp', { op, ...args });
+    const r = await tavern.actions.run('camp', { op, ...args, ...(party() ? { partyId: party().id } : {}) });
     if (r?.error) say(r.error); else say('');
     S.busy = false;
     return r;

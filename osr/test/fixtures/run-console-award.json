@@ -1,0 +1,7 @@
+{
+  "action": "award-xp",
+  "as": { "role": "gm" },
+  "args": { "amount": 100, "label": "Goblins", "partyId": "p1" },
+  "world": [{ "id": "p1", "type": "core.party", "name": "The Company", "data": { "members": [] } }],
+  "expect": { "result": { "xp": 100 } }
+}

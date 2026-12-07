@@ -1,0 +1,57 @@
+/* The GM console's tabs in the Sessions window (party-tab.html, location.html, tracker.html), over osr.css. */
+body { padding: var(--space-3, 12px); }
+button.btn { background: var(--bg-raised); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 3px 10px; cursor: pointer; font: inherit; }
+button.btn:hover { border-color: var(--accent); }
+input[type='text'], input[type='search'], textarea { background: var(--bg-input, var(--bg-raised)); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font: inherit; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+h3 { margin: var(--space-3, 12px) 0 var(--space-1, 4px); font-size: var(--font-size-sm, 12px); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.console-open { margin: 0 0 var(--space-2, 8px); background: var(--bg-raised); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 3px 10px; cursor: pointer; font: inherit; }
+
+/* Location */
+.loc-follow select { max-width: 22em; }
+#location h1 { margin-top: var(--space-2, 8px); }
+.loc-ground select { min-width: 10em; }
+.loc-place { border-top: 1px solid var(--border); margin-top: var(--space-3, 12px); padding-top: var(--space-1, 4px); }
+.loc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.loc-head h2 { margin: var(--space-2, 8px) 0; }
+.loc-btns { display: inline-flex; gap: 4px; }
+.loc-linked { border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); border-radius: 6px; padding: 4px 10px; background: var(--bg-raised, transparent); }
+.loc-linked > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.loc-body { max-height: 40vh; overflow: auto; }
+.loc-search { margin: 4px 0 8px; }
+.loc-search input { width: 100%; box-sizing: border-box; }
+ul.loc-results { list-style: none; margin: 4px 0 0; padding: 0; max-height: 12em; overflow: auto; }
+ul.loc-results li { padding: 2px 0; }
+ul.loc-notes { list-style: none; margin: 0; padding: 0; }
+.loc-note { padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
+.loc-note-text p { margin: 0 0 2px; }
+.loc-add { display: grid; gap: 4px; }
+
+/* Tracker */
+.trk-now { margin: 0 0 var(--space-2, 8px); font-weight: 700; color: var(--text-strong); }
+.trk { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3, 12px); align-items: start; }
+@media (max-width: 520px) { .trk { grid-template-columns: 1fr; } }
+.trk-grid { display: grid; gap: 3px; max-height: 70vh; overflow: auto; padding-right: 4px; }
+.trk-row { display: grid; grid-template-columns: 2em repeat(6, 18px); gap: 3px; align-items: center; }
+.trk-hour { text-align: right; padding-right: 4px; color: var(--text-muted); font-size: var(--font-size-sm, 12px); font-variant-numeric: tabular-nums; }
+.trk-row.is-now .trk-hour { color: var(--accent); font-weight: 700; }
+.trk-cell { width: 18px; height: 18px; padding: 0; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); border-radius: 3px; background: var(--bg-main); cursor: pointer; }
+.trk-cell.done { background: color-mix(in srgb, var(--ok, #4caf6d) 45%, var(--bg-main)); border-color: color-mix(in srgb, var(--ok, #4caf6d) 60%, transparent); }
+.trk-cell.now { background: var(--accent); border-color: var(--accent); }
+.trk-cell:hover { outline: 1px solid var(--accent); }
+.trk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: var(--space-2, 8px); }
+.trk-head h2 { margin: var(--space-2, 8px) 0 var(--space-1, 4px); }
+.trk-new input[type='text'] { flex: 1 1 10em; min-width: 8em; }
+.trk-new input[type='number'] { width: 4.5em; }
+.trk-preset { display: inline-flex; align-items: center; }
+.trk-preset .trk-x { opacity: 0; }
+.trk-preset:hover .trk-x { opacity: 1; }
+ul.trk-list { list-style: none; margin: 0; padding: 0; }
+.trk-item { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent); }
+.trk-label { flex: 1 1 auto; }
+.trk-left { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trk-btns { display: inline-flex; gap: 4px; align-items: baseline; }
+.trk-x { color: var(--text-muted); font-size: 1.1em; padding: 0 4px; }
+.trk-item.is-done { background: color-mix(in srgb, var(--warning, #b7791f) 14%, transparent); }
+.trk-up { color: var(--warning, #b7791f); white-space: nowrap; }
+.trk-item.is-hidden .trk-label { font-style: italic; }

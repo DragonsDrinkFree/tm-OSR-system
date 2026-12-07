@@ -1,0 +1,7 @@
+{
+  "action": "award-xp",
+  "as": { "role": "player" },
+  "args": { "amount": 100, "partyId": "p1" },
+  "world": [{ "id": "p1", "type": "core.party", "name": "The Company", "data": { "members": [] } }],
+  "expect": { "result": { "error": "Only a GM awards XP." } }
+}

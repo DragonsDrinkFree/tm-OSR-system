@@ -10,8 +10,16 @@
 //   package store's `xpPool`), then pays the pool and the members' treasure out at once
 //   (`distribute-xp`, with the coins still earning XP shared by loot share if asked). The tab previews
 //   the split. Share coins (`share-coins`): anyone shares money from a purse they may spend, by loot share.
+// - The same page is the GM console's Party tab (party-tab.html, `<body data-console>`; TM ADR 0174):
+//   there it has no document of its own, so it follows the campaign's active party, and its actions
+//   name the party (`partyId`), which the rules take from a GM.
 import * as T from '../shared/travel.js'; // who rides what when Mounted
 import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; // loot shares, as the rules work them
+import { PARTY_BODY } from './party-body.js';
+
+document.querySelector('main').innerHTML = PARTY_BODY;
+/** The GM console's Party tab, rather than a party's sheet. */
+const CONSOLE = document.body.hasAttribute('data-console');
 
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -32,6 +40,8 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
   const folded = new Set();
 
   const say = (text) => { $('status').textContent = text; };
+  /** One of the party's actions; on the console it names the party, having no document of its own. */
+  const run = (id, args = {}) => tavern.actions.run(id, CONSOLE && party ? { ...args, partyId: party.id } : args);
   const guard = (p) => Promise.resolve(p).catch((e) => say(String(e.message || e)));
   const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; };
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -222,7 +232,7 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
       const remove = el('button', { type: 'button', className: 'link', textContent: 'Remove', title: 'Take this award back' });
       remove.addEventListener('click', async () => {
         if (!(await tavern.ui.confirm(`Take back ${e.xp} XP${e.label ? ` for ${e.label}` : ''}?`, { ok: 'Remove' }))) return;
-        guard(tavern.actions.run('unaward-xp', { id: e.id }).then((r) => say(r && r.error ? r.error : '')));
+        guard(run('unaward-xp', { id: e.id }).then((r) => say(r && r.error ? r.error : '')));
       });
       return el('tr', {}, cell(new Date(e.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })), cell(e.label || '—', e.label ? '' : 'muted'),
         cell(e.xp, 'num'), el('td', {}, isGm ? remove : ''));
@@ -588,7 +598,7 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     say('');
   }
 
-  tavern.sheet.onDrop((dropped) => {
+  const onDrop = (dropped) => {
     if (!party || !party.editable) return say("You can't change this party.");
     // From an archive (TM F42): a party holds campaign actors, not copies of its own.
     if (dropped.archived) return say(`${dropped.name} is in an archive. Bring them into the campaign first (drag them to the Actors directory), then onto the party.`);
@@ -604,7 +614,9 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     if (dropped.type === 'osr.vehicle') return guard(tavern.parties.attach(party.id, dropped.id, 'vehicle'));
     if (ACTOR_TYPES.includes(dropped.type)) return guard(addMember(dropped.id));
     return say("Drop a character or creature to add them to the party, onto a member's header (Retainers) to make them a retainer, a creature or vehicle onto a member's header (Travel) as their mount, a creature onto a vehicle as its draft animal, or a vehicle to add it to the party.");
-  });
+  };
+  // A console tab takes drops only if core sends them to it; the party's sheet always does.
+  try { (CONSOLE ? tavern.ui?.onDrop : tavern.sheet.onDrop)?.(onDrop); } catch { /* not on this page */ }
 
   function renderAll() {
     $('title').textContent = party.name;
@@ -630,12 +642,33 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     refreshMine(ids).catch(() => undefined);
   }
 
-  tavern.sheet.subscribe((doc) => {
+  function showParty(doc) {
     if (party?.id !== doc.id) tavern.store.get('xpPool').then((v) => { pool = (v && Array.isArray(v[doc.id]) ? v[doc.id] : []); renderXp(); }).catch(() => undefined);
     party = doc;
     watchMembers([...new Set([...(doc.data.members || []), ...((doc.data.companions || []).map((c) => c.actorId))])]);
     renderAll();
-  });
+  }
+
+  if (!CONSOLE) tavern.sheet.subscribe(showParty);
+  else {
+    // The console: the active party, as the window's header picks it. A page with no document
+    // learns whether the viewer may change it by asking (a sheet is told: `editable`).
+    const main = document.querySelector('main');
+    let seq = 0;
+    tavern.parties.subscribe(async (doc) => {
+      const mine = ++seq;
+      $('no-party').hidden = !!doc;
+      main.hidden = !doc;
+      if (!doc) { party = null; return; }
+      let editable = false;
+      try { editable = ['edit', 'owner'].includes(await tavern.documents.accessOf(doc.id)); } catch { editable = false; }
+      if (mine !== seq) return;
+      showParty({ ...doc, editable });
+    });
+    const open = el('button', { type: 'button', className: 'console-open', textContent: 'Open the party sheet', title: 'Its own window, where members, retainers and mounts are dragged in' });
+    open.addEventListener('click', () => party && tavern.sheet.open(party.id).catch(() => undefined));
+    $('title').after(open);
+  }
   tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); }).catch(() => undefined);
   // Core's coins (the GM's denominations), for the coin pickers and the previews.
   Promise.resolve(tavern.currency?.kinds?.()).then((kinds) => {
@@ -663,7 +696,7 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     if (!(amount > 0)) return;
     $('award').disabled = true;
     try {
-      const r = await tavern.actions.run('award-xp', { amount, label: $('award-label').value.trim() });
+      const r = await run('award-xp', { amount, label: $('award-label').value.trim() });
       if (r && r.error) say(r.error);
       else { say(`Awarded ${r.xp} XP to the party: ${r.pending} XP waiting.`); $('award-xp').value = ''; $('award-label').value = ''; }
     } catch (e) { say(String(e.message || e)); }
@@ -678,7 +711,7 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     if (!(await tavern.ui.confirm(`Distribute ${$('t-sum').textContent} Treasure still earning XP is marked XP Awarded.${also}`, { ok: 'Distribute' }))) return;
     $('distribute').disabled = true;
     try {
-      const r = await tavern.actions.run('distribute-xp', { coins, splitIn: $('dist-split').value });
+      const r = await run('distribute-xp', { coins, splitIn: $('dist-split').value });
       say(r && r.error ? r.error : `Distributed ${r.total} XP.${r.coins?.found ? ` Shared ${r.coins.text} in coins.` : ''}${r.failed?.length ? ` Couldn't move: ${r.failed.join('; ')}` : ''}`);
     } catch (e) { say(String(e.message || e)); }
     renderXp();
@@ -694,7 +727,7 @@ import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; //
     if (!(await tavern.ui.confirm(`${nameOf(from)} shares ${amount} ${den} by loot share: ${$('share-preview').textContent}`, { ok: 'Share' }))) return;
     $('share').disabled = true;
     try {
-      const r = await tavern.actions.run('share-coins', { from, amount, denomination: den, splitIn: $('share-split').value });
+      const r = await run('share-coins', { from, amount, denomination: den, splitIn: $('share-split').value });
       if (r && r.error) say(r.error);
       else { say(`Shared ${amount} ${den}: ${nameOf(from)} keeps ${r.text?.kept ?? ''}.${r.failed?.length ? ` Couldn't move: ${r.failed.join('; ')}` : ''}`); $('share-amount').value = ''; }
     } catch (e) { say(String(e.message || e)); }

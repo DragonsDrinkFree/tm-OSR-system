@@ -20,6 +20,7 @@ import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
+import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
   reactionBand, moraleResult, usesMaxOf,
@@ -1394,6 +1395,68 @@ tavern.hooks.on('clock.changed', ({ crossed, partyId, reason }) => {
   });
 });
 
+// ---- the Tracker's plain timers (the GM's console, ui/tracker.js; shared/console.js) ----
+// "The patrol is back in 3 turns": not effects (core times those), so kept here, by party, in the
+// store's `timers` area as `{ id, label, endsAt, started, done? }`. The clock reaching one marks it
+// done and logs it to the session (GMs read logs; a card would tell the players). Moving the clock
+// back past one starts it again. Presets (`timerPresets`) are the Tracker's quick buttons.
+const TIMERS_MAX = 50;
+const PRESETS_MAX = 30;
+const allTimers = () => { const v = tavern.store.get('timers'); return v && typeof v === 'object' ? v : {}; };
+const timersOf = (key) => (Array.isArray(allTimers()[key]) ? allTimers()[key] : []);
+const saveTimers = (key, list) => tavern.store.set('timers', { ...allTimers(), [key]: list });
+const timerPresets = () => { const v = tavern.store.get('timerPresets'); return Array.isArray(v) ? v : TIMER_PRESETS; };
+const activePartyKey = (partyId) => timerKey(partyId ?? tavern.parties.active()?.id ?? null);
+
+tavern.hooks.on('clock.changed', ({ partyId, reason }) => {
+  const key = activePartyKey(partyId);
+  const list = timersOf(key);
+  if (!list.length) return;
+  const { timers, ended, changed } = settleTimers(list, tavern.clock.get()?.clock ?? 0);
+  if (!changed) return;
+  saveTimers(key, timers);
+  // A party's own time loaded isn't time passing: settle quietly.
+  if (reason === 'party') return;
+  if (ended.length) logToSession(`**Time's up:** ${ended.map((t) => t.label).join(', ')}.`, ['timer'], key === '_' ? null : key);
+});
+
+tavern.actions.register('timer', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM keeps timers.' };
+  const a = ctx.args ?? {};
+  const key = timerKey(typeof a.partyId === 'string' ? a.partyId : null);
+  const now = tavern.clock.get()?.clock ?? 0;
+  const list = timersOf(key);
+  if (a.op === 'add') {
+    const seconds = timerSeconds(a.amount, a.unit);
+    const label = String(a.label ?? '').trim().slice(0, 80);
+    if (!label) return { error: 'Name the timer.' };
+    if (!seconds) return { error: 'How long?' };
+    if (list.length >= TIMERS_MAX) return { error: `At most ${TIMERS_MAX} timers a party. Clear some that are done.` };
+    const t = { id: `t${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, label, started: now, endsAt: now + seconds };
+    saveTimers(key, [...list, t]);
+    return { timer: t };
+  }
+  if (a.op === 'remove') { saveTimers(key, list.filter((t) => t.id !== a.id)); return { ok: true }; }
+  if (a.op === 'clear-done') { saveTimers(key, list.filter((t) => !t.done)); return { ok: true }; }
+  if (a.op === 'extend') {
+    const seconds = timerSeconds(a.amount, a.unit);
+    if (!seconds) return { error: 'How long?' };
+    const next = list.map((t) => (t.id === a.id ? { ...t, endsAt: Math.max(now, Number(t.endsAt) || now) + seconds, done: false } : t));
+    saveTimers(key, settleTimers(next, now).timers);
+    return { ok: true };
+  }
+  if (a.op === 'preset-save') {
+    const label = String(a.label ?? '').trim().slice(0, 80);
+    if (!label || !timerSeconds(a.amount, a.unit)) return { error: 'A preset needs a name and a length.' };
+    const presets = timerPresets().filter((p) => p.label.toLowerCase() !== label.toLowerCase());
+    if (presets.length >= PRESETS_MAX) return { error: `At most ${PRESETS_MAX} presets.` };
+    tavern.store.set('timerPresets', [...presets, { id: `p${Date.now().toString(36)}`, label, amount: Number(a.amount), unit: a.unit }]);
+    return { ok: true };
+  }
+  if (a.op === 'preset-remove') { tavern.store.set('timerPresets', timerPresets().filter((p) => p.id !== a.id)); return { ok: true }; }
+  return { error: 'No such timer step.' };
+});
+
 // A sheet's own Refresh buttons: restore one period now, without the clock moving.
 tavern.actions.register('refresh', (ctx) => {
   const period = String(ctx.args.period ?? 'day');
@@ -1514,7 +1577,8 @@ tavern.actions.register('preview-xp', (ctx) => {
 /** A party's session being played: its newest Active one, else its newest in Prep (as core logs). */
 function partySession(partyId) {
   if (!partyId || !tavern.sessions?.list) return null;
-  return tavern.sessions.list({ partyId, status: 'active' })[0] ?? tavern.sessions.list({ partyId, status: 'prep' })[0] ?? null;
+  const first = (status) => (tavern.sessions.list({ partyId, status }) ?? [])[0];
+  return first('active') ?? first('prep') ?? null;
 }
 
 /** The party a character travels with: as a member, or as a member's companion (a retainer). */
@@ -1648,7 +1712,16 @@ function shareOut(party, ctx) {
   return { value, amounts, left, kept, moved: paid.length, text: { kept: text(kept) }, ...(failed.length ? { failed } : {}) };
 }
 
-const partyFrom = (ctx) => (ctx.doc?.type === 'core.party' ? ctx.doc : null);
+/**
+ * The party an action is for: the party sheet's own, or (the GM's console in the Sessions window,
+ * whose pages have no document) the party its args name, for a GM only.
+ */
+const partyFrom = (ctx) => {
+  if (ctx.doc?.type === 'core.party') return ctx.doc;
+  if (ctx.user?.role !== 'gm' || typeof ctx.args?.partyId !== 'string') return null;
+  const p = tavern.parties.get(ctx.args.partyId);
+  return p?.type === 'core.party' ? p : null;
+};
 
 tavern.actions.register('award-xp', (ctx) => {
   if (ctx.user.role !== 'gm') return { error: 'Only a GM awards XP.' };
@@ -3475,15 +3548,16 @@ const CAMP_OPS = {
 };
 
 tavern.actions.register('camp', (ctx) => {
-  if (!ctx.doc || ctx.doc.type !== 'core.party') return { error: 'Open this from a party.' };
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
   const camping = homebrew().activities.camping;
   if (!camping.enabled) return { error: 'Camping is switched off (Home Brew ▸ Activities).' };
   const op = CAMP_OPS[ctx.args.op];
   if (!op) return { error: 'No such camp step.' };
-  const camp = campOf(ctx.doc.id);
+  const camp = campOf(party.id);
   if (ctx.args.op !== 'start' && !camp) return { error: 'The party isn\'t camping.' };
-  const r = op(ctx, ctx.doc, camp, camping);
+  const r = op(ctx, party, camp, camping);
   if (r.error) return r;
-  saveCamp(ctx.doc.id, r.camp);
+  saveCamp(party.id, r.camp);
   return { ok: true };
 });

@@ -132,7 +132,9 @@ Apply buttons.
 
 ## Time
 
-The clock menu's steps are the OSR's: **+ Turn** (10 minutes), **+ Hour** and **+ Day**. The ▸
+The clock menu's steps are the OSR's: **− Day**, **− Hour** and **− Turn** to go back, then
+**+ Turn** (10 minutes), **+ Hour** and **+ Day**. They're also the buttons in the Campaign window's
+header (below). The ▸
 beside each is a flyout of other counts (+ 2 Turns, + 6 Turns, + 8 Hours …) and Other…; **Pass
 time…** asks for any number of turns, rounds (10 seconds), hours, days, weeks, months or years. However the clock moves (a step, a date chosen on the calendar, `@refresh`), every refresh
 period it crosses restores what it restores: resources, limited-use abilities, spell slots and
@@ -284,6 +286,66 @@ and chat:
 With no session in Prep or Active, nothing is logged. The award still happens. The session's
 **Experience** section lists what the party was awarded in it (waiting, or distributed since) and
 what was distributed.
+
+## The Campaign window (the GM's console)
+
+With OSR, the menu bar's Sessions button is **Campaign**, and so is its window. **Ctrl+F** opens or
+closes it (Keybindings can change the key). It's for GMs and members who manage parties and
+sessions. Its header is shared by every tab: the **active party** (switch it there) and the clock,
+with the time steps as buttons (− Day, − Hour, − Turn, + Turn, + Hour, + Day; Pass time… stays in
+the clock's menu). Then four tabs; the window remembers which was open.
+
+- **Sessions:** core's own: the session picker, its form, the **Experience** section and the log.
+- **Party:** the active party's sheet: members, retainers, travel, XP & Treasure, activities.
+  Members, retainers and mounts are added by dragging onto the party's own sheet (**Open the party
+  sheet**).
+- **Location:** where the party is, on the map the table is on.
+- **Tracker:** the day's turns, and what's ticking down.
+
+### Location
+
+The tab follows the party's token on the active map. While the party is split, it follows a member's
+token: **Following** picks which. For the cell the token stands in it shows:
+
+- **The place's name:** the hex's number ("1205"), and every Journal link layer's place there, top
+  layer first: a hex map's cell, a dungeon's painted room, or both on a map with both. Overland and
+  dungeon maps aren't told apart; a map gives whatever layers it has.
+- **Terrain** and the party's exploration **Status**, when the map has those layers. Change either
+  here, as the Terrain and Exploration tools would.
+- **The note linked** to each place, shown in full, with **Open ↗**, **Relink…** and **Unlink**.
+  An unlinked place offers **Link a note…** (a search by name) and **New note** (named for the
+  place, linked, and opened).
+- **Notes here:** what's been noted at the place, from every session, newest first, with how long
+  ago in game time and which session (and party, if not this one).
+
+**Add a note here** writes to the session being played (the party's Active session, else its next
+in Prep), tagged `location/<map>/<place>`, so it's also in the Sessions tab's log under that tag.
+With more than one place there (a room in a hex), pick which it's about. Notes are kept by the map,
+layer and place, not their names, so renaming a map or a room keeps them. A map with a grid but no
+Journal link layer keeps notes on its cells. With no session in Prep or Active, the note has
+nowhere to go: start one first.
+
+The tab follows tokens as they move. Exploration painted with the Exploration tool isn't heard:
+**↻** reads the place again.
+
+### Tracker
+
+- **The day's turns:** an hour a row, six turns in each, filled up to now. Click a turn to pass time
+  to its end (or go back to it).
+- **Timers** count down plain things in game time: "the patrol returns in 3 turns", the next
+  wandering monster check. Give a name and a length (rounds, minutes, turns, hours, days, weeks) and
+  **Add**, or press a **preset** (Wandering monster check, Rest due, Torch, Lantern to start with;
+  **Save as preset** keeps the name and length typed, × on a preset removes it). Timers of a day or
+  more are listed under **Long term**. **+1 turn** gives one more turn; × removes it.
+- **When one runs out:** it's marked **Time's up**, the session log says so (tagged `timer`), and
+  the GM gets a notice if the tab is open. Players see nothing. Going back in time past it starts it
+  again. **Clear finished** removes those that ran out.
+- **Timers are the party's:** each party has its own, read against the clock (its own time, when
+  parties keep their own).
+- **Running out:** effects with a duration (a Light spell, a curse, Stunned for 2 rounds) or burning
+  fuel (a torch, a lantern's oil), on the party's members, companions and what they carry, with
+  what's left. **Everyone** shows the whole campaign's (the cursed NPC). They wear off by
+  themselves; hidden effects say so. Clicking who has it opens their sheet.
 
 ## Activities: camping
 

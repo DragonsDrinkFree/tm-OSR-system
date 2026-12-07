@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tracker</title>
+    <link rel="stylesheet" href="osr.css" />
+    <link rel="stylesheet" href="console.css" />
+  </head>
+  <body>
+    <main id="tracker">
+      <p class="trk-now" id="now"></p>
+      <div class="trk">
+        <div class="trk-grid" id="grid" aria-label="The day's turns: click one to pass time to its end"></div>
+        <div class="trk-side">
+          <div class="trk-head"><h2>Timers</h2><span class="muted" id="party-name"></span></div>
+          <div class="row trk-presets" id="presets"></div>
+          <div class="row trk-new">
+            <input type="text" id="t-label" maxlength="80" placeholder="Patrol returns" aria-label="Timer name" />
+            <input type="number" id="t-amount" min="1" step="1" value="1" aria-label="How long" />
+            <select id="t-unit" aria-label="Unit"></select>
+            <button type="button" class="primary" id="t-add">Add</button>
+            <button type="button" class="btn" id="t-preset" title="Keep this name and length as a quick button">Save as preset</button>
+          </div>
+          <ul class="trk-list" id="timers"></ul>
+          <h3 id="long-head" hidden>Long term</h3>
+          <ul class="trk-list" id="long"></ul>
+          <div class="row" id="done-row" hidden><button type="button" class="btn" id="clear-done">Clear finished</button></div>
+
+          <div class="trk-head"><h2>Running out</h2>
+            <select id="scope" aria-label="Whose effects">
+              <option value="party">The party</option>
+              <option value="all">Everyone</option>
+            </select>
+          </div>
+          <ul class="trk-list" id="effects"></ul>
+          <p class="note">Effects with a duration (a Light spell, a curse) or that burn fuel (a torch, a lantern's oil), as core times them: they wear off by themselves. Timers above are for everything else.</p>
+        </div>
+      </div>
+      <p id="status" class="note" role="status"></p>
+    </main>
+    <script type="module" src="tracker.js"></script>
+  </body>
+</html>

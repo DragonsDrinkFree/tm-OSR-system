@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Location</title>
+    <link rel="stylesheet" href="osr.css" />
+    <link rel="stylesheet" href="console.css" />
+  </head>
+  <body>
+    <main id="location">
+      <div class="row loc-follow">
+        <label>Following <select id="follow" aria-label="The token the tab follows"></select></label>
+        <button type="button" class="btn" id="reload" title="Read the place again (exploration painted elsewhere isn't heard)">↻</button>
+      </div>
+      <p class="muted" id="empty" hidden></p>
+      <div id="here" hidden>
+        <h1 id="place-title"></h1>
+        <div class="row loc-ground">
+          <label id="terrain-field" hidden>Terrain <select id="terrain"></select></label>
+          <label id="status-field" hidden>Status <select id="status"></select></label>
+        </div>
+        <div id="places"></div>
+        <h2>Add a note here</h2>
+        <div class="loc-add">
+          <select id="note-place" aria-label="Which place the note is about" hidden></select>
+          <textarea id="note-text" rows="3" placeholder="What happened here, what's true about it (Ctrl+Enter adds it)"></textarea>
+          <div class="row"><button type="button" class="primary" id="note-add">Add note</button> <span class="note" id="note-hint"></span></div>
+        </div>
+      </div>
+      <p id="status-line" class="note" role="status"></p>
+    </main>
+    <script type="module" src="location.js"></script>
+  </body>
+</html>

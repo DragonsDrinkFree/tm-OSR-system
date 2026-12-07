@@ -19,6 +19,7 @@ import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/enc
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
+import { placeRef, placeTag, placesOf, durationText, remainingText, nextUseText, dayTurns, turnEnd, timerSeconds, settleTimers, timerKey } from '../shared/console.js';
 import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable, skillBoostsOf, dedupeSkills } from '../shared/skills.js';
 
 // Sample skill systems for the skill tests: dials and skills of common systems.
@@ -503,6 +504,35 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('the Elf floor reaches Listen and Search, not Decipher Document', [genP.all.map((r) => r.display), bardP.all[0].boosted], [['5+', '5+', '6+'], false]);
   const [gD, bD] = dedupeSkills([genP, bardP]);
   eq('only Listen is shared (in the Bard list: trained by the table); Search and Survival stay in General', [gD.all.filter((r) => r.elsewhere).map((r) => r.name), bD.all.filter((r) => r.elsewhere).length], [['Listen'], 0]);
+}
+
+// ---- the GM's console: places, time left, the day's turns, plain timers ----
+{
+  eq('console: a place ref keys map, layer and place', placeRef('m1', 'L2', '12,5'), 'osr:place:m1/L2/12,5');
+  eq('console: a place tag has no stray levels', placeTag('North / South', 'Room  3'), 'location/North - South/Room 3');
+  const at = { cell: { col: 12, row: 5, label: '1205' }, places: [
+    { layerId: 'L2', layerType: 'core.data-source', layerName: 'Hexes', mode: 'grid', place: { id: '12,5', name: '1205' }, link: 'n1', linkName: 'Gorthstone' },
+    { layerId: 'Z', layerType: 'tm.town', layerName: 'Town', mode: 'zones', place: { id: 'z1', name: 'Market' }, link: null },
+  ] };
+  eq('console: Journal link places, not package zones', placesOf('m1', at).map((p) => [p.key, p.name, p.link]), [['osr:place:m1/L2/12,5', '1205', 'n1']]);
+  eq('console: a bare cell when no Journal link layer', placesOf('m1', { cell: { col: 3, row: 4, label: '' }, places: [] }).map((p) => [p.key, p.name]), [['osr:place:m1/cell/3,4', 'Cell 3, 4']]);
+  eq('console: no grid, no places', placesOf('m1', { cell: null, places: [] }), []);
+  eq('console: durations by turns, hours, days', [0, 30, 300, 600, 1800, 2100, 3600, 5400, 86400, 86400 + 6 * 3600].map(durationText),
+    ['now', '30 s', '5 min', '1 turn', '3 turns', '3 turns 5 min', '1 h', '1 h 3 turns', '1 day', '1 day 6 h']);
+  eq('console: what an effect has left', [{ remaining: { seconds: 1200 } }, { remaining: { rounds: 1 } }, { remaining: { combat: true } }, { remaining: { combat: true, rounds: 3 } }].map(remainingText),
+    ['2 turns', '1 round', 'until the combat ends', 'until the combat ends (3 rounds at most)']);
+  eq('console: fuel next used', [nextUseText({ nextUse: { seconds: 600 } }), nextUseText({})], ['uses more in 1 turn', '']);
+  const dt = dayTurns({ clock: 100000, date: { hour: 3, minute: 46, second: 40 } });
+  eq('console: the day starts back from the hour', [dt.dayStart, dt.hour, dt.turn], [100000 - (3 * 3600 + 46 * 60 + 40), 3, 4]);
+  eq('console: a turn ends', turnEnd(0, 2, 5), 3 * 3600);
+  eq('console: timer lengths', [timerSeconds(6, 'turn'), timerSeconds('2', 'hour'), timerSeconds(0, 'turn'), timerSeconds(3, 'fortnight')], [3600, 7200, 0, 0]);
+  const timers = [{ id: 'a', endsAt: 100 }, { id: 'b', endsAt: 200 }, { id: 'c', endsAt: 50, done: true }];
+  const s1 = settleTimers(timers, 150);
+  eq('console: timers run out as the clock passes them', [s1.ended.map((t) => t.id), s1.timers.map((t) => !!t.done), s1.changed], [['a'], [true, false, true], true]);
+  const s2 = settleTimers(s1.timers, 40);
+  eq('console: going back starts them again', [s2.ended.length, s2.timers.map((t) => !!t.done)], [0, [false, false, false]]);
+  eq('console: nothing to change', settleTimers(s2.timers, 40).changed, false);
+  eq('console: timers kept by party', [timerKey('p1'), timerKey(null)], ['p1', '_']);
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

@@ -516,6 +516,21 @@
     ],
     "controls": [
       {
+        "label": "− Day",
+        "unit": "day",
+        "count": -1
+      },
+      {
+        "label": "− Hour",
+        "unit": "hour",
+        "count": -1
+      },
+      {
+        "label": "− Turn",
+        "unit": "turn",
+        "count": -1
+      },
+      {
         "label": "+ Turn",
         "unit": "turn",
         "more": [
@@ -742,6 +757,7 @@
       "write": "rules"
     }
   },
+  "consoleLabel": "Campaign",
   "ui": [
     {
       "id": "character",
@@ -854,6 +870,27 @@
       "kind": "session",
       "label": "Experience",
       "entry": "ui/session.html"
+    },
+    {
+      "id": "party-console",
+      "kind": "console",
+      "label": "Party",
+      "icon": "⚔",
+      "entry": "ui/party-tab.html"
+    },
+    {
+      "id": "location",
+      "kind": "console",
+      "label": "Location",
+      "icon": "⌖",
+      "entry": "ui/location.html"
+    },
+    {
+      "id": "tracker",
+      "kind": "console",
+      "label": "Tracker",
+      "icon": "⏳",
+      "entry": "ui/tracker.html"
     }
   ],
   "widgets": [

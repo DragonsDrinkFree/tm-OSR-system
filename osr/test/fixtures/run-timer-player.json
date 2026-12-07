@@ -1,0 +1,7 @@
+{
+  "action": "timer",
+  "as": { "role": "player" },
+  "args": { "op": "add", "label": "Torch", "amount": 6, "unit": "turn", "partyId": "p1" },
+  "world": [{ "id": "p1", "type": "core.party", "name": "The Company", "data": { "members": [] } }],
+  "expect": { "result": { "error": "Only a GM keeps timers." } }
+}
