@@ -717,7 +717,8 @@
     "documents.write:osr.coins",
     "documents.write:core.party",
     "hooks.before:currency.mint",
-    "hooks.before:currency.stacks"
+    "hooks.before:currency.stacks",
+    "hooks.before:effects.apply"
   ],
   "store": {
     "homebrew": {
@@ -3599,7 +3600,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",
@@ -3807,7 +3811,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",
@@ -4137,7 +4144,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",
@@ -4363,7 +4373,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",
@@ -4559,7 +4572,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",
@@ -4759,7 +4775,10 @@
         }
       ],
       "equipped": {
-        "field": "effectsOn"
+        "field": "state",
+        "values": [
+          "readied"
+        ]
       },
       "effectsTab": false,
       "quantity": "quantity",

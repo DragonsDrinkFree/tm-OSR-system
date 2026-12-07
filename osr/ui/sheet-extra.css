@@ -652,3 +652,11 @@
 /* Effects tab: the Switchable list's switch sits with its edit control. */
 .wr-actor .effect-toggle-row .effect-controls { align-items: center; }
 .wr-actor .effect-toggle-row.is-waiting .effect-duration { font-style: italic; }
+/* Effects tab: a long list of changes wraps inside its row instead of running off the frame. The
+   name keeps room of its own; the changes take what's left and wrap (keys have no spaces, so break
+   anywhere); on a narrow sheet they drop below the name. */
+.wr .effect-row { flex-wrap: wrap; min-width: 0; }
+.wr .effect-name { flex: 1 1 8rem; min-width: 6rem; overflow-wrap: anywhere; }
+.wr .effect-source { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.wr .effect-duration { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.wr .effect-controls { flex: none; margin-left: auto; }

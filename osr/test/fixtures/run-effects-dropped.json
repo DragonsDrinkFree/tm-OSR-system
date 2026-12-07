@@ -1,0 +1,15 @@
+{
+  "before": "effects.apply",
+  "payload": {
+    "doc": { "id": "hero", "type": "osr.character", "name": "Hero", "data": {} },
+    "held": [
+      { "id": "lantern", "type": "osr.item", "name": "Lantern", "parentId": "hero", "data": { "state": "carried" } },
+      { "id": "ring", "type": "osr.item", "name": "Ring", "parentId": "hero", "data": { "state": "dropped" } }
+    ],
+    "effects": [
+      { "id": "own", "name": "Blessed", "changes": [], "source": { "kind": "actor", "id": "hero", "name": "Hero" } },
+      { "id": "light", "name": "Lit", "changes": [], "source": { "kind": "item", "id": "lantern", "name": "Lantern" } },
+      { "id": "ward", "name": "Ward", "changes": [], "source": { "kind": "item", "id": "ring", "name": "Ring" } }
+    ]
+  }
+}

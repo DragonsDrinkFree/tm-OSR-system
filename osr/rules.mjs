@@ -405,6 +405,14 @@ tavern.hooks.on('document.deleted', (p) => { try { logTreasure('deleted', p); } 
 tavern.hooks.before('currency.mint', (p) => (p.kind === COIN_KIND ? { ...p, data: mintedData(p) } : p));
 /** Coins arriving never join a dropped stack. */
 tavern.hooks.before('currency.stacks', (p) => (p.stack?.data?.state === 'dropped' ? { ...p, merge: false } : p));
+// Gear is equipped while Readied (the manifest's `equipped: { field: "state", values: ["readied"] }`)
+// and carried while held. A Dropped item is still on the sheet but in nobody's hands, so it gives
+// nothing, not even what applies while carried. No host calls: core runs this whenever effects are read.
+tavern.hooks.before('effects.apply', (p) => {
+  const dropped = new Set((p.held ?? []).filter((i) => i?.data?.state === 'dropped').map((i) => i.id));
+  if (!dropped.size) return p;
+  return { ...p, effects: (p.effects ?? []).filter((e) => !(e?.source?.kind === 'item' && dropped.has(e.source.id))) };
+});
 
 tavern.hooks.before('token.create', (p) => {
   if (p.unique || !['osr.creature', 'osr.vehicle'].includes(p.doc?.type)) return undefined;

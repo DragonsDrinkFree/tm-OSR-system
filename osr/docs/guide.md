@@ -732,6 +732,10 @@ systems and resources are made, imported, renamed or deleted by a GM, and as a G
 sheet (in an archive too, where nothing else would notice). A player's own changes only add to it. Their keys can be typed too: `data.bonuses.skill.<key>`,
 `data.bonuses.resource.<identifier>`.
 
+- **When an item's effects apply:** an effect on a weapon, armor or other gear set to apply
+  **while equipped** applies while the item is **Readied**. One set to apply **while carried**
+  applies while it's Readied or Stowed. A **Dropped** item gives nothing. (Classes, ancestries,
+  abilities, skill systems, resources and spells go by their own on/off switch instead.)
 - **Effects from items:** on a character's or creature's Effects tab, the pencil beside an effect
   that comes from an item edits it on the item, without opening the item's sheet. The change is the
   item's, so it follows the item if it's given away.
