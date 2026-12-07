@@ -645,3 +645,10 @@
 .wr-item .prime-notes-row .prime-notes { flex: 1; min-height: 2.6rem; resize: vertical; font: inherit; }
 /* Builder: the class's prime requisite notes, as the GM wrote them. */
 .wr-builder .bld-prime-notes { white-space: pre-wrap; margin: 0.5rem 0 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--wr-gold); background: color-mix(in srgb, var(--wr-gold) 8%, var(--wr-bg)); }
+/* Item card: its toggleable effects (TM ADR 0175), each with a switch like a toggle ability's. */
+.wr-actor .item-card-toggle { align-items: center; gap: 0.5rem; }
+.wr-actor .item-card-toggle .ability-switch { margin: 0 0 0 auto; }
+.wr-actor .item-card-toggle.is-waiting > .card-stat:first-child { opacity: 0.7; }
+/* Effects tab: the Switchable list's switch sits with its edit control. */
+.wr-actor .effect-toggle-row .effect-controls { align-items: center; }
+.wr-actor .effect-toggle-row.is-waiting .effect-duration { font-style: italic; }

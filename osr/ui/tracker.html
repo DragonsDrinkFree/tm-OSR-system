@@ -14,13 +14,13 @@
         <div class="trk-grid" id="grid" aria-label="The day's turns: click one to pass time to its end"></div>
         <div class="trk-side">
           <div class="trk-head"><h2>Timers</h2><span class="muted" id="party-name"></span></div>
-          <div class="row trk-presets" id="presets"></div>
           <div class="row trk-new">
             <input type="text" id="t-label" maxlength="80" placeholder="Patrol returns" aria-label="Timer name" />
             <input type="number" id="t-amount" min="1" step="1" value="1" aria-label="How long" />
             <select id="t-unit" aria-label="Unit"></select>
             <button type="button" class="primary" id="t-add">Add</button>
-            <button type="button" class="btn" id="t-preset" title="Keep this name and length as a quick button">Save as preset</button>
+            <button type="button" class="btn" id="t-preset" title="Keep this name and length as a preset">Save as preset</button>
+            <button type="button" class="btn" id="t-presets" title="Start a timer from a preset">Presets…</button>
           </div>
           <ul class="trk-list" id="timers"></ul>
           <h3 id="long-head" hidden>Long term</h3>
@@ -39,6 +39,12 @@
       </div>
       <p id="status" class="note" role="status"></p>
     </main>
+    <dialog id="preset-dlg" class="trk-dlg" aria-labelledby="preset-dlg-title">
+      <div class="trk-dlg-head"><h2 id="preset-dlg-title">Presets</h2><button type="button" class="link trk-x" id="preset-close" title="Close">×</button></div>
+      <input type="search" id="preset-q" placeholder="Search presets" aria-label="Search presets" autocomplete="off" />
+      <ul class="trk-list trk-dlg-list" id="presets"></ul>
+      <p class="note">Click one (or press Enter for the first) to start it as a timer.</p>
+    </dialog>
     <script type="module" src="tracker.js"></script>
   </body>
 </html>

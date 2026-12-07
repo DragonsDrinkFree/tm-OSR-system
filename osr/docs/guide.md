@@ -334,9 +334,10 @@ The tab follows tokens as they move. Exploration painted with the Exploration to
   to its end (or go back to it).
 - **Timers** count down plain things in game time: "the patrol returns in 3 turns", the next
   wandering monster check. Give a name and a length (rounds, minutes, turns, hours, days, weeks) and
-  **Add**, or press a **preset** (Wandering monster check, Rest due, Torch, Lantern to start with;
-  **Save as preset** keeps the name and length typed, × on a preset removes it). Timers of a day or
-  more are listed under **Long term**. **+1 turn** gives one more turn; × removes it.
+  **Add**, or start one from a preset: **Presets…** opens a list to search (Wandering monster check,
+  Rest due, Torch, Lantern to start with). Click one, or type and press Enter for the first match.
+  **Save as preset** keeps the name and length typed (up to 200), and × in the list removes one.
+  Timers of a day or more are listed under **Long term**. **+1 turn** gives one more turn; × removes it.
 - **When one runs out:** it's marked **Time's up**, the session log says so (tagged `timer`), and
   the GM gets a notice if the tab is open. Players see nothing. Going back in time past it starts it
   again. **Clear finished** removes those that ran out.
@@ -730,6 +731,16 @@ class kept in an archive holds its skill systems there). The list keeps itself u
 systems and resources are made, imported, renamed or deleted by a GM, and as a GM edits one on its
 sheet (in an archive too, where nothing else would notice). A player's own changes only add to it. Their keys can be typed too: `data.bonuses.skill.<key>`,
 `data.bonuses.resource.<identifier>`.
+
+- **Effects from items:** on a character's or creature's Effects tab, the pencil beside an effect
+  that comes from an item edits it on the item, without opening the item's sheet. The change is the
+  item's, so it follows the item if it's given away.
+- **Effects to switch on and off:** tick **Toggleable** in the effect editor (an item's effect that
+  applies while equipped or carried) for something its holder lights or wakes: a lantern, a ring.
+  The item's card in the inventory then has an **Effects** section, with a switch for each one. It
+  switches on only while the item is equipped (or carried, as the effect says); otherwise the card
+  says why. The Effects tab lists them all under **Switchable**, on or off. One that burns fuel
+  (a lantern's oil) keeps its place in the hour while it's off, and goes on from there.
 
 ## Abilities from a class or ancestry
 

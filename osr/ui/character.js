@@ -21,7 +21,7 @@ import {
   runAction, inputValue, modal, wireFilter,
 } from './lib.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'core', collapsedCats: new Set(), collapsedContainers: new Set(), editingNotes: false };
+const S = { doc: null, hb: homebrewOf(null), tab: 'core', collapsedCats: new Set(), collapsedContainers: new Set(), editingNotes: false, toggles: [] };
 const $root = () => document.getElementById('sheet');
 const D = () => S.doc.derived ?? {};
 const editable = () => !!S.doc.editable;
@@ -428,6 +428,42 @@ function abilityRow(a, compact) {
   return `<li class="ability-item${a.active ? ' is-on' : ''}" data-item-id="${a.id}"${dragAttr(a.id)} data-drop-target="ability:${esc(a.id)}">${head}${uses}${target}${sw}${tail}</li>`;
 }
 
+// ---- toggleable item effects (TM ADR 0175): a lantern to light, a ring to wake ----
+const togglesOf = (itemId) => S.toggles.filter((t) => t.documentId === itemId);
+/**
+ * A toggleable effect's switch, like a toggle ability's. Core decides when it can be switched on
+ * (`available`: the item equipped or carried, as the effect applies); switching off always works.
+ */
+function toggleSwitch(t) {
+  const can = ed() && (t.available || t.on);
+  const title = t.on ? 'On: switch it off' : t.available ? 'Off: switch it on' : (t.why ?? 'Can’t be switched on now');
+  return `<a class="ability-switch${t.on ? ' is-on' : ''}${can ? '' : ' is-static'}"${can ? ` data-action="toggleItemEffect" data-toggle-item="${esc(t.documentId)}" data-toggle-effect="${esc(t.effectId)}" data-on="${t.on}"` : ''} role="switch" aria-checked="${t.on}" title="${esc(title)}"><span class="sw-knob"></span></a>`;
+}
+/** A toggleable effect's line on its item's card. */
+function toggleLine(t) {
+  const icn = t.icon && !/[/.]/.test(t.icon) ? `${esc(t.icon)} ` : '';
+  const hidden = t.hidden ? ' <span class="hint" title="Hidden from players">(hidden)</span>' : '';
+  const why = !t.available && t.why ? `<span class="card-stat hint">${esc(t.why)}</span>` : '';
+  return `<div class="item-card-line item-card-toggle${t.available ? '' : ' is-waiting'}"><span class="card-stat">${icn}${esc(t.name)}${hidden}</span>${why}${toggleSwitch(t)}</div>`;
+}
+let togglesTimer = null;
+let togglesFor = null;
+/** Ask core for the character's toggleable item effects (after each change to the sheet); redraw if they differ. */
+function loadToggles() {
+  clearTimeout(togglesTimer);
+  togglesTimer = setTimeout(async () => {
+    const id = S.doc?.id;
+    if (!id || !tavern.effects?.toggles) return;
+    let list = [];
+    try { list = (await tavern.effects.toggles(id)) ?? []; } catch { list = []; }
+    if (S.doc?.id !== id) return;
+    if (togglesFor === id && JSON.stringify(list) === JSON.stringify(S.toggles)) return;
+    togglesFor = id;
+    S.toggles = list;
+    render();
+  }, 60);
+}
+
 function itemCard(row, compact) {
   const q = (k) => row.qualityEntries?.find((e) => e.key === k);
   let html = '<div class="item-card-info">';
@@ -455,6 +491,8 @@ function itemCard(row, compact) {
     html += row.compatible.map((w) => `<div class="item-card-line item-card-ammo"><span class="card-stat">${esc(w.weaponId)}</span><span class="card-stat"><span class="card-label">Damage</span>${esc(w.damage || '—')}</span></div>`).join('') || '<div class="item-card-line item-card-ammo"><span class="card-stat ammo-qty">No compatible weapons.</span></div>';
   }
   if (row.materialLabel || row.cost) html += `<div class="item-card-line">${row.materialLabel ? `<span class="card-stat"><span class="card-label">Material</span>${esc(row.materialLabel)}</span>` : ''}${row.cost ? `<span class="card-stat"><span class="card-label">Cost</span>${esc(row.cost)} ${esc(row.denomination)}</span>` : ''}</div>`;
+  const toggles = togglesOf(row.id);
+  if (toggles.length) html += `<div class="item-card-ammo-title">Effects</div>${toggles.map(toggleLine).join('')}`;
   html += '</div>';
   if (ed()) {
     html += `<div class="item-card-actions${compact ? ' compact' : ''}">${row.type === 'osr.weapon' ? `<a data-action="toggleFavorite" title="${row.favorite ? 'Unfavorite' : 'Favorite'}">${icon(row.favorite ? 'star' : 'star-o')}${compact ? '' : ` ${row.favorite ? 'Unfavorite' : 'Favorite'}`}</a>` : ''}
@@ -888,11 +926,23 @@ function detailsTab(ctx) {
 function effectsTab() {
   const list = S.doc.effects ?? [];
   const own = (e) => e.source?.kind === 'actor' || e.source?.id === S.doc.id;
+  // An item's effect is edited on the item from here (core's editor takes an item the sheet holds: TM ADR 0130);
+  // a status's in Campaign settings.
+  const fromItem = (e) => e.source?.kind === 'item' && !!itemById(e.source.id);
+  const changesText = (e) => (e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', ');
+  const editOn = (name) => `<a class="effect-control" data-action="effectEdit" title="Edit it on ${esc(name)}">${icon('edit')}</a>`;
   const row = (e) => `<li class="effect-row" data-effect-id="${esc(e.id)}" data-parent-id="${esc(e.source?.id ?? S.doc.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
-    <span class="effect-source">${esc(own(e) ? '' : e.source?.name ?? '')}</span><span class="effect-duration">${esc((e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', '))}</span>
-    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>` : ''}</li>`;
+    <span class="effect-source">${esc(own(e) ? '' : e.source?.name ?? '')}</span><span class="effect-duration">${esc(changesText(e))}</span>
+    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>`
+      : ed() && fromItem(e) ? `<span class="effect-controls">${editOn(e.source.name)}</span>` : ''}</li>`;
+  // Toggleable item effects, on or off (one switched off isn't among those that apply, so it's listed here).
+  const toggleRow = (t) => `<li class="effect-row effect-toggle-row${t.available ? '' : ' is-waiting'}" data-effect-id="${esc(t.effectId)}" data-parent-id="${esc(t.documentId)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(t.name)}</span>
+    <span class="effect-source">${esc(t.documentName)}</span><span class="effect-duration">${esc(t.on ? 'On' : t.available ? 'Off' : (t.why ?? 'Off'))}</span>
+    <span class="effect-controls">${toggleSwitch(t)}${ed() ? editOn(t.documentName) : ''}</span></li>`;
+  const toggles = S.toggles.length ? `<div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Switchable</h3></div>
+    <ul class="effects-list">${S.toggles.map(toggleRow).join('')}</ul></div>` : '';
   return tab('effects', `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Active</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
-    <ul class="effects-list">${list.map(row).join('') || '<li class="effect-empty empty-hint">No effects apply.</li>'}</ul><p class="hint">Effects on items apply while their holder carries them; edit those on the item's own sheet.</p></div></div>`);
+    <ul class="effects-list">${list.map(row).join('') || '<li class="effect-empty empty-hint">No effects apply.</li>'}</ul><p class="hint">An item's effects apply while its holder has it equipped or carried, as each says. Editing one here changes the item.</p></div>${toggles}</div>`);
 }
 
 // ---------------------------------------------------------------- render
@@ -1351,10 +1401,16 @@ const ACTIONS = {
   openPrepareLookup: (el) => { const s = summaryOf(el); const lvl = Number(el.dataset.level); if (s && lvl) openPrepareLookup(s.key, lvl); },
   openLearnedSpells: (el) => { closeCard(el); const s = summaryOf(el); if (s) openLearnedSpells(s.key); },
   effectCreate: (el, e) => editEffect(null, e),
-  effectEdit: (el, e) => editEffect(el.closest('[data-effect-id]')?.dataset.effectId, e),
+  effectEdit: (el, e) => { const r = el.closest('[data-effect-id]'); editEffect(r?.dataset.effectId, e, r?.dataset.parentId); },
   effectDelete: async (el) => {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
+  },
+  toggleItemEffect: async (el) => {
+    const { toggleItem, toggleEffect, on } = el.dataset;
+    if (!toggleItem || !toggleEffect) return;
+    await guard(tavern.effects.toggle(toggleItem, toggleEffect, on !== 'true'));
+    loadToggles();
   },
 };
 
@@ -1429,10 +1485,14 @@ function openLearnedSpells(castingId) {
   });
 }
 
-/** Add (no id) or edit one of this document's own effects, in core's effect editor (TM ADR 0130). */
-function editEffect(effectId, e) {
+/**
+ * Add (no id) or edit an effect in core's effect editor (TM ADR 0130): one of this character's own,
+ * or (`docId`) one on an item it holds, which passes to the character.
+ */
+function editEffect(effectId, e, docId) {
   const at = e ? { x: e.clientX, y: e.clientY } : undefined;
-  guard(tavern.ui.editEffect(S.doc.id, effectId ?? undefined, at ? { at } : {}));
+  const on = docId && docId !== S.doc.id && itemById(docId) ? docId : S.doc.id;
+  guard(tavern.ui.editEffect(on, effectId ?? undefined, at ? { at } : {})).then(() => loadToggles());
 }
 
 // ---------------------------------------------------------------- events
@@ -1551,8 +1611,10 @@ document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('
 // A level-up roll's bonus, kept as typed (the panel redraws as the store changes).
 document.addEventListener('input', (e) => { const k = e.target?.dataset?.bonusFor; if (k !== undefined) LV.bonus[k] = e.target.value; });
 tavern.sheet.subscribe((doc) => {
+  if (doc?.id !== S.doc?.id) S.toggles = [];
   S.doc = doc;
   document.body.classList.toggle('is-gm', isGM());
   render();
+  loadToggles();
   lookupRefresh?.();
 });

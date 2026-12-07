@@ -3,7 +3,7 @@
 //   passes time (or goes back) to its end.
 // - Timers: plain countdowns ("the patrol returns in 3 turns"), the active party's, in the store's
 //   `timers` area. Every change is the rules' `timer` action; the rules mark them done as the clock
-//   reaches them and log it to the session. Presets are quick buttons (`timerPresets`).
+//   reaches them and log it to the session. Presets (`timerPresets`) are chosen in the Presets dialog.
 // - Running out: effects core times (`effects.running`): a Light spell, a curse, a torch burning as
 //   fuel. They wear off by themselves; this only shows them.
 import { esc } from './lib.js';
@@ -86,10 +86,45 @@ function renderTimers() {
   S.doneSeen = done;
 }
 
-function renderPresets() {
-  const presets = S.presets ?? TIMER_PRESETS;
-  $('presets').innerHTML = presets.map((p) => `<span class="trk-preset"><button type="button" class="btn" data-preset="${esc(p.id)}" title="${esc(`${p.amount} ${TIMER_UNIT_LABELS[p.unit]?.toLowerCase() ?? p.unit}`)}">${esc(p.label)}</button><button type="button" class="link trk-x" data-unpreset="${esc(p.id)}" title="Remove this preset">×</button></span>`).join('');
+// ---- presets: a dialog to search and choose (there can be many) ----
+const allPresets = () => S.presets ?? TIMER_PRESETS;
+const presetLength = (p) => `${p.amount} ${TIMER_UNIT_LABELS[p.unit]?.toLowerCase() ?? p.unit}`;
+function shownPresets() {
+  const q = $('preset-q').value.trim().toLowerCase();
+  return [...allPresets()]
+    .filter((p) => !q || String(p.label).toLowerCase().includes(q))
+    .sort((a, b) => String(a.label).localeCompare(String(b.label)));
 }
+function renderPresets() {
+  if (!$('preset-dlg').open) return;
+  const total = allPresets().length;
+  $('presets').innerHTML = shownPresets().map((p) => `<li class="trk-item">
+    <button type="button" class="link trk-label trk-pick" data-preset="${esc(p.id)}">${esc(p.label)}</button>
+    <span class="trk-left">${esc(presetLength(p))}</span>
+    <button type="button" class="link trk-x" data-unpreset="${esc(p.id)}" title="Remove this preset">×</button>
+  </li>`).join('') || `<li class="note">${total ? 'No preset matches.' : 'No presets: fill in a timer and press Save as preset.'}</li>`;
+}
+function startPreset(id) {
+  const p = allPresets().find((x) => x.id === id);
+  if (!p) return;
+  $('preset-dlg').close();
+  run({ op: 'add', label: p.label, amount: p.amount, unit: p.unit });
+}
+$('t-presets').addEventListener('click', () => {
+  $('preset-q').value = '';
+  $('preset-dlg').showModal();
+  renderPresets();
+  $('preset-q').focus();
+});
+$('preset-close').addEventListener('click', () => $('preset-dlg').close());
+$('preset-dlg').addEventListener('click', (ev) => { if (ev.target === $('preset-dlg')) $('preset-dlg').close(); }); // the backdrop
+$('preset-q').addEventListener('input', renderPresets);
+$('preset-q').addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  const first = shownPresets()[0];
+  if (first) startPreset(first.id);
+});
 
 $('t-unit').innerHTML = Object.keys(TIMER_UNITS).map((u) => `<option value="${u}"${u === 'turn' ? ' selected' : ''}>${TIMER_UNIT_LABELS[u]}</option>`).join('');
 const form = () => ({ label: $('t-label').value.trim(), amount: Number($('t-amount').value), unit: $('t-unit').value });
@@ -98,15 +133,16 @@ $('t-add').addEventListener('click', async () => {
   if (r && !r.error) $('t-label').value = '';
 });
 $('t-label').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('t-add').click(); } });
-$('t-preset').addEventListener('click', () => run({ op: 'preset-save', ...form() }));
+$('t-preset').addEventListener('click', async () => {
+  const r = await run({ op: 'preset-save', ...form() });
+  if (r && !r.error) say(`Saved "${form().label}" as a preset.`);
+});
 $('clear-done').addEventListener('click', () => run({ op: 'clear-done' }));
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-preset], [data-unpreset], [data-extend], [data-remove], [data-holder]');
   if (!b) return;
-  if (b.dataset.preset) {
-    const p = (S.presets ?? TIMER_PRESETS).find((x) => x.id === b.dataset.preset);
-    if (p) run({ op: 'add', label: p.label, amount: p.amount, unit: p.unit });
-  } else if (b.dataset.unpreset) run({ op: 'preset-remove', id: b.dataset.unpreset });
+  if (b.dataset.preset) startPreset(b.dataset.preset);
+  else if (b.dataset.unpreset) run({ op: 'preset-remove', id: b.dataset.unpreset });
   else if (b.dataset.extend) run({ op: 'extend', id: b.dataset.extend, amount: 1, unit: 'turn' });
   else if (b.dataset.remove) run({ op: 'remove', id: b.dataset.remove });
   else if (b.dataset.holder) tavern.sheet.open(b.dataset.holder).catch(() => undefined);

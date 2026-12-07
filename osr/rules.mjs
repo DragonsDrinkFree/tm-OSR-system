@@ -1399,9 +1399,9 @@ tavern.hooks.on('clock.changed', ({ crossed, partyId, reason }) => {
 // "The patrol is back in 3 turns": not effects (core times those), so kept here, by party, in the
 // store's `timers` area as `{ id, label, endsAt, started, done? }`. The clock reaching one marks it
 // done and logs it to the session (GMs read logs; a card would tell the players). Moving the clock
-// back past one starts it again. Presets (`timerPresets`) are the Tracker's quick buttons.
+// back past one starts it again. Presets (`timerPresets`) are the Tracker's saved timers, chosen from its Presets dialog.
 const TIMERS_MAX = 50;
-const PRESETS_MAX = 30;
+const PRESETS_MAX = 200;
 const allTimers = () => { const v = tavern.store.get('timers'); return v && typeof v === 'object' ? v : {}; };
 const timersOf = (key) => (Array.isArray(allTimers()[key]) ? allTimers()[key] : []);
 const saveTimers = (key, list) => tavern.store.set('timers', { ...allTimers(), [key]: list });

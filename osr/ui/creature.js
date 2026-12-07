@@ -182,9 +182,10 @@ function notesTab() {
 function effectsTab() {
   const effects = S.doc.effects ?? [];
   const own = (e) => e.source?.kind === 'actor' || e.source?.id === S.doc.id;
-  const row = (e) => `<li class="effect-row" data-effect-id="${esc(e.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
+  const row = (e) => `<li class="effect-row" data-effect-id="${esc(e.id)}" data-parent-id="${esc(e.source?.id ?? S.doc.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
     <span class="effect-source">${esc(own(e) ? '' : e.source?.name ?? '')}</span><span class="effect-duration">${esc((e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', '))}</span>
-    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>` : ''}</li>`;
+    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>`
+      : ed() && e.source?.kind === 'item' ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit it on ${esc(e.source.name)}">${icon('edit')}</a></span>` : ''}</li>`;
   return tab('effects', `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Active</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
     <ul class="effects-list">${effects.map(row).join('') || '<li class="effect-empty empty-hint">No effects apply.</li>'}</ul></div></div>`);
 }
@@ -245,7 +246,8 @@ const ACTIONS = {
     if (it && await tavern.ui.confirm(`Delete **${it.name}**?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
   },
   effectCreate: (el, e) => guard(tavern.ui.editEffect(S.doc.id, undefined, at(e))),
-  effectEdit: (el, e) => guard(tavern.ui.editEffect(S.doc.id, el.closest('[data-effect-id]')?.dataset.effectId, at(e))),
+  // Its own effect, or one on an item it holds (passed on to it), in core's editor (TM ADR 0130).
+  effectEdit: (el, e) => { const r = el.closest('[data-effect-id]'); guard(tavern.ui.editEffect(r?.dataset.parentId || S.doc.id, r?.dataset.effectId, at(e))); },
   effectDelete: async (el) => {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
