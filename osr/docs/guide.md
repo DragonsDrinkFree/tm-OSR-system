@@ -320,7 +320,8 @@ token: **Following** picks which. For the cell the token stands in it shows:
 
 **Add a note here** writes to the session being played (the party's Active session, else its next
 in Prep), tagged `location/<map>/<place>`, so it's also in the Sessions tab's log under that tag.
-With more than one place there (a room in a hex), pick which it's about. Notes are kept by the map,
+With more than one place there (a room in a hex), each Journal link layer gets a tab under
+Terrain and Status, and the note goes to the open tab's place. Notes are kept by the map,
 layer and place, not their names, so renaming a map or a room keeps them. A map with a grid but no
 Journal link layer keeps notes on its cells. With no session in Prep or Active, the note has
 nowhere to go: start one first.

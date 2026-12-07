@@ -2,7 +2,8 @@
 // known there. It follows the party's token (or, while the party is split, a member's token the GM
 // picks), and for the cell it stands in shows:
 // - every Journal link layer's place there (a hex "1205", a room "Room 3"), top layer first, with the
-//   note each is linked to, and Link / Unlink / New note;
+//   note each is linked to, and Link / Unlink / New note; several places at one spot are tabs, one
+//   per layer, and a note added goes to the open tab's place;
 // - the cell's terrain and the party's exploration status, each changeable here;
 // - the notes kept on each place: session log entries with the place's ref (shared/console.js
 //   `placeRef`), found again across every session with `sessions.searchLog`, newest first.
@@ -23,6 +24,7 @@ const S = {
   bodies: {}, // link → rendered HTML of the linked note
   sessions: new Map(), // session id → session (for its name and party)
   partyNames: new Map(),
+  tab: '', // the place key whose tab is open (several Journal link layers at one spot)
   linking: null, // the place key whose Link a note… search is open
   query: '', // what's typed in it, kept across redraws
   sig: '',
@@ -136,8 +138,13 @@ async function render() {
     $('status').innerHTML = ss.map((s) => `<option value="${esc(s.id)}"${at.exploration?.status?.id === s.id ? ' selected' : ''}>${esc(s.label ?? s.name)}</option>`).join('');
   }
 
+  // Several places here (a hex on one Journal link layer, a room on another): one tab each, by layer.
+  if (!S.places.some((p) => p.key === S.tab)) S.tab = S.places[0].key;
+  const tabbed = S.places.length > 1;
+  const tabs = tabbed
+    ? `<nav class="tabs loc-tabs" role="tablist">${S.places.map((p) => `<button type="button" role="tab" data-op="tab" data-key="${esc(p.key)}" aria-selected="${p.key === S.tab}" title="${esc(`${p.layerName}: ${p.name}`)}">${esc(p.layerName)}</button>`).join('')}</nav>` : '';
   const sections = [];
-  for (const p of S.places) {
+  for (const p of S.places.filter((x) => x.key === S.tab)) {
     const notes = S.notes[p.key] ?? [];
     const items = (await Promise.all(notes.map(noteItem))).join('');
     const canLink = p.mode !== 'cell';
@@ -148,19 +155,17 @@ async function render() {
     const search = S.linking === p.key
       ? `<div class="loc-search"><input type="search" data-search="${esc(p.key)}" placeholder="Find a note by name" /><ul class="loc-results" data-results="${esc(p.key)}"></ul></div>` : '';
     const body = p.link ? `<details class="loc-linked" open><summary>${esc(p.linkName || 'Linked note')}</summary><div class="loc-body">${S.bodies[p.link] ?? ''}</div></details>` : '';
-    sections.push(`<section class="loc-place">
+    sections.push(`<section class="loc-place${tabbed ? ' tabbed' : ''}" role="${tabbed ? 'tabpanel' : 'region'}">
       <div class="loc-head"><h2>${esc(p.layerName)}: ${esc(p.name)}</h2><span class="loc-btns">${linkBtns}</span></div>
       ${search}${body}
       <h3>Notes here <span class="muted">(${notes.length})</span></h3>
       ${items ? `<ul class="loc-notes">${items}</ul>` : '<p class="note">None yet. Notes added below are kept in the session log and come back here whenever the party returns.</p>'}
     </section>`);
   }
-  $('places').innerHTML = sections.join('');
-  const pick = $('note-place');
-  const was = pick.value;
-  pick.innerHTML = S.places.map((p) => `<option value="${esc(p.key)}">${esc(`${p.layerName}: ${p.name}`)}</option>`).join('');
-  if (S.places.some((p) => p.key === was)) pick.value = was;
-  pick.hidden = S.places.length < 2;
+  $('places').innerHTML = tabs + sections.join('');
+  // A note goes to the open tab's place.
+  const cur = S.places.find((p) => p.key === S.tab);
+  $('note-head').textContent = tabbed && cur ? `Add a note to ${cur.layerName}: ${cur.name}` : 'Add a note here';
   $('note-hint').textContent = S.places.length ? '' : 'There is no place here to keep notes on.';
   $('note-add').disabled = !S.places.length;
   const box = document.querySelector('[data-search]');
@@ -192,6 +197,7 @@ document.addEventListener('click', async (ev) => {
   const p = S.places.find((x) => x.key === b.dataset.key);
   if (!p) return;
   const op = b.dataset.op;
+  if (op === 'tab') { if (S.tab !== p.key) { S.tab = p.key; S.linking = null; S.query = ''; render(); } return; }
   if (op === 'open') return guard(p.link.startsWith('archive:') ? tavern.sheet.openLink(p.link) : tavern.sheet.open(p.link));
   if (op === 'link') { S.linking = S.linking === p.key ? null : p.key; S.query = ''; return render(); }
   if (op === 'pick') return linkPlace(p, b.dataset.note);
@@ -225,7 +231,7 @@ $('status').addEventListener('change', async () => {
 // ---- notes ----
 async function addNote() {
   const text = $('note-text').value.trim();
-  const p = S.places.find((x) => x.key === $('note-place').value) ?? S.places[0];
+  const p = S.places.find((x) => x.key === S.tab) ?? S.places[0];
   if (!text || !p) return;
   $('note-add').disabled = true;
   const entry = await guard(tavern.sessions.addLog({ message: text, tags: [placeTag(S.map?.name, p.name)], ref: p.key, partyId: S.party?.id }));

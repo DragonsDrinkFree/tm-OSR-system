@@ -12,6 +12,8 @@ h3 { margin: var(--space-3, 12px) 0 var(--space-1, 4px); font-size: var(--font-s
 #location h1 { margin-top: var(--space-2, 8px); }
 .loc-ground select { min-width: 10em; }
 .loc-place { border-top: 1px solid var(--border); margin-top: var(--space-3, 12px); padding-top: var(--space-1, 4px); }
+.loc-tabs { margin: var(--space-3, 12px) 0 0; flex-wrap: wrap; }
+.loc-place.tabbed { border-top: 0; margin-top: 0; }
 .loc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .loc-head h2 { margin: var(--space-2, 8px) 0; }
 .loc-btns { display: inline-flex; gap: 4px; }
