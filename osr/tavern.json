@@ -759,6 +759,7 @@
     }
   },
   "consoleLabel": "Campaign",
+  "consoleStyles": "ui/console-head.css",
   "ui": [
     {
       "id": "character",

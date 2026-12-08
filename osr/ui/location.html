@@ -15,10 +15,12 @@
       </div>
       <p class="muted" id="empty" hidden></p>
       <div id="here" hidden>
-        <h1 id="place-title"></h1>
         <div class="row loc-ground">
-          <label id="terrain-field" hidden>Terrain <select id="terrain"></select></label>
-          <label id="status-field" hidden>Status <select id="status"></select></label>
+          <h1 id="place-title"></h1>
+          <span class="loc-ground-fields">
+            <span id="terrain-field" hidden>Terrain <strong id="terrain"></strong></span>
+            <label id="status-field" hidden>Status <select id="status"></select></label>
+          </span>
         </div>
         <div id="places"></div>
         <h2 id="note-head">Add a note here</h2>

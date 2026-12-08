@@ -1,0 +1,12 @@
+/* The Campaign window's shared header (manifest consoleStyles; TM ADR 0174, F81): scoped to the
+   header row, so :scope is the row. OSR drops the clock text and tightens the row. */
+[data-part='clock'] {
+  display: none;
+}
+:scope {
+  padding-block: var(--space-1, 4px);
+}
+[data-part='party-select'] {
+  /* As the step buttons' (core's .consoleSteps button), so the row lines up. */
+  padding-block: var(--space-1, 4px);
+}

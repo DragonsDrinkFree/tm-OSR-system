@@ -310,11 +310,16 @@ token: **Following** picks which. For the cell the token stands in it shows:
 - **The place's name:** the hex's number ("1205"), and every Journal link layer's place there, top
   layer first: a hex map's cell, a dungeon's painted room, or both on a map with both. Overland and
   dungeon maps aren't told apart; a map gives whatever layers it has.
-- **Terrain** and the party's exploration **Status**, when the map has those layers. Change either
-  here, as the Terrain and Exploration tools would.
+- **Terrain** and the party's exploration **Status**, when the map has those layers, on the same
+  line as the place's name. Terrain is shown (paint it with the Terrain tool); Status can be changed
+  here, as the Exploration tool would.
 - **The note linked** to each place, shown in full, with **Open ↗**, **Relink…** and **Unlink**.
   An unlinked place offers **Link a note…** (a search by name) and **New note** (named for the
-  place, linked, and opened).
+  place, linked, and opened). When the layer has a tome (its **Notes from**), the search looks in
+  that tome's pages first, with **Search all notes** for everything else, and **New note** becomes
+  **New page**, a page of that tome. An archived tome stays in its archive: its pages are linked
+  where they're kept and read while shown. No new page is offered for it, since archives are
+  written in the Archives tool. Searching all notes finds archived notes as well as the campaign's.
 - **Notes here:** what's been noted at the place, from every session, newest first, with how long
   ago in game time and which session (and party, if not this one).
 
