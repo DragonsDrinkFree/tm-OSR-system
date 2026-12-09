@@ -360,9 +360,9 @@
       },
       {
         "id": "creature-missile",
-        "label": "Missile attacks",
+        "label": "Missile attack",
         "icon": "🏹",
-        "hint": "Uses your action this round.",
+        "hint": "One attack of its routine; the last one uses its action this round.",
         "phases": [
           "missile"
         ],
@@ -376,7 +376,7 @@
         "id": "creature-melee",
         "label": "Attack",
         "icon": "⚔",
-        "hint": "Uses your action this round.",
+        "hint": "One attack of its routine; the last one uses its action this round.",
         "phases": [
           "melee"
         ],
@@ -704,6 +704,9 @@
     "ui.sheet:core.party",
     "ui.session:xp",
     "hooks.on:clock.changed",
+    "hooks.on:combat.started",
+    "hooks.on:combat.ended",
+    "hooks.on:combat.roundStarted",
     "hooks.on:document.created",
     "hooks.on:document.deleted",
     "hooks.on:document.updated",
@@ -712,6 +715,7 @@
     "hooks.before:token.create",
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
+    "hooks.before:combat.use",
     "hooks.before:party.modes",
     "hooks.before:party.split",
     "documents.write:osr.coins",
@@ -1711,7 +1715,7 @@
             {
               "key": "numAttacks",
               "type": "number",
-              "label": "Number",
+              "label": "Per round",
               "integer": true,
               "min": 1,
               "default": 1
@@ -1758,7 +1762,8 @@
                   "label": "Other"
                 }
               ],
-              "default": "attack"
+              "default": "attack",
+              "hint": "Older creatures' Breath, Spell and Other rows roll only their damage; new ones are special abilities"
             },
             {
               "key": "rangeShort",
@@ -1788,7 +1793,8 @@
               "key": "attackGroup",
               "type": "text",
               "label": "Group",
-              "max": 40
+              "max": 40,
+              "hint": "Attacks in the same group are one routine, made together each round; blank: a standalone attack. On the sheet, drag an attack into or out of a group"
             }
           ]
         },
@@ -1808,6 +1814,80 @@
               "key": "description",
               "type": "markdown",
               "label": "Description"
+            },
+            {
+              "key": "usesMax",
+              "type": "number",
+              "label": "Uses",
+              "integer": true,
+              "min": 0,
+              "max": 99,
+              "default": 0,
+              "hint": "How many times it can be used each period (0: unlimited)"
+            },
+            {
+              "key": "usesUsed",
+              "type": "number",
+              "label": "Uses spent",
+              "integer": true,
+              "min": 0,
+              "max": 99,
+              "default": 0
+            },
+            {
+              "key": "usesPeriod",
+              "type": "select",
+              "label": "Uses per",
+              "options": [
+                {
+                  "value": "round",
+                  "label": "Round"
+                },
+                {
+                  "value": "encounter",
+                  "label": "Encounter"
+                },
+                {
+                  "value": "day",
+                  "label": "Day"
+                },
+                {
+                  "value": "week",
+                  "label": "Week"
+                },
+                {
+                  "value": "month",
+                  "label": "Month"
+                },
+                {
+                  "value": "recharge",
+                  "label": "Recharge"
+                }
+              ],
+              "default": "day"
+            },
+            {
+              "key": "rechargeRounds",
+              "type": "number",
+              "label": "Recharge after (rounds)",
+              "integer": true,
+              "min": 1,
+              "max": 99,
+              "default": 2
+            },
+            {
+              "key": "usedCombat",
+              "type": "text",
+              "label": "Last used in combat",
+              "max": 80
+            },
+            {
+              "key": "usedRound",
+              "type": "number",
+              "label": "Last used in round",
+              "integer": true,
+              "min": 0,
+              "default": 0
             }
           ]
         },
@@ -1861,6 +1941,68 @@
           "integer": true,
           "min": 0,
           "default": 0
+        },
+        {
+          "key": "weaponAttack",
+          "type": "number",
+          "label": "Weapon attack bonus",
+          "integer": true,
+          "min": -20,
+          "max": 30,
+          "default": 0,
+          "hint": "Added to the attack roll of every readied weapon it uses"
+        },
+        {
+          "key": "weaponGroups",
+          "type": "json",
+          "label": "Weapons' attack groups",
+          "max": 4000,
+          "hint": "Which attack group each readied weapon is in, by weapon id"
+        },
+        {
+          "key": "weaponAttacks",
+          "type": "json",
+          "label": "Weapons' attacks per round",
+          "max": 4000,
+          "hint": "How many times a round each readied weapon attacks, by weapon id (1 when unset)"
+        },
+        {
+          "key": "attacksUsed",
+          "type": "json",
+          "label": "Attacks made this round",
+          "max": 4000,
+          "hint": "By attack (a<row>, w:<weapon id>); cleared as each round starts"
+        },
+        {
+          "key": "spellRefresh",
+          "type": "select",
+          "label": "Spells' casts come back each",
+          "options": [
+            {
+              "value": "encounter",
+              "label": "Encounter"
+            },
+            {
+              "value": "day",
+              "label": "Day"
+            },
+            {
+              "value": "week",
+              "label": "Week"
+            },
+            {
+              "value": "month",
+              "label": "Month"
+            }
+          ],
+          "default": "day"
+        },
+        {
+          "key": "spellsUsed",
+          "type": "json",
+          "label": "Spell casts spent",
+          "max": 4000,
+          "hint": "Casts spent of each spell it holds, by spell id"
         },
         {
           "key": "movement",
@@ -4935,6 +5077,16 @@
           "integer": true,
           "min": 1,
           "default": 1
+        },
+        {
+          "key": "casts",
+          "type": "number",
+          "label": "Casts (creature)",
+          "integer": true,
+          "min": 0,
+          "max": 99,
+          "default": 1,
+          "hint": "Casts a period when a creature holds it (its sheet's # column; the creature's Spells refresh sets the period)"
         },
         {
           "key": "castingTimeValue",

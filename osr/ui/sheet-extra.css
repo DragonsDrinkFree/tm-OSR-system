@@ -161,6 +161,27 @@
 .wr-creature .cr-held .container-load.cr-over { color: var(--wr-failure); }
 .wr-creature .cr-weight { min-width: 2.5rem; text-align: right; color: var(--wr-text-dim); font-size: 0.8rem; }
 .wr-creature .encumbrance-bars { margin: 0.3rem 0 0.4rem; }
+.wr-creature .cr-state { cursor: pointer; width: 1rem; text-align: center; color: var(--wr-text-dim); }
+.wr-creature .cr-state.is-readied { color: var(--wr-gold-bright); }
+.wr-creature .cr-state:hover { color: var(--wr-gold-bright); }
+/* readied weapons and held spells on the Combat tab */
+.wr-creature .cr-inline-field { display: flex; align-items: center; gap: 0.3rem; margin: 0.2rem 0 0.3rem; font-size: 0.75rem; color: var(--wr-text-dim); text-transform: none; letter-spacing: 0; }
+.wr-creature .cr-inline-field input { width: 3.2rem; }
+.wr-creature .cr-weapon-modes { margin-left: auto; display: flex; gap: 0.35rem; flex: none; }
+.wr-creature .cr-weapon-mode { display: inline-flex; align-items: baseline; gap: 0.25rem; cursor: pointer; padding: 0.05rem 0.4rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 60%, transparent); border-radius: 3px; font-size: 0.8rem; color: var(--wr-gold); white-space: nowrap; }
+.wr-creature .cr-weapon-mode:hover { color: var(--wr-gold-bright); border-color: var(--wr-gold); }
+.wr-creature .cr-weapon-mode small { color: var(--wr-text-dim); font-size: 0.72rem; }
+.wr-creature .cr-spells { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.wr-creature .cr-spells th { text-align: left; font-size: 0.72rem; font-weight: normal; color: var(--wr-gold); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.3rem; }
+.wr-creature .cr-spells td { padding: 0.15rem 0.3rem; border-top: 1px solid color-mix(in srgb, var(--wr-bronze) 25%, transparent); vertical-align: middle; }
+.wr-creature .cr-spell-level, .wr-creature .cr-spell-casts { width: 3rem; text-align: center; }
+.wr-creature .cr-spell-casts input { width: 3rem; text-align: center; }
+.wr-creature .cr-spell-name { display: flex; align-items: center; gap: 0.4rem; }
+.wr-creature .cr-spell-name .contained-name { cursor: pointer; }
+.wr-creature .cr-spell-where { margin-left: auto; font-size: 0.72rem; color: var(--wr-text-dim); }
+.wr-creature .cr-spell-cast, .wr-creature .cr-spell-remove { width: 1%; white-space: nowrap; }
+.wr-creature .cr-spell-cast .is-spent { opacity: 0.45; }
+.wr-creature .cr-spell-remove .row-remove { cursor: pointer; }
 /* the vehicle sheet borrows the creature sheet's look */
 .wr-vehicle .cr-stat .stat-value small { font-size: 0.7rem; font-weight: normal; color: var(--wr-text-dim); }
 .wr-vehicle .cr-over { color: var(--wr-danger, #c0392b); font-weight: bold; }
@@ -672,3 +693,33 @@
 .wr .effect-row.is-inactive .effect-name { color: var(--wr-text-dim); }
 .wr .effect-why { flex: 0 1 auto; font-size: 0.7rem; font-style: italic; color: var(--wr-bronze); }
 .wr-actor .effect-row .effect-controls { align-items: center; }
+/* creature attack groups (routines) and limited uses */
+.wr-creature .cr-routine-controls, .wr-creature .cr-add-links { display: inline-flex; gap: 0.5rem; align-items: center; text-transform: none; letter-spacing: 0; }
+.wr-creature .cr-add-links { margin-left: auto; margin-right: 0.4rem; }
+.wr-creature .cr-per-round { color: var(--wr-gold); font-weight: bold; }
+.wr-creature .cr-uses { flex: none; font-size: 0.75rem; padding: 0 0.35rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 50%, transparent); border-radius: 3px; color: var(--wr-gold); white-space: nowrap; }
+.wr-creature .cr-uses.is-spent { color: var(--wr-failure); border-color: color-mix(in srgb, var(--wr-failure) 60%, transparent); }
+.wr-creature .cr-uses-reset { margin-left: 0.3rem; cursor: pointer; color: var(--wr-text-dim); }
+.wr-creature .cr-uses-reset:hover { color: var(--wr-gold-bright); }
+.wr-creature .ability-use-trigger.is-spent { opacity: 0.5; }
+/* attacks drag into and out of groups; weapons among them; special abilities' Use; spells' refresh */
+.wr-creature .cr-routine-zone { border: 1px dashed transparent; border-radius: 4px; padding: 0 0.2rem; }
+.wr-creature .cr-routine-zone.is-drop { border-color: var(--wr-gold); background: color-mix(in srgb, var(--wr-gold) 8%, transparent); }
+.wr-creature .cr-attack[draggable="true"] { cursor: grab; }
+.wr-creature .cr-attack.is-dragging { opacity: 0.4; }
+.wr-creature .cr-grip { flex: none; color: var(--wr-text-dim); font-size: 0.7rem; letter-spacing: -0.1em; cursor: grab; }
+.wr-creature .cr-weapon .ability-title { cursor: pointer; }
+.wr-creature .cr-special-head { display: flex; align-items: center; gap: 0.5rem; }
+.wr-creature .cr-spell-refresh { display: flex; align-items: center; gap: 0.6rem; }
+.wr-creature .cr-spell-refresh .cr-inline-field select { width: auto; }
+.wr-creature .cr-spell-left { width: 3rem; text-align: center; color: var(--wr-gold); }
+.wr-creature .cr-spell-left.is-spent { color: var(--wr-failure); }
+/* an attack group (routine) as a card: framed and shaded, so its attacks read as one */
+.wr-creature .cr-routine-zone.is-group { border: 1px solid color-mix(in srgb, var(--wr-bronze) 60%, transparent); background: color-mix(in srgb, var(--wr-bronze) 9%, var(--wr-bg-raised)); padding: 0.1rem 0.45rem 0.2rem; margin: 0.4rem 0; }
+.wr-creature .cr-routine-zone.is-group > .cr-routine { margin-top: 0.15rem; padding-bottom: 0.15rem; border-bottom: 1px solid color-mix(in srgb, var(--wr-bronze) 30%, transparent); }
+.wr-creature .cr-routine-zone.is-group.is-drop { border-color: var(--wr-gold); background: color-mix(in srgb, var(--wr-gold) 14%, var(--wr-bg-raised)); }
+/* attacks left this round, and a weapon's per round */
+.wr-creature .cr-left { flex: none; min-width: 2.2rem; text-align: center; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, var(--wr-bronze) 50%, transparent); border-radius: 3px; color: var(--wr-gold); }
+.wr-creature .cr-left.is-spent { color: var(--wr-failure); border-color: color-mix(in srgb, var(--wr-failure) 60%, transparent); }
+.wr-creature .cr-weapon-mode.is-spent { opacity: 0.45; }
+.wr-creature .cr-weapon-name { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; color: var(--wr-gold); }

@@ -18,6 +18,10 @@ import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js'
 import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
 import { speedsOf } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
+import {
+  routinesOf, usesOf as attackUsesOf, usesLabel as attackUsesLabel, useRows, refreshCreatureData, spellCasts, spellPeriodOf, SPELL_PERIODS,
+  attackKey, attacksLeft, startedRoutine, routineLeft, weaponSettings,
+} from './shared/creature-attacks.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
@@ -518,11 +522,27 @@ tavern.hooks.before('party.split', (p) => {
 });
 
 // ---- weapons ----
+// A character's weapon, or a creature's readied one (its sheet's Weapons, the combat toolbar's).
+// A creature has no ability scores, class attack or bonus pools: its Weapon attack bonus stands in
+// for them, and missile weapons fire the first ammunition it holds that fits, unless one is chosen.
+const weaponActorOf = (ctx) => {
+  const doc = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
+  return doc?.type === 'osr.creature' ? doc : charOf(ctx);
+};
+/** Ammunition an actor holds (anywhere) that fits a weapon and isn't spent. */
+function fittingAmmo(actorId, weapon) {
+  const slug = normalizeSlug(weapon.data.missile?.weaponId || weapon.name);
+  return heldDocs(actorId, 'osr.ammunition').filter((a) => (Number(a.data.quantity) || 0) > 0 && (a.data.weaponDamages ?? []).some((r) => normalizeSlug(r.weaponId) === slug));
+}
+
 function weaponAction(ctx) {
-  const actor = charOf(ctx);
+  const actor = weaponActorOf(ctx);
+  const creature = actor.type === 'osr.creature';
   const weapon = heldDoc(ctx.args.itemId);
   const w = weapon.data;
   if (weapon.type !== 'osr.weapon') return { error: 'Not a weapon.' };
+  if (creature && weapon.parentId !== actor.id) return { error: `${actor.name} doesn't carry ${weapon.name}.` };
+  if (creature && (w.state ?? 'carried') !== 'readied') return { error: `${weapon.name} isn't readied.` };
   const modes = WEAPON_MODES.filter((m) => w.qualities?.[m]);
   if (!modes.length) return { error: `${weapon.name} has no attack mode (Melee, Thrown or Missile).` };
   if ((Number(w.quantity) || 0) <= 0) return { error: `No ${weapon.name} left.` };
@@ -534,24 +554,32 @@ function weaponAction(ctx) {
   let ammo = null;
   let ammoRow = null;
   if (mode === 'missile') {
-    const ammoId = quick ? w.selectedAmmo : ctx.args.ammoId || w.selectedAmmo;
-    if (!ammoId) return { error: `Choose ammunition for ${weapon.name}.` };
+    let ammoId = quick ? w.selectedAmmo : ctx.args.ammoId || w.selectedAmmo;
+    if (creature && !fittingAmmo(actor.id, weapon).some((a) => a.id === ammoId)) ammoId = fittingAmmo(actor.id, weapon)[0]?.id;
+    if (!ammoId) return { error: creature ? `${actor.name} has no ammunition for ${weapon.name}.` : `Choose ammunition for ${weapon.name}.` };
     ammo = heldDoc(ammoId);
     ammoRow = (ammo.data.weaponDamages ?? []).find((r) => normalizeSlug(r.weaponId) === weaponSlug);
     if (ammo.type !== 'osr.ammunition' || !ammoRow) return { error: `${ammo.name} doesn't fit ${weapon.name}.` };
     if ((Number(ammo.data.quantity) || 0) <= 0) return { error: `No ${ammo.name} left.` };
   }
 
-  const ab = actor.derived.abilities;
+  const ab = creature ? null : actor.derived.abilities;
   const isMelee = mode === 'melee';
   const abilityKey = isMelee ? 'str' : 'dex';
-  const abilityMod = ab[abilityKey].mod;
+  const abilityMod = creature ? 0 : ab[abilityKey].mod;
   const ammoAttack = Number(ammo?.data.attackBonus) || 0;
   const footer = [];
   let attack = abilityMod + (Number(w.attackBonus) || 0) + ammoAttack + modifier;
   // The class's attack bonus and the character's Melee / Missile bonuses apply to every attack;
   // a quick attack (the sheet's Attack) only leaves out the modifier and picks the selected ammunition.
-  {
+  // A creature's attack bonus with this weapon (its row's), else its Weapon attack bonus.
+  const own = creature ? weaponSettings(actor.data.weaponAttacks, weapon.id) : null;
+  if (creature) {
+    const base = own.bonus ?? (Number(actor.data.weaponAttack) || 0);
+    attack += base;
+    if (base) footer.push(`Attack ${signed(base)}`);
+    if (modifier) footer.push(`Modifier ${signed(modifier)}`);
+  } else {
     const pool = isMelee ? Number(actor.data.bonuses?.attackMelee) || 0 : Number(actor.data.bonuses?.attackMissile) || 0;
     const classAttack = actor.derived.attack?.value ?? 0;
     attack += classAttack + pool;
@@ -567,9 +595,9 @@ function weaponAction(ctx) {
   const damage = mode === 'melee' ? w.melee?.damage : mode === 'thrown' ? w.thrown?.damage : ammoRow?.damage;
   // The character's Damage bonus applies to every weapon; Melee / Missile damage by the same split
   // as the attack pools (a thrown weapon is a missile).
-  const dmgAll = Number(actor.data.bonuses?.damage) || 0;
-  const dmgPool = isMelee ? Number(actor.data.bonuses?.damageMelee) || 0 : Number(actor.data.bonuses?.damageMissile) || 0;
-  const flat = (Number(w.damageBonus) || 0) + (Number(ammo?.data.damageBonus) || 0) + (mode === 'missile' ? 0 : ab.str.mod) + dmgAll + dmgPool;
+  const dmgAll = creature ? 0 : Number(actor.data.bonuses?.damage) || 0;
+  const dmgPool = creature ? 0 : isMelee ? Number(actor.data.bonuses?.damageMelee) || 0 : Number(actor.data.bonuses?.damageMissile) || 0;
+  const flat = (Number(w.damageBonus) || 0) + (Number(ammo?.data.damageBonus) || 0) + (mode === 'missile' || creature ? 0 : ab.str.mod) + dmgAll + dmgPool;
   if (damage && dmgAll) footer.push(`Damage ${signed(dmgAll)}`);
   if (damage && dmgPool) footer.push(`${WEAPON_QUALITIES[mode]} damage ${signed(dmgPool)}`);
   const rolls = [{ formula: attack ? `${die()} + ${attack}` : die(), label: 'Attack' }];
@@ -588,7 +616,8 @@ function weaponAction(ctx) {
   // Apply buttons (as @damage's), which hit the presser's targets when pressed.
   const { targets, refs } = currentTargets(ctx);
   const result = rolledCard({
-    title: weapon.name, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}`, rows: footerRows(footer),
+    title: `${weapon.name}${creature && typeof ctx.args.nth === 'string' ? ctx.args.nth.slice(0, 12) : ''}`, subtitle: `${actor.name} · ${WEAPON_QUALITIES[mode]}`,
+    rows: [...(own?.effect ? [{ label: 'Effect', value: own.effect }] : []), ...footerRows(footer)],
     ...(refs.length ? { targets: refs } : {}),
   }, rolls);
   if (targets.length) markHits(result.messageId, targets, result.totals[0]);
@@ -1320,6 +1349,7 @@ tavern.hooks.on('document.deleted', ({ doc }) => {
 // everything full says nothing.
 function refreshActor(actorId, period) {
   const actor = tavern.documents.get(actorId);
+  if (actor?.type === 'osr.creature') return refreshCreature(actor, { periods: [period] });
   if (!actor || actor.type !== 'osr.character') return 0;
   const derived = actor.derived ?? {};
   let changed = 0;
@@ -1382,6 +1412,26 @@ function refreshActor(actorId, period) {
   return changed;
 }
 
+/** A creature's special abilities' uses and spells' casts back for what passed (shared/creature-attacks.js): 1 if any came back. */
+function refreshCreature(actor, passed) {
+  const changes = refreshCreatureData(actor?.data, passed);
+  if (!changes) return 0;
+  tavern.documents.update(actor.id, Object.entries(changes).map(([path, value]) => ({ op: 'set', path, value })));
+  return 1;
+}
+
+// A creature's Round and Recharge uses come back as rounds start; Encounter ones (and any left
+// spent from the last fight, and spells cast by the encounter) as a combat starts or ends. Only
+// its combatants are read.
+function refreshCombatants(data, passed) {
+  const ids = [...new Set((data?.combatants ?? []).map((c) => c.actorId).filter(Boolean))].slice(0, 100);
+  if (!ids.length) return;
+  for (const a of tavern.documents.getMany(ids)) if (a?.type === 'osr.creature') refreshCreature(a, passed);
+}
+tavern.hooks.on('combat.roundStarted', ({ doc, data }) => refreshCombatants(data, { round: Number(data?.round) || 0, combatId: doc?.id }));
+tavern.hooks.on('combat.started', ({ data }) => refreshCombatants(data, { encounter: true }));
+tavern.hooks.on('combat.ended', ({ data }) => refreshCombatants(data, { encounter: true }));
+
 // When the game clock moves on (the clock menu's "A turn passes", a date chosen on the calendar,
 // @refresh), each refresh period it crossed restores what it restores. A party's own time being
 // loaded isn't time passing, and going back crosses nothing. With parties keeping their own time,
@@ -1389,17 +1439,27 @@ function refreshActor(actorId, period) {
 const CLOCK_PERIODS = Object.keys(REFRESH_PERIODS).filter((p) => p !== 'custom');
 tavern.hooks.on('clock.changed', ({ crossed, partyId, reason }) => {
   if (reason === 'party') return;
-  const periods = CLOCK_PERIODS.filter((p) => (crossed ?? []).some((c) => c.unit === p && c.count > 0));
-  if (!periods.length) return;
+  const crossedUnit = (p) => (crossed ?? []).some((c) => c.unit === p && c.count > 0);
+  const periods = CLOCK_PERIODS.filter(crossedUnit);
+  // Creatures' Day, Week and Month uses and spell casts (a month by the calendar).
+  const creaturePeriods = ['day', 'week', 'month'].filter(crossedUnit);
+  if (!periods.length && !creaturePeriods.length) return;
   const party = partyId ? tavern.parties.get(partyId) : null;
   const ids = party ? party.data.members ?? [] : tavern.documents.list({ type: 'osr.character' }).map((c) => c.id);
   let changed = 0;
   for (const id of ids) for (const p of periods) changed += refreshActor(id, p);
+  // Every creature's (they belong to no party), read in batches.
+  if (creaturePeriods.length) {
+    const cids = tavern.documents.list({ type: 'osr.creature' }).map((c) => c.id);
+    for (let i = 0; i < cids.length && i < 1000; i += 100) {
+      for (const a of tavern.documents.getMany(cids.slice(i, i + 100))) changed += a ? refreshCreature(a, { periods: creaturePeriods }) : 0;
+    }
+  }
   if (!changed) return;
   const when = tavern.clock.get()?.date?.text ?? '';
   tavern.chat.card({
     title: 'Time passes',
-    subtitle: `${party ? `${party.name}: ` : ''}${changed} thing${changed === 1 ? '' : 's'} refreshed (${periods.map((p) => REFRESH_PERIODS[p].toLowerCase()).join(', ')})${when ? `. ${when}` : ''}`,
+    subtitle: `${party ? `${party.name}: ` : ''}${changed} thing${changed === 1 ? '' : 's'} refreshed (${[...new Set([...periods, ...creaturePeriods])].map((p) => (REFRESH_PERIODS[p] ?? SPELL_PERIODS[p]).toLowerCase()).join(', ')})${when ? `. ${when}` : ''}`,
   });
 });
 
@@ -2138,8 +2198,13 @@ function combatWeaponMode(weapon, beatId) {
 }
 
 /** Why a weapon can't attack in a mode now ('' if it can): weaponAction's own checks, asked ahead. */
-function weaponProblem(weapon, mode) {
+function weaponProblem(weapon, mode, actor = null) {
   const w = weapon.data;
+  if (actor?.type === 'osr.creature') {
+    if ((w.state ?? 'carried') !== 'readied') return 'Carried: ready it first';
+    if ((Number(w.quantity) || 0) <= 0) return `No ${weapon.name} left`;
+    return mode === 'missile' && !fittingAmmo(actor.id, weapon).length ? 'No ammunition fits it' : '';
+  }
   // As the sheet: only a readied weapon attacks (the original's canRoll).
   if ((w.state ?? 'carried') !== 'readied') return 'Stowed: ready it first';
   if ((Number(w.quantity) || 0) <= 0) return `No ${weapon.name} left`;
@@ -2193,24 +2258,30 @@ function castOptions(actor, gm = false) {
   return [...best.values()].sort((a, b) => (Number(a.spell.data.level) || 1) - (Number(b.spell.data.level) || 1) || a.spell.name.localeCompare(b.spell.name));
 }
 
+/** A creature's readied weapons (on it, not in a container): two calls. */
+function readiedWeapons(actor) {
+  return heldDocs(actor.id, 'osr.weapon', 'held').filter((w) => w.data.state === 'readied');
+}
+
 /**
- * A creature's attack routines for a phase: its rows by Group (the same group is "and": Claw, Claw,
- * Bite; another is "or": or Breath; a blank group is one routine), ranged rows in Missile and the
- * rest in Melee. Each is `{ group, rows: [{ ...row, i }] }`.
+ * A creature's attack routines for a phase (shared/creature-attacks.js): its attack rows and readied
+ * weapons by Group (the same group is "and": Claw, Claw, Bite; another is "or"; no group is a
+ * standalone attack, a routine of its own), ranged rows in Missile and the rest in Melee, weapons by
+ * their modes; with no phase, everything. Each is `{ group, name, rows }`: attack rows `{ ...row, i }`,
+ * weapons `{ weaponId, weapon, attackName, attackGroup }`.
  */
-function creatureRoutines(actor, beatId) {
+function creatureRoutines(actor, beatId = null, weapons = []) {
   const ranged = (r) => (Number(r.rangeShort) || 0) > 0;
   const rows = (actor.data.attacks ?? []).map((r, i) => ({ ...r, i }))
-    .filter((r) => (beatId === 'missile' ? ranged(r) : beatId === 'melee' ? !ranged(r) : false));
-  const groups = new Map();
-  for (const r of rows) {
-    const g = String(r.attackGroup ?? '').trim();
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push(r);
+    .filter((r) => (!beatId ? true : beatId === 'missile' ? ranged(r) : beatId === 'melee' ? !ranged(r) : false));
+  const groups = actor.data.weaponGroups ?? {};
+  for (const w of weapons) {
+    const g = String(groups[w.id] ?? '').trim();
+    if (beatId && !combatWeaponMode(w, beatId)) continue;
+    rows.push({ weaponId: w.id, weapon: w, attackName: w.name, attackGroup: g });
   }
-  return [...groups].map(([group, rs]) => ({ group, rows: rs }));
+  return routinesOf(rows);
 }
-const routineLabel = (rows) => rows.map((r) => `${Math.max(1, Number(r.numAttacks) || 1) > 1 ? `${r.numAttacks}× ` : ''}${r.attackName || 'Attack'}`).join(', ');
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const feet = (n) => `${Math.round(Number(n) || 0)}′`;
@@ -2226,6 +2297,7 @@ tavern.hooks.before('combat.actions', (payload) => {
   const casting = (data.declarations?.[combatantId] ?? []).includes('cast');
   const out = [];
   let options = null;
+  let weapons = null;
   for (const a of payload.actions) {
     if (a.id === 'moved') {
       // Core shows the movement left beside it (`shows: movement`); the hint gives the speeds.
@@ -2237,14 +2309,24 @@ tavern.hooks.before('combat.actions', (payload) => {
           : `Encounter ${feet(s.encounter)}${s.running ? `, running ${feet(s.running)}` : ''} a round. Movement is free; this ends your Movement.`,
       });
     } else if (a.id === 'shoot' || a.id === 'attack') {
-      // Weapons: characters' only; each in the phase its modes suit.
+      // Weapons: characters' only (a creature's readied weapons are among its attacks, below);
+      // each in the phase its modes suit.
       const weapon = isCharacter && a.itemId ? tavern.documents.get(a.itemId) : null;
       const mode = weapon && weapon.data.state !== 'dropped' ? combatWeaponMode(weapon, beatId) : null;
       if (!mode) continue;
-      const why = weaponProblem(weapon, mode);
+      const why = weaponProblem(weapon, mode, actor);
       out.push({ ...a, hint: `${weapon.name}: ${WEAPON_QUALITIES[mode]}. Uses your action this round.`, ...(why && !a.disabled ? { disabled: why } : {}) });
     } else if (a.id === 'cast') {
-      // Core offers every spell held (books included); keep those a casting could cast now.
+      // Core offers every spell held (books included); keep those a casting could cast now. A
+      // creature casts any spell it holds, while it has casts of it left.
+      if (actor.type === 'osr.creature' && a.itemId) {
+        const spell = tavern.documents.get(a.itemId);
+        if (spell?.type !== 'osr.spell') continue;
+        const level = Math.min(9, Math.max(1, Math.trunc(Number(spell.data.level)) || 1));
+        const { left } = spellCasts(spell, actor.data.spellsUsed);
+        out.push({ ...a, group: `spells-${level}`, hint: `Level ${level}. ${left} cast${left === 1 ? '' : 's'} left. Uses its action this round.`, ...(a.disabled || left > 0 ? {} : { disabled: 'No casts left' }) });
+        continue;
+      }
       if (!isCharacter) continue;
       options ??= new Map(castOptions(actor, gm).map((o) => [o.spell.id, o]));
       const o = options.get(a.itemId);
@@ -2257,15 +2339,43 @@ tavern.hooks.before('combat.actions', (payload) => {
         ...(a.disabled ? {} : o.why ? { disabled: o.why } : {}),
       });
     } else if (a.id === 'creature-missile' || a.id === 'creature-melee') {
-      // One keyed button per attack routine (TM ADR 0121 `key` / `args`).
+      // One keyed button per attack (TM ADR 0121 `key` / `args`), each made one at a time, as many
+      // times a round as it attacks; once it starts a routine, it keeps to it this round. Every
+      // attack but the routine's last costs nothing (combat.use, below).
       if (actor.type !== 'osr.creature') continue;
-      for (const r of creatureRoutines(actor, beatId).slice(0, 6)) {
-        const names = routineLabel(r.rows);
-        out.push({ ...a, key: `group-${r.group || 'all'}`.slice(0, 40), label: clip(names, 40), args: { group: r.group }, hint: clip(`${names}. Uses its action this round.`, 200) });
+      weapons ??= readiedWeapons(actor);
+      const routines = creatureRoutines(actor, beatId, weapons);
+      const started = startedRoutine(creatureRoutines(actor, null, weapons), actor.data);
+      let n = 0;
+      for (const r of routines) {
+        for (const e of r.rows) {
+          if (n++ >= 12) break;
+          const { max, left } = attacksLeft(e, actor.data);
+          const why = left < 1 ? 'No attacks left this round' : started && started !== r.group ? 'Keeping to the routine it started' : e.weaponId ? weaponProblem(e.weapon, combatWeaponMode(e.weapon, beatId), actor) : '';
+          out.push({
+            ...a, key: attackKey(e), label: clip(`${e.attackName || 'Attack'} (${left}/${max})`, 40), args: { attack: attackKey(e) },
+            hint: clip(`${r.name ? `${r.name}: ` : ''}${left} of ${max} left this round.${routineLeft(r, actor.data) <= 1 ? ' The last of its routine: uses its action.' : ''}`, 200),
+            ...(a.disabled || !why ? {} : { disabled: why }),
+          });
+        }
       }
     } else out.push(a);
   }
   return { ...payload, actions: out };
+});
+
+// A creature's attack costs nothing and ends nothing while its routine has more to make this round;
+// the last one costs the round's action (and ends the phase) as the button says. Pressing Done
+// before then stops early.
+tavern.hooks.before('combat.use', (p) => {
+  if (p.action?.id !== 'creature-missile' && p.action?.id !== 'creature-melee') return undefined;
+  const c = (p.data.combatants ?? []).find((x) => x.id === p.combatantId);
+  const actor = c?.actorId ? tavern.documents.get(c.actorId) : null;
+  if (actor?.type !== 'osr.creature') return undefined;
+  const key = String(p.action.args?.attack ?? '');
+  const routine = creatureRoutines(actor, beatIdOf(p.data), readiedWeapons(actor)).find((r) => r.rows.some((e) => attackKey(e) === key));
+  if (!routine || routineLeft(routine, actor.data) <= 1) return undefined;
+  return { ...p, cost: {}, ends: [] };
 });
 
 // The toolbar's buttons. Each throws rather than returning an error, so a refused attack or spell
@@ -2294,6 +2404,7 @@ tavern.actions.register('combat-weapon', (ctx) => {
 });
 
 tavern.actions.register('combat-cast', (ctx) => {
+  if (ctx.doc && tavern.documents.get(ctx.doc.id)?.type === 'osr.creature') return orThrow(creatureCastAction(ctx));
   const actor = charOf(ctx);
   const pick = castOptions(actor, ctx.user?.role === 'gm').find((o) => o.spell.id === ctx.args.itemId);
   if (!pick) throw new Error("That spell can't be cast now.");
@@ -2304,38 +2415,71 @@ tavern.actions.register('combat-cast', (ctx) => {
 tavern.actions.register('combat-creature', (ctx) => {
   const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
   if (actor?.type !== 'osr.creature') throw new Error('Only creatures attack this way.');
-  const group = String(ctx.args.group ?? '');
-  const rows = creatureRoutines(actor, combatBeat(ctx)).find((r) => r.group === group)?.rows ?? [];
-  if (!rows.length) throw new Error(`${actor.name} has no such attacks in this phase.`);
-  return rollCreatureRows(actor, rows, ctx);
+  const data = tavern.combat.get(String(ctx.args.combatId ?? ''))?.data;
+  return orThrow(creatureAttack(actor, String(ctx.args.attack ?? ''), ctx, combatBeat(ctx), data ? { id: String(ctx.args.combatId), round: Number(data.round) || 0 } : null));
 });
 
-/** A creature's attack rows rolled, each its own card (to hit, then damage), at the current targets. */
-function rollCreatureRows(actor, rows, ctx) {
-  const { targets, refs } = currentTargets(ctx);
-  const messages = [];
-  for (const row of rows) {
-    const bonus = Number(row.attackBonus) || 0;
-    const count = Math.min(10, Math.max(1, Number(row.numAttacks) || 1));
-    // An attack rolls to hit; anything else (a breath, a gaze) only its damage, if it has dice.
-    const attacks = (row.attackType ?? 'attack') === 'attack';
-    const dice = /\d*d\d+/i.test(String(row.attackDamage ?? ''));
-    for (let n = 1; n <= count; n++) {
-      const rolls = attacks ? [{ formula: bonus ? `${die()} + ${bonus}` : die(), label: 'Attack' }] : [];
-      if (dice) rolls.push({ formula: row.attackDamage, label: 'Damage' });
-      const result = rolledCard({
-        title: `${row.attackName || 'Attack'}${count > 1 ? ` (${n}/${count})` : ''}`,
-        subtitle: actor.name,
-        ...(row.attackEffect ? { rows: [{ label: 'Effect', value: row.attackEffect }] } : {}),
-        ...(refs.length ? { targets: refs } : {}),
-      }, rolls);
-      if (attacks && targets.length) markHits(result.messageId, targets, result.totals[0]);
-      const damage = dice ? result.totals[attacks ? 1 : 0] : 0;
-      if (damage > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', damage) });
-      messages.push(result.messageId);
-    }
+/** The running combat an actor fights in, `{ id, round }`, or null. */
+function runningCombatOf(actorId) {
+  for (const ref of tavern.documents.list({ type: 'core.combat' })) {
+    const data = tavern.combat.get(ref.id)?.data;
+    if (data?.state === 'running' && (data.combatants ?? []).some((c) => c.actorId === actorId)) return { id: ref.id, round: Number(data.round) || 0 };
   }
-  return { messages };
+  return null;
+}
+
+/**
+ * One of a creature's attacks (`key`: an attack row `a<i>`, a readied weapon `w:<id>`), made once at
+ * the current targets. In a running combat (`combat`) it counts against the attack's Per round
+ * (`attacksUsed`, cleared as rounds start) and keeps the creature to the routine it started; out of
+ * combat it just rolls. A weapon attacks as its weapon card does (weaponAction), in `mode`, else the
+ * mode the phase (`beat`) suits, else its melee or chosen one.
+ */
+function creatureAttack(actor, key, ctx, beat = null, combat = null, mode = null) {
+  const weapons = readiedWeapons(actor);
+  const routines = creatureRoutines(actor, null, weapons);
+  const routine = routines.find((r) => r.rows.some((e) => attackKey(e) === key));
+  const entry = routine?.rows.find((e) => attackKey(e) === key);
+  if (!entry) return { error: `${actor.name} has no such attack.` };
+  const { max, used, left } = attacksLeft(entry, actor.data);
+  if (combat) {
+    if (left < 1) return { error: `${entry.attackName || 'That attack'}: no attacks left this round.` };
+    const started = startedRoutine(routines, actor.data);
+    if (started && started !== routine.group) return { error: `${actor.name} is keeping to the routine it started this round.` };
+  }
+  const nth = combat && max > 1 ? ` (${used + 1}/${max})` : '';
+  let result;
+  if (entry.weaponId) {
+    const w = entry.weapon;
+    const modes = WEAPON_MODES.filter((m) => w.data.qualities?.[m]);
+    const how = modes.includes(mode) ? mode : beat ? combatWeaponMode(w, beat) : modes.includes('melee') ? 'melee' : modes.includes(w.data.selectedMode) ? w.data.selectedMode : modes[0];
+    if (!how) return { error: `${w.name} has no attack mode${beat ? ' for this phase' : ''}.` };
+    result = weaponAction({ ...ctx, args: { itemId: w.id, mode: how, nth } });
+  } else result = rollCreatureRow(actor, entry, ctx, nth);
+  if (result?.error) return result;
+  if (combat) tavern.documents.update(actor.id, [{ op: 'set', path: 'attacksUsed', value: { ...(actor.data.attacksUsed ?? {}), [key]: used + 1 } }]);
+  return result;
+}
+
+/** One attack of a creature's attack row, its own card (to hit, then damage). Older Breath / Spell / Other rows roll only their damage. */
+function rollCreatureRow(actor, row, ctx, nth = '') {
+  const { targets, refs } = currentTargets(ctx);
+  const bonus = Number(row.attackBonus) || 0;
+  const attacks = (row.attackType ?? 'attack') === 'attack';
+  const dice = /\d*d\d+/i.test(String(row.attackDamage ?? ''));
+  const rolls = attacks ? [{ formula: bonus ? `${die()} + ${bonus}` : die(), label: 'Attack' }] : [];
+  if (dice) rolls.push({ formula: row.attackDamage, label: 'Damage' });
+  if (!rolls.length) return { error: `${row.attackName || 'That attack'} has nothing to roll.` };
+  const result = rolledCard({
+    title: `${row.attackName || 'Attack'}${nth}`,
+    subtitle: actor.name,
+    ...(row.attackEffect ? { rows: [{ label: 'Effect', value: row.attackEffect }] } : {}),
+    ...(refs.length ? { targets: refs } : {}),
+  }, rolls);
+  if (attacks && targets.length) markHits(result.messageId, targets, result.totals[0]);
+  const damage = dice ? result.totals[attacks ? 1 : 0] : 0;
+  if (damage > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', damage) });
+  return result;
 }
 
 // ---- the creature sheet's buttons (outside combat too) ----
@@ -2345,15 +2489,75 @@ const creatureOf = (ctx) => {
   return actor;
 };
 
-/** One attack row (`row`), or every row of a group (`group`), rolled at your targets. */
+/**
+ * One of its attacks (`attack`: `a<row>` or `w:<weapon id>`; a weapon's `mode`), made once at your
+ * targets: counted against its attacks this round when it's fighting (creatureAttack).
+ */
 tavern.actions.register('creature-attack', (ctx) => {
   const actor = creatureOf(ctx);
-  const all = (actor.data.attacks ?? []).map((r, i) => ({ ...r, i }));
-  const rows = ctx.args.group != null
-    ? all.filter((r) => String(r.attackGroup ?? '').trim() === String(ctx.args.group))
-    : all.filter((r) => r.i === Number(ctx.args.row));
-  if (!rows.length) return { error: `${actor.name} has no such attack.` };
-  return rollCreatureRows(actor, rows, ctx);
+  const combat = runningCombatOf(actor.id);
+  const beat = combat ? beatIdOf(tavern.combat.get(combat.id)?.data) : null;
+  const mode = typeof ctx.args.mode === 'string' ? ctx.args.mode : null;
+  return creatureAttack(actor, String(ctx.args.attack ?? ''), ctx, beat === 'missile' || beat === 'melee' ? beat : null, combat, mode);
+});
+
+/**
+ * A spell a creature holds (on it or in a spellbook it carries), cast by no casting system: each
+ * spell's Casts (the sheet's # column) a period, the creature's Spell refresh period for them all;
+ * casting spends one (kept on the creature: `spellsUsed`, by spell id).
+ */
+function creatureSpellOf(actor, spellId) {
+  const spell = heldDocs(actor.id, 'osr.spell').find((x) => x.id === spellId);
+  if (!spell) throw new Error(`${actor.name} doesn't have that spell.`);
+  return spell;
+}
+function creatureCastAction(ctx) {
+  const actor = creatureOf(ctx);
+  const spell = creatureSpellOf(actor, String(ctx.args.itemId ?? ''));
+  const s = spell.data;
+  const level = Number(s.level) || 1;
+  const { max, used, left } = spellCasts(spell, actor.data.spellsUsed);
+  if (left < 1) return { error: `${actor.name} has no casts of ${spell.name} left this ${SPELL_PERIODS[spellPeriodOf(actor.data)].toLowerCase()}.` };
+  tavern.documents.update(actor.id, [{ op: 'set', path: 'spellsUsed', value: { ...(actor.data.spellsUsed ?? {}), [spell.id]: used + 1 } }]);
+  const time = s.castingTimeValue > 0 ? `Casting time: ${s.castingTimeValue} ${s.castingTimeUnit}` : '';
+  const undeclared = undeclaredNote(actor.id);
+  const vars = formulaVars(actor, spell);
+  return tavern.chat.card({
+    title: spell.name, subtitle: `Level ${level} · ${actor.name}`,
+    text: s.description || undefined,
+    source: cardSource(spell.id, { ...vars, level, casterlevel: vars.charlevel }),
+    rows: [...footerRows([time, `Casts: ${left - 1}/${max} left this ${SPELL_PERIODS[spellPeriodOf(actor.data)].toLowerCase()}`].filter(Boolean)), ...(undeclared ? [{ label: 'Combat', value: undeclared, tone: 'warning' }] : [])],
+    ...posterTargets(),
+  });
+}
+tavern.actions.register('creature-cast', creatureCastAction);
+
+/**
+ * A creature's special ability used (`row`): its description on a card (its embeds, @save, @damage,
+ * @effect…, become buttons, aimed at the user's targets), spending one of its uses if they're
+ * limited. A breath weapon is one of these, with its uses and recharge.
+ */
+tavern.actions.register('creature-special', (ctx) => {
+  const actor = creatureOf(ctx);
+  const rows = actor.data.specialAbilities ?? [];
+  const i = Math.trunc(Number(ctx.args.row));
+  const row = rows[i];
+  if (!row) return { error: `${actor.name} has no such ability.` };
+  let usesRow = null;
+  if (attackUsesOf(row)) {
+    const { rows: after, spent } = useRows(rows, [i], runningCombatOf(actor.id));
+    if (spent.length) return { error: `${row.name || 'That ability'}: no uses left (${attackUsesLabel(row)}).` };
+    tavern.documents.update(actor.id, [{ op: 'set', path: 'specialAbilities', value: after }]);
+    usesRow = after[i];
+  }
+  const vars = formulaVars(actor);
+  return tavern.chat.card({
+    title: row.name || 'Ability', subtitle: actor.name,
+    text: row.description || undefined,
+    source: cardSource(actor.id, vars),
+    ...(usesRow ? { rows: [{ label: 'Uses', value: attackUsesLabel(usesRow) }] } : {}),
+    ...posterTargets(),
+  });
 });
 
 /**

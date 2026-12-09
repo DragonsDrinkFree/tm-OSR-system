@@ -20,6 +20,7 @@ import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
 import { placeRef, placeTag, placesOf, durationText, remainingText, nextUseText, dayTurns, turnEnd, timerSeconds, settleTimers, timerKey } from '../shared/console.js';
+import { routinesOf, groupNames, usesOf, usesLabel as attackUsesLabel, useRows, refreshRows, spellCasts, refreshCreatureData, attackKey, perRoundOf, attacksLeft, startedRoutine, routineLeft, weaponSettings } from '../shared/creature-attacks.js';
 import { skillSystemOf, skillCheck, rankCap, tableValue, systemView, pointsAt, skillPointLines, tableRows, withTable, skillBoostsOf, dedupeSkills } from '../shared/skills.js';
 
 // Sample skill systems for the skill tests: dials and skills of common systems.
@@ -547,4 +548,64 @@ process.exit(failures ? 1 : 0);
   const steps = creationSteps(cfg, { classRecipe: { steps: [g, { kind: 'roll', table: 't' }] } });
   const draft = { steps, results: { [steps[0].key]: { lines: [] } } };
   eq('give step not to do', stepsToDo(cfg, draft).map((s) => s.kind), ['roll']);
+}
+
+// ---- creature attack routines and uses (shared/creature-attacks.js) ----
+{
+  const rows = [
+    { attackName: 'Claw', numAttacks: 2, attackGroup: 'Melee' },
+    { attackName: 'Bite', attackGroup: 'Melee' },
+    { attackName: 'Breath', attackGroup: '', usesMax: 3, usesPeriod: 'day' },
+    { attackName: 'Tail', attackGroup: ' ' },
+  ].map((r, i) => ({ ...r, i }));
+  eq('routines: group, then standalones', routinesOf(rows).map((r) => [r.group, r.rows.length]), [['Melee', 2], ['@2', 1], ['@3', 1]]);
+  eq('group names', groupNames(rows), ['Melee']);
+  eq('uses label', attackUsesLabel(rows[2]), '3/3 a day');
+  eq('unlimited', usesOf(rows[0]), null);
+  const used = useRows(rows, [2, 2, 0], { id: 'c1', round: 4 });
+  eq('two uses', used.rows[2].usesUsed, 2);
+  eq('none spent', used.spent, []);
+  const recharge = [{ usesMax: 1, usesUsed: 1, usesPeriod: 'recharge', rechargeRounds: 2, usedCombat: 'c1', usedRound: 4 }];
+  eq('recharge not yet', refreshRows(recharge, { round: 5, combatId: 'c1' }), null);
+  eq('recharge due', refreshRows(recharge, { round: 6, combatId: 'c1' })[0].usesUsed, 0);
+  eq('recharge other combat', refreshRows(recharge, { round: 9, combatId: 'c2' }), null);
+  eq('encounter end refreshes recharge', refreshRows(recharge, { encounter: true })[0].usesUsed, 0);
+  eq('day passes', refreshRows(used.rows, { periods: ['day'] })[2].usesUsed, 0);
+  eq('week leaves day', refreshRows(used.rows, { periods: ['week'] }), null);
+  eq('spent use refused', useRows([{ usesMax: 1, usesUsed: 1 }], [0]).spent, [0]);
+}
+{
+  // weapons in routines; spells' casts and the creature's refresh
+  const rows = [{ attackName: 'Bite', attackGroup: 'Melee', i: 0 }, { weaponId: 'w1', attackGroup: 'Melee' }, { weaponId: 'w2', attackGroup: '' }];
+  eq('weapon joins a routine', routinesOf(rows).map((r) => [r.group, r.rows.length]), [['Melee', 2], ['@w:w2', 1]]);
+  eq('spell casts', spellCasts({ id: 's', data: { casts: 3 } }, { s: 1 }), { max: 3, used: 1, left: 2 });
+  eq('spell casts default 1', spellCasts({ id: 's', data: {} }, {}).left, 1);
+  const data = { spellRefresh: 'week', spellsUsed: { s: 1 }, specialAbilities: [{ name: 'Breath', usesMax: 1, usesUsed: 1, usesPeriod: 'recharge', rechargeRounds: 3, usedCombat: 'c', usedRound: 1 }] };
+  eq('day: nothing', refreshCreatureData(data, { periods: ['day'] }), null);
+  eq('week: spells back', refreshCreatureData(data, { periods: ['week'] }).spellsUsed, {});
+  eq('round 4: breath back', refreshCreatureData(data, { round: 4, combatId: 'c' }).specialAbilities[0].usesUsed, 0);
+  eq('encounter: spells stay (weekly)', refreshCreatureData(data, { encounter: true }).spellsUsed, undefined);
+}
+{
+  // attacks a round
+  const claw = { attackName: 'Claw', numAttacks: 2, attackGroup: 'Melee', i: 0 };
+  const bite = { attackName: 'Bite', attackGroup: 'Melee', i: 1 };
+  const sword = { weaponId: 'w1', attackGroup: '' };
+  const data = { weaponAttacks: { w1: 2 }, attacksUsed: { a0: 1 } };
+  eq('keys', [attackKey(claw), attackKey(sword)], ['a0', 'w:w1']);
+  eq('weapon per round', perRoundOf(sword, data.weaponAttacks), 2);
+  eq('weapon default 1', perRoundOf(sword, {}), 1);
+  eq('claw left', attacksLeft(claw, data), { max: 2, used: 1, left: 1 });
+  const routines = routinesOf([claw, bite, sword]);
+  eq('started routine', startedRoutine(routines, data), 'Melee');
+  eq('routine left', routineLeft(routines[0], data), 2);
+  eq('round clears attacks', refreshCreatureData(data, { round: 2, combatId: 'c' }).attacksUsed, {});
+  eq('day leaves attacks', refreshCreatureData(data, { periods: ['day'] }), null);
+}
+{
+  // a weapon's attack settings on a creature
+  eq('weapon settings', weaponSettings({ w: { perRound: 2, bonus: 3, effect: 'Poison' } }, 'w'), { perRound: 2, bonus: 3, effect: 'Poison' });
+  eq('weapon settings unset', weaponSettings({}, 'w'), { perRound: 1, bonus: null, effect: '' });
+  eq('weapon settings: a bare number is per round', weaponSettings({ w: 3 }, 'w').perRound, 3);
+  eq('per round from settings', perRoundOf({ weaponId: 'w' }, { w: { perRound: 2 } }), 2);
 }

@@ -470,9 +470,29 @@ control and what they can do in the phase:
 | Melee    | Each held melee weapon, and a creature's other attack routines.                                |
 
 - **Movement starts afresh** as each side's Movement step starts, every round.
-- **A creature's routines** follow its attacks' **Group**: attacks in the same group are one
-  routine (Claw, Claw, Bite), and each other group is an alternative (or Breath). A blank group is
-  one routine. Attacks roll to hit; others (a breath, a gaze) roll only their damage.
+- **A creature's routines** follow its attacks' **Group** (AD&D's attack routines): attacks in the
+  same group are one routine, all made each round, and each group or standalone attack is an
+  alternative. Its readied weapons are attacks too, listed with them. On the creature's sheet,
+  **+ Group** starts a routine and **+ Attack** a standalone attack; drag an attack or weapon into a
+  group, or onto Standalone to take it out; a group's own **+** adds to it, ✎ renames it (blank makes
+  its attacks standalone). **Per round** is how many times an attack is made in its routine: Claw 2
+  and Bite 1 is claw, claw, bite. Every attack rolls from its button on the right (a weapon has one
+  per mode). A readied weapon's ✎ edits its attack on this creature: **Per round**, **Attack bonus**
+  (the creature's with it, blank for its Weapon attack bonus; the weapon's own bonus adds) and an
+  **Effect** for its card.
+- **One attack at a time.** Each attack is made on its own, at whatever's targeted then, so a
+  routine's attacks can go at different foes. Its row shows the attacks it has left this round
+  (2/2). In a fight, the combat toolbar has a button for each attack (a creature's weapons are
+  there too, in the mode the phase suits); each costs nothing until the last of the routine, which
+  uses its action. Once it has started a routine it keeps to it that round; **Done** stops early.
+  The counts come back as each round starts (or with **↺ New round** on the sheet); out of combat
+  its attacks aren't counted.
+- **Special abilities** (a breath weapon, a gaze) have **Use**: their description goes to chat as a
+  card, its embeds (@save, @damage, @effect…) as buttons. One with **Uses** (0: unlimited) can be used
+  that many times per **Round**, **Encounter**, **Day**, **Week**, **Month**, or **Recharge** (back so
+  many rounds after it was last used). Round and Recharge uses come back as rounds start; Encounter
+  ones as a combat starts or ends; Day, Week and Month ones as the clock passes them. ↺ gives them
+  back by hand.
 
 - **One action a round.** Shooting, casting or fighting uses it, so whoever shoots in Missile is
   done for Magic and Melee too. **Done** skips a phase and costs nothing.
@@ -613,7 +633,15 @@ inside a container is stowed. A coin weighs 1 coin, whatever its denomination (0
 - **Creatures** aren't slowed by encumbrance. Their **Carried** tab shows Carried Weight against
   the Carrying capacity set on Details (in coins; shown in pounds if weights are), marked
   overloaded past it. Containers work there as on a character: drop an item onto a container's row
-  to put it inside, onto the list to take it out; Weight Reduction and Capacity apply.
+  to put it inside, onto the list to take it out; Weight Reduction and Capacity apply. Items are
+  **Readied** or **Carried** (drop onto either list, or click the ✓/▣ on a row): readied items'
+  effects apply.
+- **A creature's weapons and spells.** Readied weapons are among its attacks (above). They roll the
+  base die + its Attack bonus with the weapon (its row's ✎) + the weapon's own bonus; missile
+  weapons fire the first ammunition it holds that fits. Spells dropped on a creature (or in a
+  spellbook it carries) are listed under **Spells**: it casts any of them, whatever the campaign's
+  casting systems. Each spell's **#** is its casts a period, and one **Casts come back each**
+  (Encounter, Day, Week or Month) is for them all; **Left** counts down as it casts.
 - **The encumbrance bar** on the Inventory tab shows the load against the most that can be moved
   (1,600 or 2,400 coins; treasure for Basic). It's cut into the rule's bands, each labelled with
   the movement it leaves this character (90', or 30 under Dolmenwood movement), with the
