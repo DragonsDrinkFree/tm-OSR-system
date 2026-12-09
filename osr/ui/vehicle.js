@@ -7,6 +7,7 @@ import { homebrewOf } from '../shared/magic.js';
 import { speedsLine } from '../shared/movement.js';
 import { roundWeight } from '../shared/containers.js';
 import { VEHICLE_KINDS, vehicleKindOf, vehicleNeeds } from '../shared/travel.js';
+import { activeSection, inactiveSection, switchOwnEffect } from './effects.js';
 import { esc, icon, dis, picture, loadPictures, wirePopovers, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
 const S = { doc: null, hb: homebrewOf(null), tab: 'details', editing: new Set() };
@@ -17,7 +18,7 @@ const ed = () => !!S.doc.editable;
 const editing = (key) => ed() && S.editing.has(key);
 const kind = () => VEHICLE_KINDS[vehicleKindOf(S.doc)];
 
-const TABS = [['details', 'Details'], ['cargo', 'Cargo'], ['notes', 'Notes']];
+const TABS = [['details', 'Details'], ['cargo', 'Cargo'], ['notes', 'Notes'], ['effects', 'Effects']];
 
 /** Cargo in the campaign's weight unit (capacity is kept in coins; pounds are 10 coins). */
 const inLb = () => S.hb.weightUnit === 'lb';
@@ -121,11 +122,17 @@ async function renderMarkdown(root) {
   }
 }
 
+// ---------------------------------------------------------------- effects
+function effectsTab() {
+  const opts = { editable: ed(), item: (id) => (S.doc.children ?? []).find((k) => k.id === id) };
+  return tab('effects', `<div class="effects-manager">${activeSection(S.doc, opts)}${inactiveSection(S.doc, opts)}</div>`);
+}
+
 function render() {
   if (!S.doc) return;
   const root = $root();
   const keep = root.querySelector('section.tab.active')?.scrollTop ?? 0;
-  root.innerHTML = header() + tabsNav() + detailsTab() + cargoTab() + notesTab();
+  root.innerHTML = header() + tabsNav() + detailsTab() + cargoTab() + notesTab() + effectsTab();
   root.removeAttribute('aria-busy');
   wirePopovers(root);
   loadPictures(root);
@@ -135,6 +142,7 @@ function render() {
 }
 
 // ---------------------------------------------------------------- actions
+const at = (e) => (e ? { at: { x: e.clientX, y: e.clientY } } : {});
 const ACTIONS = {
   tab: (el) => { S.tab = el.dataset.tab; render(); },
   toggleEdit: (el) => { const k = el.dataset.edit; if (S.editing.has(k)) S.editing.delete(k); else S.editing.add(k); render(); },
@@ -146,6 +154,14 @@ const ACTIONS = {
     const it = (S.doc.children ?? []).find((x) => x.id === id);
     if (it && await tavern.ui.confirm(`Delete **${it.name}**?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
   },
+  effectCreate: (el, e) => guard(tavern.ui.editEffect(S.doc.id, undefined, at(e))),
+  // Its own effect, or one on an item it carries (passed on to it), in core's editor (TM ADR 0130).
+  effectEdit: (el, e) => { const r = el.closest('[data-effect-id]'); guard(tavern.ui.editEffect(r?.dataset.parentId || S.doc.id, r?.dataset.effectId, at(e))); },
+  effectDelete: async (el) => {
+    const id = el.closest('[data-effect-id]')?.dataset.effectId;
+    if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
+  },
+  effectSwitch: (el) => switchOwnEffect(S.doc, el),
 };
 
 document.addEventListener('click', (e) => {

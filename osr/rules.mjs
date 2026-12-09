@@ -1778,13 +1778,21 @@ tavern.documents.prepare('osr.vehicle', (doc) => {
 });
 
 // A creature's worked-out values in the character's shape (level, AC, saves by key), so embeds,
-// attacks and saves read every actor the same way.
-tavern.documents.prepare('osr.creature', (doc) => ({
-  level: Number(doc.data.level) || 0,
-  ac: { value: Number(doc.data.ac) || 0 },
-  saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
-  speeds: speedsOf(doc.data.movement, homebrew().movementRules),
-}));
+// attacks and saves read every actor the same way. What it carries weighs in the campaign's weight
+// unit (containers' Weight Reduction applied, as for characters); its sheet sees container contents
+// through `nested`, as the character sheet does.
+tavern.documents.prepare('osr.creature', (doc) => {
+  const held = doc.held ?? [];
+  const direct = new Set(held.filter((i) => i.parentId === doc.id).map((i) => i.id));
+  return {
+    level: Number(doc.data.level) || 0,
+    ac: { value: Number(doc.data.ac) || 0 },
+    saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
+    speeds: speedsOf(doc.data.movement, homebrew().movementRules),
+    carriedWeight: Math.round(carriedWeight(doc.id, held, coinWeightOf(homebrew())) * 100) / 100,
+    nested: held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data })),
+  };
+});
 
 // A spell's level where the `level` value embed looks (`derived.level`, as on actors): `@level` in a
 // spell's text is the spell's level, and in an ability's or skill's (which have none) its holder's.

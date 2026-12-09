@@ -1918,6 +1918,16 @@
           "key": "speeds",
           "label": "Speeds",
           "code": true
+        },
+        {
+          "key": "carriedWeight",
+          "label": "Carried weight",
+          "code": true
+        },
+        {
+          "key": "nested",
+          "label": "Nested items",
+          "code": true
         }
       ],
       "rolls": [

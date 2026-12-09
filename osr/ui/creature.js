@@ -5,10 +5,12 @@
 import { PHYSICAL_TYPES, SAVES } from '../shared/config.js';
 import { homebrewOf, creatureSaveRow, saveLabel } from '../shared/magic.js';
 import { saveKey } from '../shared/embeds.js';
+import { childrenIndex, contentsWeight, effectiveWeight, unitWeight, coinWeightOf, roundWeight, wouldCycle, canHold } from '../shared/containers.js';
 import { speedsLine } from '../shared/movement.js';
+import { activeSection, inactiveSection, switchOwnEffect } from './effects.js';
 import { esc, icon, signed, chk, dis, picture, loadPictures, wirePopovers, toast, guard, setPath, runAction, inputValue } from './lib.js';
 
-const S = { doc: null, hb: homebrewOf(null), tab: 'combat', editing: new Set() };
+const S = { doc: null, hb: homebrewOf(null), tab: 'combat', editing: new Set(), collapsed: new Set() };
 const $root = () => document.getElementById('sheet');
 const D = () => S.doc.derived ?? {};
 const d = () => S.doc.data ?? {};
@@ -18,7 +20,7 @@ const list = (key) => (Array.isArray(d()[key]) ? d()[key].map((r) => ({ ...r }))
 const writeList = (key, rows) => guard(tavern.documents.update(S.doc.id, { data: { [key]: rows } }));
 const editing = (key) => ed() && S.editing.has(key);
 
-const TABS = [['combat', 'Combat'], ['details', 'Details'], ['notes', 'Notes'], ['effects', 'Effects']];
+const TABS = [['combat', 'Combat'], ['details', 'Details'], ['carried', 'Carried'], ['notes', 'Notes'], ['effects', 'Effects']];
 const SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
 const ATTACK_TYPES = { attack: 'Attack', breath: 'Breath', spell: 'Spell', other: 'Other' };
 const NEW_ATTACK = { attackName: 'Attack', numAttacks: 1, attackBonus: 0, attackDamage: '1d6', attackEffect: '', attackType: 'attack', rangeShort: 0, rangeMedium: 0, rangeLong: 0, attackGroup: '' };
@@ -147,7 +149,6 @@ function combatTab() {
 function detailsTab() {
   const text = (k, label, max = 200) => `<label class="cr-field"><span>${label}</span><input type="text" data-field="${k}" value="${esc(d()[k] ?? '')}" maxlength="${max}"${dis(ed())} /></label>`;
   const num = (k, label, extra = '', value = d()[k] ?? 0) => `<label class="cr-field"><span>${label}</span><input type="number" data-field="${k}" value="${esc(value)}" data-dtype="Number"${extra}${dis(ed())} /></label>`;
-  const held = (S.doc.children ?? []).filter((k) => PHYSICAL_TYPES.has(k.type));
   return tab('details', `
     ${group('Identity', `<div class="cr-grid">
       ${text('monsterType', 'Type', 40)}
@@ -161,9 +162,68 @@ function detailsTab() {
       <label class="cr-field cr-check"><input type="checkbox" data-field="mount"${chk(d().mount)}${dis(ed())} /><span>Can be ridden / pack animal</span></label>
       ${num('carry', 'Carrying capacity (coins)', ' min="0"')}</div>
       ${D().speeds ? `<p class="hint">${esc(speedsLine(D().speeds))}</p>` : ''}
-      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). A creature that can be ridden takes one rider on a map (Ride).</p>`)}
-    ${group('Carried', `<div class="cr-held" data-drop-target="held">${held.map((k) => `<div class="contained-row" data-item-id="${esc(k.id)}"${ed() ? ` data-drag-document="${esc(k.id)}"` : ''}>${picture(k.data?.img, k.type, 'item-icon', 24)}<a class="contained-name" data-action="openItem">${esc(k.name)}</a>${Number(k.data?.quantity) > 1 ? `<span class="cr-qty">×${k.data.quantity}</span>` : ''}${ed() ? `<a class="row-remove" data-action="removeItem" title="Delete">${icon('times')}</a>` : ''}</div>`).join('') || '<p class="empty-hint">Nothing.</p>'}
-      ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop items here.</p>` : ''}</div>`)}`);
+      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). A creature that can be ridden takes one rider on a map (Ride).</p>`)}`);
+}
+
+// ---------------------------------------------------------------- carried
+// Weights are in the campaign's weight unit; Carrying capacity is kept in coins (pounds are 10 coins).
+const inLb = () => S.hb.weightUnit === 'lb';
+const unit = () => (inLb() ? 'lb' : 'coins');
+const capacity = () => (Number(d().carry) || 0) / (inLb() ? 10 : 1);
+const fmt = (n) => roundWeight(n).toLocaleString();
+const pct = (n, max) => `${Math.max(0, Math.min(100, (n / max) * 100)).toFixed(2)}%`;
+
+/** Carried weight against Carrying capacity, in the character sheet's encumbrance-bar look. */
+function loadBar() {
+  const load = Number(D().carriedWeight) || 0;
+  const max = capacity();
+  if (!max) return `<p class="hint">Carried Weight: ${fmt(load)} ${unit()}${ed() ? ' (set its Carrying capacity on Details for a bar)' : ''}.</p>`;
+  const over = load > max;
+  return `<div class="encumbrance-bars"><div class="enc-bar${over ? ' over-capacity' : ''}">
+    <div class="enc-head"><span class="enc-label">Load</span><span class="enc-now">Carried Weight: ${fmt(load)} / ${fmt(max)} ${unit()}${over ? ' · <strong>overloaded</strong>' : ''}</span></div>
+    <div class="enc-track" role="meter" aria-label="Load" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${Math.min(load, max)}"><div class="enc-band enc-band-0${over ? '' : ' is-current'}" style="left:0;width:100%"></div><div class="enc-fill" style="width:${pct(load, max)}"></div><span class="enc-needle" style="left:${pct(load, max)}"></span></div>
+    <div class="enc-ticks"><span class="enc-tick" style="left:0"><span>0</span></span><span class="enc-tick" style="left:100%"><span>${fmt(max)}</span></span></div></div></div>`;
+}
+
+/** Everything it holds: its children plus what sits inside containers (from its rules). */
+function allItems() {
+  const direct = (S.doc.children ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, parentId: S.doc.id, data: c.data ?? {} }));
+  return [...direct, ...(D().nested ?? [])];
+}
+
+/** One carried row and, for an open container, its contents beneath it. */
+function heldRow(k, kids, depth, seen) {
+  if (seen.has(k.id)) return '';
+  seen.add(k.id);
+  const box = k.type === 'osr.container';
+  const coin = coinWeightOf(S.hb);
+  const open = box && !S.collapsed.has(k.id);
+  let load = '';
+  if (box) {
+    const contents = contentsWeight(k, kids, coin);
+    const cap = Number(k.data?.capacity) || 0;
+    const red = Number(k.data?.weightReduction) || 0;
+    load = `<span class="container-load${cap > 0 && contents > cap ? ' cr-over' : ''}" title="Contents weight">${fmt(contents)}${cap ? `/${fmt(cap)}` : ''}${red ? `<span class="container-reduction">−${red}%</span>` : ''}</span>`;
+  }
+  const qty = Number(k.data?.quantity);
+  const weight = box ? effectiveWeight(k, kids, coin) : unitWeight(k, coin) * (qty || 0);
+  // A drop on a container (or anything in one) files the item in that container.
+  const into = box ? k.id : k.parentId === S.doc.id ? 'held' : k.parentId;
+  const row = `<div class="contained-row${box ? ' container-row' : ''}" data-item-id="${esc(k.id)}" data-drop-target="${esc(into)}" style="--depth:${depth}"${ed() ? ` data-drag-document="${esc(k.id)}"` : ''}>
+    ${box ? `<a class="container-toggle" data-action="toggleContainer" title="Show or hide contents">${icon(open ? 'caret-down' : 'caret-right')}</a>` : ''}${picture(k.data?.img, k.type, 'item-icon', 24)}<a class="contained-name" data-action="openItem">${esc(k.name)}</a>${qty > 1 ? `<span class="cr-qty">×${qty}</span>` : ''}${load}
+    <span class="cr-weight" title="Weight (${unit()})">${fmt(weight)}</span>${ed() ? `<a class="row-remove" data-action="removeItem" title="Delete">${icon('times')}</a>` : ''}</div>`;
+  const inside = open ? (kids.get(k.id) ?? []).filter((c) => PHYSICAL_TYPES.has(c.type)).map((c) => heldRow(c, kids, depth + 1, seen)).join('') : '';
+  return row + inside;
+}
+
+function carriedTab() {
+  const items = allItems();
+  const kids = childrenIndex(items);
+  const seen = new Set();
+  const top = (kids.get(S.doc.id) ?? []).filter((k) => PHYSICAL_TYPES.has(k.type));
+  return tab('carried', `
+    ${group('Carried', `${loadBar()}<div class="cr-held" data-drop-target="held">${top.map((k) => heldRow(k, kids, 0, seen)).join('') || '<p class="empty-hint">Nothing.</p>'}
+      ${ed() ? `<p class="drop-hint">${icon('arrow-down')} Drop items here; onto a container to put them in it.</p>` : ''}</div>`)}`);
 }
 
 // ---------------------------------------------------------------- notes
@@ -180,14 +240,8 @@ function notesTab() {
 
 // ---------------------------------------------------------------- effects
 function effectsTab() {
-  const effects = S.doc.effects ?? [];
-  const own = (e) => e.source?.kind === 'actor' || e.source?.id === S.doc.id;
-  const row = (e) => `<li class="effect-row" data-effect-id="${esc(e.id)}" data-parent-id="${esc(e.source?.id ?? S.doc.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
-    <span class="effect-source">${esc(own(e) ? '' : e.source?.name ?? '')}</span><span class="effect-duration">${esc((e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', '))}</span>
-    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>`
-      : ed() && e.source?.kind === 'item' ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit it on ${esc(e.source.name)}">${icon('edit')}</a></span>` : ''}</li>`;
-  return tab('effects', `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Active</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
-    <ul class="effects-list">${effects.map(row).join('') || '<li class="effect-empty empty-hint">No effects apply.</li>'}</ul></div></div>`);
+  const opts = { editable: ed(), item: (id) => (S.doc.children ?? []).find((k) => k.id === id) };
+  return tab('effects', `<div class="effects-manager">${activeSection(S.doc, opts)}${inactiveSection(S.doc, opts)}</div>`);
 }
 
 // ---------------------------------------------------------------- render
@@ -203,7 +257,7 @@ function render() {
   if (!S.doc) return;
   const root = $root();
   const keep = root.querySelector('section.tab.active')?.scrollTop ?? 0;
-  root.innerHTML = header() + tabsNav() + combatTab() + detailsTab() + notesTab() + effectsTab();
+  root.innerHTML = header() + tabsNav() + combatTab() + detailsTab() + carriedTab() + notesTab() + effectsTab();
   root.removeAttribute('aria-busy');
   wirePopovers(root);
   loadPictures(root);
@@ -242,9 +296,10 @@ const ACTIONS = {
   openItem: (el) => tavern.sheet.open(el.closest('[data-item-id]').dataset.itemId).catch(() => undefined),
   removeItem: async (el) => {
     const id = el.closest('[data-item-id]').dataset.itemId;
-    const it = (S.doc.children ?? []).find((k) => k.id === id);
-    if (it && await tavern.ui.confirm(`Delete **${it.name}**?`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
+    const it = allItems().find((k) => k.id === id);
+    if (it && await tavern.ui.confirm(`Delete **${it.name}**?${it.type === 'osr.container' ? ' Its contents go with it.' : ''}`, { ok: 'Delete' })) guard(tavern.documents.delete(id));
   },
+  toggleContainer: (el) => { const id = el.closest('[data-item-id]')?.dataset.itemId; if (!id) return; if (S.collapsed.has(id)) S.collapsed.delete(id); else S.collapsed.add(id); render(); },
   effectCreate: (el, e) => guard(tavern.ui.editEffect(S.doc.id, undefined, at(e))),
   // Its own effect, or one on an item it holds (passed on to it), in core's editor (TM ADR 0130).
   effectEdit: (el, e) => { const r = el.closest('[data-effect-id]'); guard(tavern.ui.editEffect(r?.dataset.parentId || S.doc.id, r?.dataset.effectId, at(e))); },
@@ -252,6 +307,7 @@ const ACTIONS = {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
   },
+  effectSwitch: (el) => switchOwnEffect(S.doc, el),
 };
 
 document.addEventListener('click', (e) => {
@@ -284,15 +340,31 @@ document.addEventListener('change', (e) => {
 // Number inputs don't tick on the scroll wheel (the sheet scrolls instead).
 document.addEventListener('wheel', (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'number' && document.activeElement === e.target) e.target.blur(); }, { passive: true });
 
-// Drops: items onto the creature (what it carries); from directories and archives as copies.
+// Drops: items onto the creature (what it carries), onto a container row (or anything in one) into
+// that container; its own rows move between containers and back out. From directories and archives
+// as copies.
 tavern.sheet.onDrop(async (dropped) => {
   if (!ed()) return;
   if (!PHYSICAL_TYPES.has(dropped.type)) return toast('Drop items on a creature for what it carries.');
-  if ((S.doc.children ?? []).some((k) => k.id === dropped.id)) return;
-  if (dropped.archived) return guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into: S.doc.id }));
-  if (dropped.embedded) return guard(tavern.documents.adopt(dropped.id));
+  const items = allItems();
+  const targetKey = dropped.target && dropped.target !== 'held' ? dropped.target : '';
+  const target = targetKey ? items.find((i) => i.id === targetKey) : null;
+  if (target && !canHold(dropped, target)) return toast('That can only go in a container.');
+  const into = target ? target.id : S.doc.id;
+  const mine = items.find((i) => i.id === dropped.id);
+  if (mine) {
+    if (into === mine.id || into === mine.parentId) return;
+    if (target && wouldCycle(mine.id, target.id, childrenIndex(items))) return toast('A container cannot go inside itself.');
+    return guard(tavern.documents.move(mine.id, into));
+  }
+  if (dropped.archived) return guard(tavern.archives.import({ archive: dropped.archived.archiveId, entry: dropped.archived.entryId }, { into }));
+  if (dropped.embedded) {
+    const ok = await guard(tavern.documents.adopt(dropped.id));
+    if (ok && target) await guard(tavern.documents.move(dropped.id, target.id));
+    return;
+  }
   // Copied whole: its effects (even those that never pass to a holder) and what it holds.
-  return guard(tavern.documents.copy([dropped.id]));
+  return guard(tavern.documents.copy([dropped.id], { into }));
 });
 
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); if (S.doc) render(); });

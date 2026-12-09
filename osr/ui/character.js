@@ -15,6 +15,7 @@ import { itemSlots, encumbranceLine } from '../shared/encumbrance.js';
 import { coinLabel } from '../shared/currency.js';
 import { checkRulesHint } from '../shared/checks.js';
 import { formulaVars, cardSource } from '../shared/embeds.js';
+import { activeSection, inactiveSection, switchOwnEffect } from './effects.js';
 import { LV, watchLevelUps, choicesWaiting, levelUpPanel } from './levelup.js';
 import {
   esc, icon, signed, chk, dis, options, picture, loadPictures, wirePopovers, openSyncs, restoreSyncs, toast, guard, setPath,
@@ -232,7 +233,8 @@ function buildInventory(ctx, items) {
     return out;
   };
   ctx.readiedItems = top.filter((r) => r.state === 'readied').flatMap((r) => flatten(r, 0));
-  ctx.stowedItems = top.filter((r) => r.state !== 'readied').flatMap((r) => flatten(r, 0));
+  ctx.stowedItems = top.filter((r) => r.state !== 'readied' && r.state !== 'dropped').flatMap((r) => flatten(r, 0));
+  ctx.droppedItems = top.filter((r) => r.state === 'dropped').flatMap((r) => flatten(r, 0));
   ctx.carriedWeight = D().carriedWeight ?? 0;
   ctx.encumbrance = D().encumbrance ?? null;
   ctx.treasure = D().treasure ?? { worth: 0, unawardedXp: 0, coins: {} };
@@ -817,8 +819,8 @@ function skillsTab() {
 
 /** Draggable as its document (TM F43), for those who may change this sheet. */
 const dragAttr = (id) => (ed() ? ` data-drag-document="${esc(id)}"` : '');
-/** Where a drop on a row goes: into its container, else into its column (Readied or Stowed). */
-const rowDropTarget = (row) => row.dropContainer || (row.state === 'readied' ? 'readied' : 'stowed');
+/** Where a drop on a row goes: into its container, else into its column (Readied, Stowed or Dropped). */
+const rowDropTarget = (row) => row.dropContainer || (row.state === 'readied' ? 'readied' : row.state === 'dropped' ? 'dropped' : 'stowed');
 
 function inventoryRow(row) {
   if (row.isSpell) {
@@ -907,7 +909,8 @@ function inventoryTab(ctx) {
   return tab('inventory', `<div class="inventory-block">${bars}<div class="block-head"><h3 class="block-title">Inventory${add}</h3><span class="carried-weight">${slotMode() || bars ? '' : `Carried Weight: ${ctx.carriedWeight}`}${encumbranceLine(ctx.encumbrance) && !ctx.encumbrance.bars?.length ? `<span class="encumbrance-line${ctx.encumbrance.over ? ' over-capacity' : ''}" title="Encumbrance (Home Brew)">${slotMode() ? '' : ' · '}${esc(encumbranceLine(ctx.encumbrance))}</span>` : ''}</span></div>
     <div class="treasure-line"><span>Treasure: ${t.worth} gp${coins ? ` (${coins})` : ''}</span><span title="Treasure still owed as XP">XP owed: ${t.unawardedXp}</span></div>
     <div class="inventory-columns"><div class="inventory-col" data-drop-target="readied"><h4 class="inventory-col-title">Readied</h4>${table(ctx.readiedItems)}</div>
-      <div class="inventory-col" data-drop-target="stowed"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div></div></div>`);
+      <div class="inventory-col" data-drop-target="stowed"><h4 class="inventory-col-title">Stowed</h4>${table(ctx.stowedItems)}</div>
+      <div class="inventory-col" data-drop-target="dropped"><h4 class="inventory-col-title">Dropped</h4>${table(ctx.droppedItems)}</div></div></div>`);
 }
 
 function detailsTab(ctx) {
@@ -924,25 +927,17 @@ function detailsTab(ctx) {
 }
 
 function effectsTab() {
-  const list = S.doc.effects ?? [];
-  const own = (e) => e.source?.kind === 'actor' || e.source?.id === S.doc.id;
   // An item's effect is edited on the item from here (core's editor takes an item the sheet holds: TM ADR 0130);
   // a status's in Campaign settings.
-  const fromItem = (e) => e.source?.kind === 'item' && !!itemById(e.source.id);
-  const changesText = (e) => (e.changes ?? []).map((c) => `${String(c.key).replace(/^data\./, '')} ${c.mode === 'add' ? signed(c.value) : `= ${c.value}`}`).join(', ');
+  const opts = { editable: ed(), item: itemById, itemName: shownName, skipToggleable: true };
   const editOn = (name) => `<a class="effect-control" data-action="effectEdit" title="Edit it on ${esc(name)}">${icon('edit')}</a>`;
-  const row = (e) => `<li class="effect-row" data-effect-id="${esc(e.id)}" data-parent-id="${esc(e.source?.id ?? S.doc.id)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(e.name)}</span>
-    <span class="effect-source">${esc(own(e) ? '' : e.source?.name ?? '')}</span><span class="effect-duration">${esc(changesText(e))}</span>
-    ${ed() && own(e) ? `<span class="effect-controls"><a class="effect-control" data-action="effectEdit" title="Edit">${icon('edit')}</a><a class="effect-control" data-action="effectDelete" title="Delete">${icon('trash')}</a></span>`
-      : ed() && fromItem(e) ? `<span class="effect-controls">${editOn(e.source.name)}</span>` : ''}</li>`;
   // Toggleable item effects, on or off (one switched off isn't among those that apply, so it's listed here).
   const toggleRow = (t) => `<li class="effect-row effect-toggle-row${t.available ? '' : ' is-waiting'}" data-effect-id="${esc(t.effectId)}" data-parent-id="${esc(t.documentId)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(t.name)}</span>
     <span class="effect-source">${esc(t.documentName)}</span><span class="effect-duration">${esc(t.on ? 'On' : t.available ? 'Off' : (t.why ?? 'Off'))}</span>
     <span class="effect-controls">${toggleSwitch(t)}${ed() ? editOn(t.documentName) : ''}</span></li>`;
   const toggles = S.toggles.length ? `<div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Switchable</h3></div>
     <ul class="effects-list">${S.toggles.map(toggleRow).join('')}</ul></div>` : '';
-  return tab('effects', `<div class="effects-manager"><div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Active</h3>${ed() ? `<a class="effect-control add" data-action="effectCreate">${icon('plus')} Add</a>` : ''}</div>
-    <ul class="effects-list">${list.map(row).join('') || '<li class="effect-empty empty-hint">No effects apply.</li>'}</ul><p class="hint">An item's effects apply while its holder has it equipped or carried, as each says. Editing one here changes the item.</p></div>${toggles}</div>`);
+  return tab('effects', `<div class="effects-manager">${activeSection(S.doc, opts, "An item's effects apply while its holder has it equipped or carried, as each says. Editing one here changes the item.")}${toggles}${inactiveSection(S.doc, opts)}</div>`);
 }
 
 // ---------------------------------------------------------------- render
@@ -1406,6 +1401,7 @@ const ACTIONS = {
     const id = el.closest('[data-effect-id]')?.dataset.effectId;
     if (id && await tavern.ui.confirm('Delete this effect?', { ok: 'Delete' })) guard(tavern.effects.remove(S.doc.id, id));
   },
+  effectSwitch: (el) => switchOwnEffect(S.doc, el),
   toggleItemEffect: async (el) => {
     const { toggleItem, toggleEffect, on } = el.dataset;
     if (!toggleItem || !toggleEffect) return;
@@ -1549,12 +1545,12 @@ function setItemState(it, state) {
 }
 
 /** The Inventory columns as drop targets, and the state an item dropped in one takes. */
-const COLUMN_STATES = { readied: 'readied', stowed: 'carried' };
+const COLUMN_STATES = { readied: 'readied', stowed: 'carried', dropped: 'dropped' };
 const NOT_CONTAINERS = new Set(['top', 'ancestry', ...Object.keys(COLUMN_STATES)]);
 
 // Drops (TM F43: the sheet's own rows are dragged too): onto a container row (or one of its
-// contents) files the item inside it; onto the Readied or Stowed column takes it out to the
-// character and readies or stows it; anywhere else takes it out. Spells go only into spellbooks.
+// contents) files the item inside it; onto the Readied, Stowed or Dropped column takes it out to
+// the character and readies, stows or drops it; anywhere else takes it out. Spells go only into spellbooks.
 // Copies come in from directories and archives.
 tavern.sheet.onDrop(async (dropped) => {
   if (!ed()) return;

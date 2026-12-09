@@ -154,6 +154,13 @@
 .wr-creature .cr-held .contained-name { flex: 1; cursor: pointer; }
 .wr-creature .cr-held .row-remove { cursor: pointer; }
 .wr-creature .cr-qty { color: var(--wr-text-dim); font-size: 0.8rem; }
+/* containers on a creature: contents indented under their container's row */
+.wr-creature .cr-held .contained-row { padding-left: calc(var(--depth, 0) * 1.2rem); }
+.wr-creature .cr-held .container-row { font-weight: bold; }
+.wr-creature .cr-held .container-row .container-load { margin-left: 0; font-weight: normal; }
+.wr-creature .cr-held .container-load.cr-over { color: var(--wr-failure); }
+.wr-creature .cr-weight { min-width: 2.5rem; text-align: right; color: var(--wr-text-dim); font-size: 0.8rem; }
+.wr-creature .encumbrance-bars { margin: 0.3rem 0 0.4rem; }
 /* the vehicle sheet borrows the creature sheet's look */
 .wr-vehicle .cr-stat .stat-value small { font-size: 0.7rem; font-weight: normal; color: var(--wr-text-dim); }
 .wr-vehicle .cr-over { color: var(--wr-danger, #c0392b); font-weight: bold; }
@@ -660,3 +667,8 @@
 .wr .effect-source { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .wr .effect-duration { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; text-align: right; }
 .wr .effect-controls { flex: none; margin-left: auto; }
+/* Effects tab: Inactive (TM F82), dimmed, each with why it doesn't apply. */
+.wr .effect-row.is-inactive { opacity: 0.75; border-style: dashed; }
+.wr .effect-row.is-inactive .effect-name { color: var(--wr-text-dim); }
+.wr .effect-why { flex: 0 1 auto; font-size: 0.7rem; font-style: italic; color: var(--wr-bronze); }
+.wr-actor .effect-row .effect-controls { align-items: center; }

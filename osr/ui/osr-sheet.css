@@ -2124,7 +2124,7 @@
   color: var(--wr-text-dim);
 }
 
-/* Stacked halves: Readied (equipped) on top, Stowed (carried/dropped) below. */
+/* Stacked sections: Readied (equipped), Stowed (carried), then Dropped. */
 .wr-actor .inventory-columns {
   display: flex;
   flex-direction: column;

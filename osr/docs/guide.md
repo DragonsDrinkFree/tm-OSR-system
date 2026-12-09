@@ -89,9 +89,10 @@ Rows on the sheets can be dragged by anyone who can edit the sheet: inventory it
 abilities, a container's contents and a class's abilities.
 
 - **Into a container:** drop it on the container's row, or on anything already inside it.
-- **Out of one:** drop it on the **Readied** or **Stowed** column. It lands on the character,
-  readied or stowed by the column. Dropping an item on its own column changes nothing; dropping
-  a readied item on Stowed stows it (and readying armour stows any other armour of its kind).
+- **Out of one:** drop it on the **Readied**, **Stowed** or **Dropped** column. It lands on the
+  character, readied, stowed or dropped by the column. Dropping an item on its own column changes
+  nothing; dropping a readied item on Stowed stows it (and readying armour stows any other armour
+  of its kind). Dropped items stay on the sheet but weigh nothing and give no effects.
 - **To another character:** drop it on their sheet and it moves to them (handing over the sword),
   if you can edit both.
 - **Elsewhere:** into a container's own sheet, or onto an archive, as with anything dragged from
@@ -609,6 +610,10 @@ inside a container is stowed. A coin weighs 1 coin, whatever its denomination (0
   containers none (their contents count). A container's slot capacity (a backpack 10) is shown
   against what's in it. The inventory shows slots instead of weight.
 - A character who can't move gets no movement modes on their token until they drop something.
+- **Creatures** aren't slowed by encumbrance. Their **Carried** tab shows Carried Weight against
+  the Carrying capacity set on Details (in coins; shown in pounds if weights are), marked
+  overloaded past it. Containers work there as on a character: drop an item onto a container's row
+  to put it inside, onto the list to take it out; Weight Reduction and Capacity apply.
 - **The encumbrance bar** on the Inventory tab shows the load against the most that can be moved
   (1,600 or 2,400 coins; treasure for Basic). It's cut into the rule's bands, each labelled with
   the movement it leaves this character (90', or 30 under Dolmenwood movement), with the
@@ -742,7 +747,12 @@ sheet (in an archive too, where nothing else would notice). A player's own chang
   **while equipped** applies while the item is **Readied**. One set to apply **while carried**
   applies while it's Readied or Stowed. A **Dropped** item gives nothing. (Classes, ancestries,
   abilities, skill systems, resources and spells go by their own on/off switch instead.)
-- **Effects from items:** on a character's or creature's Effects tab, the pencil beside an effect
+- **Active and Inactive:** each character, creature and vehicle Effects tab lists what applies now
+  under **Active**. Below that, **Inactive** lists the actor's effects and its items' effects that
+  don't apply, each with the reason: **Off**, **Not readied**, **Dropped**, **Class inactive**,
+  **Set aside** (an ancestry while a race-as-class is active), **Expired**, **Out of Oil** and so on.
+  The actor's own effects have a switch to turn them on or off.
+- **Effects from items:** on a character's, creature's or vehicle's Effects tab, the pencil beside an effect
   that comes from an item edits it on the item, without opening the item's sheet. The change is the
   item's, so it follows the item if it's given away.
 - **Effects to switch on and off:** tick **Toggleable** in the effect editor (an item's effect that
