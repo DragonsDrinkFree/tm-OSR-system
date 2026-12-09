@@ -2238,7 +2238,22 @@ function castBlock(summary, entry, spell, held, gm = false) {
   return (Number(entry.slotsUsed[level - 1]) || 0) >= (summary.slotsMax[level - 1] ?? 0) ? { why: `No level ${level} slots left` } : {};
 }
 
-/** The spells a character could cast, each by the casting best able to (one that can, if any). */
+/** Casts of a spell a casting has, `{ left, total }`, when it counts them per spell (prepared copies, per-spell uses); else null. */
+function castUses(summary, entry, spell) {
+  if (isPreparing(summary.method)) {
+    const level = Number(spell.data.level) || 1;
+    const mine = entry.prepared.filter((p) => p.slug === spellSlug(spell) && p.slotLevel === level);
+    return { left: mine.filter((p) => !p.used).length, total: mine.length };
+  }
+  if (summary.method.resource === 'perSpell') { const u = spellUseState(summary, entry, spell); return { left: Math.max(0, u.left), total: u.max }; }
+  return null;
+}
+
+/**
+ * The spells a character could cast, each by the casting best able to (one that can, if any). One
+ * option per spell (by slug): copies held in several books, or loose and in a book, are one spell,
+ * with the casts it has left (`uses`).
+ */
 function castOptions(actor, gm = false) {
   const docs = booksAndSpells(actor.id);
   const held = heldSpellSlugs(docs);
@@ -2251,8 +2266,9 @@ function castOptions(actor, gm = false) {
     for (const spell of spells) {
       const b = castBlock(summary, entry, spell, held, gm);
       if (b.hide) continue;
-      const was = best.get(spell.id);
-      if (!was || (was.why && !b.why)) best.set(spell.id, { spell, castingId, why: b.why ?? '' });
+      const key = spellSlug(spell);
+      const was = best.get(key);
+      if (!was || (was.why && !b.why)) best.set(key, { spell, castingId, why: b.why ?? '', uses: castUses(summary, entry, spell) });
     }
   }
   return [...best.values()].sort((a, b) => (Number(a.spell.data.level) || 1) - (Number(b.spell.data.level) || 1) || a.spell.name.localeCompare(b.spell.name));
@@ -2323,19 +2339,22 @@ tavern.hooks.before('combat.actions', (payload) => {
         const spell = tavern.documents.get(a.itemId);
         if (spell?.type !== 'osr.spell') continue;
         const level = Math.min(9, Math.max(1, Math.trunc(Number(spell.data.level)) || 1));
-        const { left } = spellCasts(spell, actor.data.spellsUsed);
-        out.push({ ...a, group: `spells-${level}`, hint: `Level ${level}. ${left} cast${left === 1 ? '' : 's'} left. Uses its action this round.`, ...(a.disabled || left > 0 ? {} : { disabled: 'No casts left' }) });
+        const { left, max } = spellCasts(spell, actor.data.spellsUsed);
+        out.push({ ...a, group: `spells-${level}`, ...(max > 1 ? { label: clip(`${a.label} (${left}/${max})`, 40) } : {}), hint: `Level ${level}. ${left} cast${left === 1 ? '' : 's'} left. Uses its action this round.`, ...(a.disabled || left > 0 ? {} : { disabled: 'No casts left' }) });
         continue;
       }
       if (!isCharacter) continue;
+      // One button per spell: other copies of it (same slug, another document) are skipped.
       options ??= new Map(castOptions(actor, gm).map((o) => [o.spell.id, o]));
       const o = options.get(a.itemId);
       if (!o) continue;
       const level = Math.min(9, Math.max(1, Math.trunc(Number(o.spell.data.level)) || 1));
+      const u = o.uses;
       out.push({
         ...a,
         group: `spells-${level}`, // the toolbar's row for its level (combat.hud.groups)
-        hint: `Level ${level}. Uses your action this round.`,
+        ...(u && u.total > 1 ? { label: clip(`${a.label} (${u.left}/${u.total})`, 40) } : {}),
+        hint: `Level ${level}.${u ? ` ${u.left} of ${u.total} cast${u.total === 1 ? '' : 's'} left.` : ''} Uses your action this round.`,
         ...(a.disabled ? {} : o.why ? { disabled: o.why } : {}),
       });
     } else if (a.id === 'creature-missile' || a.id === 'creature-melee') {
@@ -2354,7 +2373,7 @@ tavern.hooks.before('combat.actions', (payload) => {
           const why = left < 1 ? 'No attacks left this round' : started && started !== r.group ? 'Keeping to the routine it started' : e.weaponId ? weaponProblem(e.weapon, combatWeaponMode(e.weapon, beatId), actor) : '';
           out.push({
             ...a, key: attackKey(e), label: clip(`${e.attackName || 'Attack'} (${left}/${max})`, 40), args: { attack: attackKey(e) },
-            hint: clip(`${r.name ? `${r.name}: ` : ''}${left} of ${max} left this round.${routineLeft(r, actor.data) <= 1 ? ' The last of its routine: uses its action.' : ''}`, 200),
+            hint: clip(`${r.name ? `${r.name}: ` : ''}${left} of ${max} left this round.${{ action: ' The last of its routine: uses its action.', phase: ' Its last missile attack: its melee attacks are still to come.' }[left > 0 ? creatureAttackCost(actor, beatId, attackKey(e), weapons) : ''] ?? ''}`, 200),
             ...(a.disabled || !why ? {} : { disabled: why }),
           });
         }
@@ -2364,18 +2383,39 @@ tavern.hooks.before('combat.actions', (payload) => {
   return { ...payload, actions: out };
 });
 
-// A creature's attack costs nothing and ends nothing while its routine has more to make this round;
-// the last one costs the round's action (and ends the phase) as the button says. Pressing Done
-// before then stops early.
+/**
+ * What one of a creature's attacks (`key`) costs in a phase (`beat`): `free` while its routine has
+ * more to make in this phase; `phase` (free, but this phase is over for it) when it's the routine's
+ * last in Missile and the routine still has melee attacks to make (a mixed routine: claw and spit);
+ * else `action`, the round's action, as the last of the routine.
+ */
+function creatureAttackCost(actor, beat, key, weapons) {
+  const find = (b) => creatureRoutines(actor, b, weapons).find((r) => r.rows.some((e) => attackKey(e) === key)) ?? null;
+  const here = find(beat);
+  if (!here) return 'action';
+  if (routineLeft(here, actor.data) > 1) return 'free';
+  if (beat !== 'missile') return 'action';
+  // What it can still make in Melee after this one (a weapon thrown now and swung later shares its count).
+  const melee = creatureRoutines(actor, 'melee', weapons).find((r) => r.group === here.group);
+  if (!melee) return 'action';
+  const shared = melee.rows.find((e) => attackKey(e) === key);
+  const after = routineLeft(melee, actor.data) - (shared && attacksLeft(shared, actor.data).left > 0 ? 1 : 0);
+  return after > 0 ? 'phase' : 'action';
+}
+
+// A creature's attack costs nothing and ends nothing while its routine has more to make in the
+// phase; the routine's last costs the round's action (and ends the phase) as the button says, unless
+// it has melee attacks still to make after its missile ones: then Missile ends for it, free, and
+// Melee is still to come. Pressing Done before then stops early.
 tavern.hooks.before('combat.use', (p) => {
   if (p.action?.id !== 'creature-missile' && p.action?.id !== 'creature-melee') return undefined;
   const c = (p.data.combatants ?? []).find((x) => x.id === p.combatantId);
   const actor = c?.actorId ? tavern.documents.get(c.actorId) : null;
   if (actor?.type !== 'osr.creature') return undefined;
-  const key = String(p.action.args?.attack ?? '');
-  const routine = creatureRoutines(actor, beatIdOf(p.data), readiedWeapons(actor)).find((r) => r.rows.some((e) => attackKey(e) === key));
-  if (!routine || routineLeft(routine, actor.data) <= 1) return undefined;
-  return { ...p, cost: {}, ends: [] };
+  const cost = creatureAttackCost(actor, beatIdOf(p.data), String(p.action.args?.attack ?? ''), readiedWeapons(actor));
+  if (cost === 'free') return { ...p, cost: {}, ends: [] };
+  if (cost === 'phase') return { ...p, cost: {}, ends: ['phase'] };
+  return undefined;
 });
 
 // The toolbar's buttons. Each throws rather than returning an error, so a refused attack or spell

@@ -167,10 +167,10 @@ export function inputValue(el) {
 }
 
 // ---- an in-page modal (small windows: spell lookup, learned spells) ----
-export function modal({ title, body, onAction, onRender }) {
+export function modal({ title, body, onAction, onRender, className = '' }) {
   close();
   const wrap = document.createElement('div');
-  wrap.className = 'wr-modal';
+  wrap.className = `wr-modal ${className}`.trim();
   wrap.innerHTML = `<div class="wr-modal-box" role="dialog" aria-label="${esc(title)}"><header class="wr-modal-head"><span>${esc(title)}</span>
     <a class="wr-modal-close" data-modal-close title="Close">${icon('times')}</a></header><div class="wr-modal-body"></div></div>`;
   document.body.append(wrap);
@@ -194,6 +194,12 @@ export function wireFilter(box) {
     const needle = input.value.trim().toLowerCase();
     let shown = 0;
     for (const row of box.querySelectorAll('[data-search]')) { const ok = !needle || row.dataset.search.includes(needle); row.hidden = !ok; if (ok) shown++; }
+    // Grouped lists: hide a group with no matching rows, and open every group while searching.
+    for (const g of box.querySelectorAll('.lookup-group')) {
+      const any = [...g.querySelectorAll('[data-search]')].some((r) => !r.hidden);
+      g.hidden = !any;
+      if (needle && any) g.open = true;
+    }
     const none = box.querySelector('.lookup-no-matches');
     if (none) none.hidden = shown > 0;
   };

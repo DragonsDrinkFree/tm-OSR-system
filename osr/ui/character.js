@@ -1437,14 +1437,34 @@ function openPrepareLookup(castingId, level) {
     const seen = new Set();
     const rows = items.filter((s) => s.type === 'osr.spell' && (Number(s.data.level) || 1) === level && revealed(s) && spellAvailability(summary, e, s, held).available)
       .filter((s) => { const k = spellSlug(s); if (seen.has(k)) return false; seen.add(k); return true; })
-      .map((s) => { const tags = visibleTagLabels(e, s, tagInfo).join(', '); return { s, tags, count: e.prepared.filter((p) => p.slug === spellSlug(s) && p.slotLevel === level).length }; })
+      .map((s) => { const labels = visibleTagLabels(e, s, tagInfo); return { s, labels, tags: labels.join(', '), count: e.prepared.filter((p) => p.slug === spellSlug(s) && p.slotLevel === level).length }; })
       .sort((a, b) => a.s.name.localeCompare(b.s.name));
+    const row = (r) => `<a class="lookup-row" data-action="pick" data-spell-id="${r.s.id}" data-search="${esc(`${r.s.name} ${r.tags}`.toLowerCase())}">${picture(r.s.data.img, 'osr.spell', 'spell-img', 24)}<span class="lookup-info"><span class="lookup-name">${esc(r.s.name)}</span>${r.tags ? `<span class="lookup-tags">${esc(r.tags)}</span>` : ''}</span>${r.count ? `<span class="lookup-count">&times;${r.count}</span>` : ''}</a>`;
+    // Group by school/sphere when any spell has one; a spell with several appears under each.
+    let list;
+    if (!rows.length) list = '<p class="empty-hint">No spells can be prepared at this level.</p>';
+    else if (!rows.some((r) => r.labels.length)) list = rows.map(row).join('');
+    else {
+      const groups = new Map();
+      for (const r of rows) for (const g of (r.labels.length ? r.labels : [OTHER_GROUP])) { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+      const names = [...groups.keys()].sort((a, b) => (a === OTHER_GROUP) - (b === OTHER_GROUP) || a.localeCompare(b));
+      list = names.map((g) => `<details class="lookup-group" data-group="${esc(g)}"${collapsed.has(g) ? '' : ' open'}><summary class="lookup-group-head">${esc(g)} <span class="lookup-group-count">${groups.get(g).length}</span></summary>${groups.get(g).map(row).join('')}</details>`).join('');
+    }
     return `<div class="lookup-body"><div class="lookup-head"><input type="search" class="lookup-search" autocomplete="off" placeholder="Search spells" /><span class="lookup-slots" title="Empty slots left">${icon('circle-dot')} ${emptySlotCount(summary, e, level)}</span></div>
-      <div class="lookup-list">${rows.map((r) => `<a class="lookup-row" data-action="pick" data-spell-id="${r.s.id}" data-search="${esc(`${r.s.name} ${r.tags}`.toLowerCase())}">${picture(r.s.data.img, 'osr.spell', 'spell-img', 24)}<span class="lookup-info"><span class="lookup-name">${esc(r.s.name)}</span>${r.tags ? `<span class="lookup-tags">${esc(r.tags)}</span>` : ''}</span>${r.count ? `<span class="lookup-count">&times;${r.count}</span>` : ''}</a>`).join('') || '<p class="empty-hint">No spells can be prepared at this level.</p>'}
+      <div class="lookup-list">${list}
       <p class="hint lookup-no-matches" hidden>No matches.</p></div></div>`;
   };
+  const OTHER_GROUP = 'Other';
+  const collapsed = new Set(); // group names the user closed; kept across re-renders
+  const onRender = (box) => {
+    wireFilter(box);
+    const search = box.querySelector('.lookup-search');
+    for (const d of box.querySelectorAll('.lookup-group')) {
+      d.addEventListener('toggle', () => { if (search?.value.trim()) return; if (d.open) collapsed.delete(d.dataset.group); else collapsed.add(d.dataset.group); });
+    }
+  };
   const m = modal({
-    title: `Prepare: Level ${level}`, body, onRender: wireFilter,
+    title: `Prepare: Level ${level}`, body, onRender, className: 'wr-lookup',
     onAction: (action, el) => {
       if (action !== 'pick') return;
       const summary = D().casting?.[castingId];
@@ -1476,7 +1496,7 @@ function openLearnedSpells(castingId) {
         ${rows.map((r) => `<a class="lookup-row${r.held ? '' : ' is-not-held'}${r.s ? '' : ' is-missing'}" data-search="${esc(r.name.toLowerCase())}"${r.s ? ` data-action="open" data-spell-id="${r.s.id}"` : ''}>${picture(r.s?.data.img, 'osr.spell', 'spell-img', 24)}<span class="lookup-info"><span class="lookup-name">${esc(r.name)}${r.level ? ` (Level ${r.level})` : ''}</span></span>${r.held ? '' : `<span class="lookup-not-held" title="No held spellbook has a copy">${icon('book')}</span>`}</a>`).join('') || '<p class="empty-hint">Nothing learned yet.</p>'}
         <p class="hint lookup-no-matches" hidden>No matches.</p></div></div>`;
     },
-    onRender: wireFilter,
+    onRender: wireFilter, className: 'wr-lookup wr-learned',
     onAction: (action, el) => { if (action === 'open') tavern.sheet.open(el.dataset.spellId).catch(() => undefined); },
   });
 }

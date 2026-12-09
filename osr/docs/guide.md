@@ -485,6 +485,8 @@ control and what they can do in the phase:
   (2/2). In a fight, the combat toolbar has a button for each attack (a creature's weapons are
   there too, in the mode the phase suits); each costs nothing until the last of the routine, which
   uses its action. Once it has started a routine it keeps to it that round; **Done** stops early.
+  A routine with both ranged and melee attacks makes its ranged ones in Missile (the last of them
+  ends Missile for it, free) and its melee ones in Melee, where the last uses its action.
   The counts come back as each round starts (or with **↺ New round** on the sheet); out of combat
   its attacks aren't counted.
 - **Special abilities** (a breath weapon, a gaze) have **Use**: their description goes to chat as a

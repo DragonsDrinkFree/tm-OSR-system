@@ -3465,6 +3465,36 @@
   background: color-mix(in srgb, var(--wr-gold) 12%, transparent);
 }
 
+.wr-lookup .lookup-row[hidden],
+.wr-lookup .lookup-group[hidden] {
+  display: none;
+}
+
+/* School/sphere groups: collapsible headers over their spells. */
+.wr-lookup .lookup-group + .lookup-group {
+  margin-top: 0.3rem;
+}
+
+.wr-lookup .lookup-group-head {
+  cursor: pointer;
+  padding: 0.2rem 0.3rem;
+  color: var(--wr-gold);
+  font-weight: bold;
+  font-size: 0.8rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--wr-bronze) 60%, transparent);
+  user-select: none;
+}
+
+.wr-lookup .lookup-group-count {
+  color: var(--wr-text-dim);
+  font-weight: normal;
+  font-size: 0.72rem;
+}
+
+.wr-lookup .lookup-group > .lookup-row {
+  padding-left: 0.9rem;
+}
+
 .wr-lookup .lookup-row .spell-img {
   border-radius: 3px;
   border: 1px solid var(--wr-bronze);

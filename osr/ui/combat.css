@@ -22,24 +22,17 @@ button[data-part="action"] {
 }
 
 /* ---- The toolbar's sections side by side: loose actions (Done) first, then each group to its
-   right, its header above its tiles. A folded group is just its header ("▸ WEAPONS 2"), so groups
-   open and close sideways. Rows wrap when the bar is narrow. ---- */
+   right. Rows wrap when the bar is narrow. ---- */
 div[data-part="layout"] {
   flex-direction: row;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2) var(--space-3);
 }
 
 div[data-part="group-row"] {
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-
-/* Each group set off from the one before by a thin rule. */
-section[data-part="group"] {
-  padding-left: var(--space-3);
-  border-left: var(--border-width) solid var(--border);
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* Tiles keep their own height (not stretched to a neighbour's). */
@@ -47,13 +40,99 @@ div[data-part="actions"] {
   align-items: flex-start;
 }
 
-/* Folded: the header alone, as a small tab level with the tiles' bottoms. */
-section[data-part="group"][data-collapsed="true"] {
-  align-self: stretch;
-  justify-content: flex-end;
+/* ---- A group (Weapons, Attacks, a spell level) as a tile of its own that opens sideways: folded,
+   a square like an action's, its icon over its name, the count in a corner and a ▸ at its right
+   edge; open, the same square framed together with its tiles, which slide out to its right after
+   an arrow. Core's markup: section[data-part=group] > button[data-part=group-head] (fold glyph,
+   icon, name, count when folded) + div[data-part=actions] while open. ---- */
+section[data-part="group"] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md, 6px);
 }
-section[data-part="group"][data-collapsed="true"] > button[data-part="group-head"] {
-  padding: var(--space-1) var(--space-1-5);
+section[data-part="group"]:not([data-collapsed="true"]) {
+  padding: var(--space-1);
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
+}
+
+button[data-part="group-head"] {
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  align-self: center;
+  gap: var(--space-0-5, 2px);
+  width: calc(var(--space-8) * 1.75);
+  height: calc(var(--space-8) * 1.75);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-hover);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.1;
+}
+button[data-part="group-head"]:hover {
+  border-color: var(--text-muted);
+  color: var(--text-strong);
+}
+/* Core's ▸ / ▾ fold glyph: a dropdown's; the tile says it with its edge arrow instead. The glyph
+   and the count have no data-part yet, so they're found by position (asked: feedback round 33, F83). */
+button[data-part="group-head"] > span:first-child {
+  display: none;
+}
+button[data-part="group-head"] [data-part="icon"],
+button[data-part="group-head"] img {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+button[data-part="group-head"] img {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+/* Folded: how many are inside, in the top-right corner (the head's last span). */
+section[data-part="group"][data-collapsed="true"] > button[data-part="group-head"] > span:last-child {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 0.65rem;
+}
+/* The arrow: inside the folded tile's right edge (it opens that way); between the open tile and
+   its actions, pointing at them. */
+button[data-part="group-head"]::after {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.7rem;
+  line-height: 1;
+  color: var(--text-faint);
+  content: "▸";
+  right: 2px;
+}
+section[data-part="group"]:not([data-collapsed="true"]) > button[data-part="group-head"] {
+  border-color: var(--text-muted);
+  color: var(--text-strong);
+}
+section[data-part="group"]:not([data-collapsed="true"]) > button[data-part="group-head"]::after {
+  content: "➜";
+  right: auto;
+  left: calc(100% + 1px);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Opening: the tiles slide out to the right from behind the group's tile. */
+section[data-part="group"] > div[data-part="actions"] {
+  align-items: center;
+  transition: clip-path 160ms ease-out, opacity 160ms ease-out;
+  clip-path: inset(0 0 0 0);
+  opacity: 1;
+  @starting-style {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+  }
 }
