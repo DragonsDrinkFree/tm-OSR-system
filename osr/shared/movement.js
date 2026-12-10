@@ -6,8 +6,18 @@
 // A rate of 0 means the actor has no such mode under these rules, so Tavern Moot doesn't offer it
 // (a mode needs a speed above 0): B/X tokens get Miles per day, Dolmenwood tokens Travel Points; both
 // get Forced march, in miles or Travel Points.
+//
+// Previously explored: a second exploration mode for ground already explored, at the exploring
+// speed times Home Brew's multiplier (Dolmenwood 3×). Nothing detects explored ground: the player
+// switches the token to it. A multiplier of 1 or less turns the mode off.
 
 export const MOVEMENT_RULES = { bx: 'B/X', dolmenwood: 'Dolmenwood' };
+
+/** Home Brew's Previously explored multiplier, cleaned: 0–10 in steps of 0.5; blank or nonsense is 3. */
+export function exploredMultiplierOf(v) {
+  const n = v === '' || v == null ? NaN : Number(v);
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n * 2) / 2)) : 3;
+}
 
 /**
  * B/X: encounter base/3 per round, running base per round, exploring base per turn, overland base/5
@@ -15,23 +25,27 @@ export const MOVEMENT_RULES = { bx: 'B/X', dolmenwood: 'Dolmenwood' };
  * Dolmenwood: Speed (base/3) per round, running 3x Speed, exploring 3x Speed per turn, overland Speed/5
  * Travel Points a day (or the actor's own Travel Points, when it has them), forced march half as many again
  * (Speed 40: 8 TP, forced 12; 30: 6/9; 20: 4/6; 10: 2/3).
+ * Both: `explored`, exploring times `exploredX` (Home Brew's Previously explored multiplier), or 0
+ * (no such mode) when that is 1 or less.
  */
-export function speedsOf(movement, rules) {
+export function speedsOf(movement, rules, exploredX = 3) {
   const base = Math.max(0, Number(movement?.base) || 0);
+  const x = exploredMultiplierOf(exploredX);
+  const explored = (exploring) => (x > 1 ? Math.floor(exploring * x) : 0);
   if (rules === 'dolmenwood') {
     const speed = Math.floor(base / 3);
     const own = Math.max(0, Number(movement?.travelPoints) || 0);
     const travelPoints = own || Math.floor(speed / 5);
-    return { rules: 'dolmenwood', speed, encounter: speed, running: speed * 3, exploration: speed * 3, miles: 0, forcedMarch: Math.floor(travelPoints * 1.5), travelPoints };
+    return { rules: 'dolmenwood', speed, encounter: speed, running: speed * 3, exploration: speed * 3, explored: explored(speed * 3), miles: 0, forcedMarch: Math.floor(travelPoints * 1.5), travelPoints };
   }
   const miles = Math.floor(base / 5);
-  return { rules: 'bx', speed: base, encounter: Math.floor(base / 3), running: base, exploration: base, miles, forcedMarch: Math.floor(miles * 1.5), travelPoints: 0 };
+  return { rules: 'bx', speed: base, encounter: Math.floor(base / 3), running: base, exploration: base, explored: explored(base), miles, forcedMarch: Math.floor(miles * 1.5), travelPoints: 0 };
 }
 
 /** One line for a sheet: "40' a round (running 120') · 120' a turn · 24 miles a day". */
 export function speedsLine(s) {
   const overland = s.rules === 'dolmenwood' ? `${s.travelPoints} Travel Points a day (forced march ${s.forcedMarch})` : `${s.miles} miles a day (forced march ${s.forcedMarch})`;
-  return `${s.encounter}' a round (running ${s.running}') · ${s.exploration}' a turn · ${overland}`;
+  return `${s.encounter}' a round (running ${s.running}') · ${s.exploration}' a turn${s.explored ? ` (explored ${s.explored}')` : ''} · ${overland}`;
 }
 
 // ---- movement in combat (Home Brew ▸ Combat ▸ Combat movement) ----

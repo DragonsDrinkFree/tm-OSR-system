@@ -195,7 +195,7 @@ tavern.documents.prepare('osr.character', (doc) => {
   // rules (the tokens' modes read these).
   out.encumbrance = encumbranceOf(doc.id, held, d.movement?.base, hb);
   // In melee (Dolmenwood combat movement), its marker effect caps Encounter and Running.
-  out.speeds = meleeSpeeds(speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules), meleeMarkOf(doc.effects));
+  out.speeds = meleeSpeeds(speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules, hb.exploredMultiplier), meleeMarkOf(doc.effects));
   out.melee = out.speeds.melee ?? '';
 
   // Treasure: its total worth (gp) and what is still owed as XP.
@@ -269,15 +269,18 @@ function heldDocs(holderId, type, depth = 'all') {
 }
 
 // ---- saving throws ----
-tavern.actions.register('save', (ctx) => {
-  const actor = charOf(ctx);
-  const key = String(ctx.args.key);
+const saveVerdict = (target, footer) => ([r]) => {
+  const ok = r.total >= target;
+  return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }, ...footerRows(footer)] };
+};
+/** A character's saving throw, on a card: 3 host calls. `hb`: the Home Brew, read once by the caller. */
+function characterSave(actor, key, args, hb) {
   const target = actor.derived?.saves?.[key];
-  if (target == null) return { error: 'No class provides this save.' };
+  if (target == null) return { error: `${actor.name}: no class provides this save.` };
   const bonus = actor.derived.saveBonuses?.[key] ?? { always: 0, optional: [] };
-  const chosen = (ctx.args.optional ?? []).map((i) => bonus.optional[Number(i)]).filter(Boolean);
-  const modifier = Number(ctx.args.modifier) || 0;
-  const vsMagic = ctx.args.mode === 'magic';
+  const chosen = (args.optional ?? []).map((i) => bonus.optional[Number(i)]).filter(Boolean);
+  const modifier = Number(args.modifier) || 0;
+  const vsMagic = args.mode === 'magic';
   const mr = actor.derived.magicResist?.value ?? 0;
   const total = modifier + bonus.always + chosen.reduce((n, o) => n + o.value, 0) + (vsMagic ? mr : 0);
   const footer = [];
@@ -285,15 +288,55 @@ tavern.actions.register('save', (ctx) => {
   for (const o of chosen) footer.push(`${o.label} ${signed(o.value)}`);
   if (vsMagic) footer.push(`vs Magic ${signed(mr)}`);
   if (modifier) footer.push(`Modifier ${signed(modifier)}`);
-  const label = saveLabel(homebrew(), key);
+  const label = saveLabel(hb, key);
+  const base = hb.baseAttackDie;
   return rolledCard(
     { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(footer) },
-    [{ formula: total ? `${die()} + ${total}` : die(), label: `${label} save` }],
-    ([r]) => {
-      const ok = r.total >= target;
-      return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }, ...footerRows(footer)] };
-    },
+    [{ formula: total ? `${base} + ${total}` : base, label: `${label} save` }],
+    saveVerdict(target, footer),
   );
+}
+/** A creature's saving throw (the Creatures table's target for its HD, or its own), on a card: 3 host calls. */
+function creatureSave(actor, key, args, hb) {
+  const target = Number(actor.derived?.saves?.[key]) || 0;
+  if (!(key in SAVES) || !target) return { error: `${actor.name}: no such save.` };
+  const modifier = Math.trunc(Number(args.modifier) || 0);
+  const footer = modifier ? [`Modifier ${signed(modifier)}`] : [];
+  const label = saveLabel(hb, key);
+  const base = hb.baseAttackDie;
+  return rolledCard(
+    { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(footer) },
+    [{ formula: modifier ? `${base} + ${modifier}` : base, label: `${label} save` }],
+    saveVerdict(target, []),
+  );
+}
+
+tavern.actions.register('save', (ctx) => characterSave(charOf(ctx), String(ctx.args.key), ctx.args, homebrew()));
+
+/**
+ * The token and tracker menus' Saving throw ▸ (one entry for characters and creatures alike): a
+ * card for each chosen actor that has saves. Each card is 3 host calls, so a big selection rolls
+ * the first MENU_SAVE_MAX and says how many it left.
+ */
+const MENU_SAVE_MAX = 15;
+tavern.actions.register('menu-save', (ctx) => {
+  const key = String(ctx.args.key ?? '');
+  if (!(key in SAVES)) return { error: 'No such save.' };
+  const ids = ctx.args.menu?.actorIds ?? ctx.args.menu?.actorId ?? ctx.doc?.id;
+  const actorIds = [...new Set((Array.isArray(ids) ? ids : [ids]).filter(Boolean))];
+  const actors = (actorIds.length ? tavern.documents.getMany(actorIds.slice(0, 100)) : [])
+    .filter((a) => a?.type === 'osr.character' || a?.type === 'osr.creature');
+  if (!actors.length) return { error: 'Choose a character or creature.' };
+  const hb = homebrew();
+  const rolled = [];
+  const errors = [];
+  for (const actor of actors.slice(0, MENU_SAVE_MAX)) {
+    const out = actor.type === 'osr.character' ? characterSave(actor, key, ctx.args, hb) : creatureSave(actor, key, ctx.args, hb);
+    if (out.error) errors.push(out.error); else rolled.push({ actorId: actor.id, ...out });
+  }
+  const left = actors.length - MENU_SAVE_MAX;
+  if (left > 0) errors.push(`Rolled for the first ${MENU_SAVE_MAX}; ${left} more not rolled. Choose fewer at a time.`);
+  return errors.length ? { rolled, error: errors.join(' ') } : { rolled };
 });
 
 // ---- ability checks (Home Brew ▸ General ▸ Ability checks: B/X d20 roll-under, or Dolmenwood d6) ----
@@ -1842,7 +1885,7 @@ tavern.documents.prepare('osr.vehicle', (doc) => {
   let cargo = 0;
   const coin = coinWeightOf(homebrew());
   for (const h of doc.held ?? []) cargo += unitWeight(h, coin) * (Number(h.data.quantity) || 1);
-  return { cargoLoad: cargo, speeds: speedsOf(doc.data.movement, homebrew().movementRules) };
+  return { cargoLoad: cargo, speeds: speedsOf(doc.data.movement, homebrew().movementRules, homebrew().exploredMultiplier) };
 });
 
 // A creature's worked-out values in the character's shape (level, AC, saves by key), so embeds,
@@ -1856,7 +1899,7 @@ tavern.documents.prepare('osr.creature', (doc) => {
     level: Number(doc.data.level) || 0,
     ac: { value: Number(doc.data.ac) || 0 },
     saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
-    speeds: meleeSpeeds(speedsOf(doc.data.movement, homebrew().movementRules), meleeMarkOf(doc.effects)),
+    speeds: meleeSpeeds(speedsOf(doc.data.movement, homebrew().movementRules, homebrew().exploredMultiplier), meleeMarkOf(doc.effects)),
     melee: meleeMarkOf(doc.effects) ?? '',
     carriedWeight: Math.round(carriedWeight(doc.id, held, coinWeightOf(homebrew())) * 100) / 100,
     nested: held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data })),
@@ -2730,19 +2773,7 @@ tavern.actions.register('creature-special', (ctx) => {
  * A saving throw (`key`: death, ray, hold, breath, spell): roll the base die, meet or beat its
  * target (the Creatures table's for its HD, or its own).
  */
-tavern.actions.register('creature-save', (ctx) => {
-  const actor = creatureOf(ctx);
-  const key = String(ctx.args.key ?? '');
-  const target = Number(actor.derived?.saves?.[key]) || 0;
-  if (!(key in SAVES) || !target) return { error: 'No such save.' };
-  const modifier = Math.trunc(Number(ctx.args.modifier) || 0);
-  const label = saveLabel(homebrew(), key);
-  return rolledCard(
-    { title: `${label} Save`, subtitle: `${actor.name} · Target ${target}`, rows: footerRows(modifier ? [`Modifier ${signed(modifier)}`] : []) },
-    [{ formula: modifier ? `${die()} + ${modifier}` : die(), label: `${label} save` }],
-    ([r]) => { const ok = r.total >= target; return { tone: ok ? 'success' : 'danger', rows: [{ label: 'Result', value: ok ? 'Success' : 'Failure', tone: ok ? 'success' : 'danger' }] }; },
-  );
-});
+tavern.actions.register('creature-save', (ctx) => creatureSave(creatureOf(ctx), String(ctx.args.key ?? ''), ctx.args, homebrew()));
 
 /** Roll a creature's or vehicle's hit points from its HP dice, and set its current and maximum to them. */
 tavern.actions.register('creature-hp', (ctx) => {

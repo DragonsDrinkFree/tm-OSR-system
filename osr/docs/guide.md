@@ -180,6 +180,12 @@ modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood
 (in miles or Travel Points) under both. Dolmenwood by Speed: 40 is 8 TP (forced 12), 30 is 6 (9),
 20 is 4 (6), 10 is 2 (3).
 
+**Previously explored** is a second Exploration mode for ground the party has already explored
+(most dungeon games move faster there; Dolmenwood triples it): the exploring speed times Home
+Brew ▸ General ▸ **Previously explored** (3 by default; 1 or less turns the mode off). Nothing
+detects explored ground: switch the token to it from its movement menu, and back to Exploring
+when it heads into the unknown.
+
 Moves cost their distance in the map's grid units, so an overland map measures miles (B/X) or
 Travel Points (Dolmenwood). Terrain costs (Dolmenwood's 2/3/4 Travel Points a hex, B/X's
 slower terrain) aren't counted yet.
@@ -278,7 +284,7 @@ speed for it:
 | Scale | Ways (the first offered is the default) |
 |---|---|
 | **Overland** | On foot and Forced march (the members and retainers); Mounted and Mounted, forced march (each member and retainer by what they ride, as above; a vehicle can't force-march, so its passengers go at its usual pace). Miles under B/X, Travel Points under Dolmenwood. |
-| **Exploration** | Exploring: the slowest member or retainer. |
+| **Exploration** | Exploring, and Previously explored: the slowest member or retainer. |
 | **Encounter** | Not counted for the party: split it and move members one by one. |
 
 Choose another way from the token's menu (on foot beside the wagon, say). A mount's and a
@@ -558,7 +564,8 @@ toolbar and phase strip, for you alone.
 
 **Token and combatant menus.** Right-click a character's or creature's token (or its row on the
 tracker) for **Saving throw ▸** Death, Ray, Hold, Breath or Spell, rolled as the sheet rolls it.
-A GM also has **Morale check** on a creature.
+With several tokens selected, it rolls a card for each character and creature among them (up to 15
+at a time). A GM also has **Morale check** on a creature.
 - **Misclicks:** step back (‹) to undo what was used, or, as Referee, click a phase in the round
   bar to go there, or reset a combatant's actions for the round.
 - **Players act for their own characters;** the Referee's toolbar shows "Waiting on …" for them.

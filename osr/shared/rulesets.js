@@ -7,6 +7,7 @@ export const RULESETS = {
     label: 'Dolmenwood',
     settings: {
       movementRules: 'dolmenwood',
+      exploredMultiplier: 3,
       checkRules: 'dolmenwood',
       combatMovement: 'dolmenwood',
       saves: { preset: 'dolmenwood' },

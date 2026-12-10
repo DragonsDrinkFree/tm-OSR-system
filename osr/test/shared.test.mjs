@@ -12,7 +12,7 @@ import {
   formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
   usesMaxOf, usesMaxText, usesFormulaOk,
 } from '../shared/embeds.js';
-import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID } from '../shared/movement.js';
+import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
@@ -166,7 +166,10 @@ eq('dolmenwood encumbered', [40, 30, 20, 10].map((s) => { const r = speedsOf({ b
 eq('dolmenwood own TP', [speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').travelPoints, speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').forcedMarch], [12, 18]);
 eq('unknown rules are bx', speedsOf({ base: 120 }, 'x').rules, 'bx');
 eq('no movement', speedsOf(undefined, 'bx').encounter, 0);
-eq('speeds line', speedsLine(dw), "40' a round (running 120') · 120' a turn · 8 Travel Points a day (forced march 12)");
+eq('explored speeds', [bx.explored, dw.explored, speedsOf({ base: 120 }, 'bx', 2).explored, speedsOf({ base: 90 }, 'dolmenwood', 1.5).explored, speedsOf({ base: 120 }, 'bx', 1).explored, speedsOf({ base: 120 }, 'bx', 0).explored], [360, 360, 240, 135, 0, 0]);
+eq('explored multiplier cleaned', [exploredMultiplierOf(''), exploredMultiplierOf('2.3'), exploredMultiplierOf(-1), exploredMultiplierOf(50), exploredMultiplierOf('x')], [3, 2.5, 0, 10, 3]);
+eq('homebrew explored', [homebrewOf(null).exploredMultiplier, homebrewOf({ exploredMultiplier: 0 }).exploredMultiplier, homebrewOf({ exploredMultiplier: '4' }).exploredMultiplier], [3, 0, 4]);
+eq('speeds line', speedsLine(dw), "40' a round (running 120') · 120' a turn (explored 360') · 8 Travel Points a day (forced march 12)");
 // Dolmenwood combat movement: in melee half Speed, fleeing all of it, else no limit.
 eq('melee allowance', [meleeAllowance(40, { engaged: false }), meleeAllowance(40, { engaged: true }), meleeAllowance(30, { engaged: true }), meleeAllowance(40, { engaged: true, fleeing: true })], [null, 20, 15, 40]);
 eq('opposed sides', [opposed({ side: 'hostile' }, { side: 'friendly' }), opposed({ side: 'friendly' }, { side: 'secret' }), opposed({ side: 'hostile' }, { side: 'secret' }), opposed({ side: 'neutral' }, { side: 'hostile' }), opposed({ side: 'friendly' }, { side: 'friendly' })], [true, true, false, false, false]);

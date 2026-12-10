@@ -9,6 +9,7 @@ import { SPELL_LEVELS, SPELL_PERIODS, SAVES, SAVE_PRESETS, slugify } from './con
 import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 import { activitiesOf } from './activities.js';
 import { treasureLogOf, TREASURE_LOG_DEFAULTS } from './currency.js';
+import { exploredMultiplierOf } from './movement.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -52,6 +53,8 @@ export const HOMEBREW_DEFAULTS = {
   ties: 'together',
   /** Movement rates (shared/movement.js): 'bx' or 'dolmenwood'. */
   movementRules: 'bx',
+  /** Previously explored (shared/movement.js): exploring speed times this on ground already explored; 1 or less turns it off. */
+  exploredMultiplier: 3,
   /** Movement in combat (Home Brew ▸ Combat; shared/movement.js): 'free' or 'dolmenwood' (half Speed in melee). */
   combatMovement: 'free',
   /** Ability checks (shared/checks.js): 'bx' (d20 roll-under) or 'dolmenwood' (d6 + modifier, 4+). */
@@ -105,6 +108,7 @@ export function homebrewOf(stored) {
     initiativeMod: s.initiativeMod === 'dex' ? 'dex' : 'bx',
     ties: s.ties === 'reroll' ? 'reroll' : 'together',
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
+    exploredMultiplier: exploredMultiplierOf(s.exploredMultiplier ?? HOMEBREW_DEFAULTS.exploredMultiplier),
     combatMovement: s.combatMovement === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.combatMovement,
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
     encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,

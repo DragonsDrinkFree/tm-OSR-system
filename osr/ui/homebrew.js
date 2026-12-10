@@ -5,7 +5,7 @@
 // saves at once; rows without a key are dropped and keys are slugified, as in the original.
 import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, SAVES, SAVE_PRESETS, SAVE_NAMINGS, slugify } from '../shared/config.js';
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable, savesOf } from '../shared/magic.js';
-import { MOVEMENT_RULES, COMBAT_MOVEMENT, speedsOf, speedsLine } from '../shared/movement.js';
+import { MOVEMENT_RULES, COMBAT_MOVEMENT, speedsOf, speedsLine, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
@@ -120,8 +120,11 @@ const general = () => `<div class="homebrew-settings-body">${savesField()}<div c
   <div class="sidebar-field"><label>Movement rules</label>
     <select data-single="movementRules">${options(MOVEMENT_RULES, hb.movementRules)}</select>
     <p class="hint">How a character's base movement (feet per exploration turn) becomes its speed on each movement scale. With 120':</p>
-    <p class="hint">${Object.keys(MOVEMENT_RULES).map((k) => `<b>${esc(MOVEMENT_RULES[k])}:</b> ${esc(speedsLine(speedsOf({ base: 120 }, k)))}`).join('<br />')}</p>
+    <p class="hint">${Object.keys(MOVEMENT_RULES).map((k) => `<b>${esc(MOVEMENT_RULES[k])}:</b> ${esc(speedsLine(speedsOf({ base: 120 }, k, hb.exploredMultiplier)))}`).join('<br />')}</p>
     <p class="hint">Dolmenwood's Speed is a third of base movement (Speed 40 = 120'): record base movement as Speed × 3.</p></div>
+  <div class="sidebar-field"><label>Previously explored (× exploring speed)</label>
+    <input type="number" data-single="exploredMultiplier" value="${esc(hb.exploredMultiplier)}" min="0" max="10" step="0.5" />
+    <p class="hint">A second Exploration mode, <b>Previously explored</b>, for ground the party has already explored: its exploring speed times this (Dolmenwood 3×). It isn't detected: switch the token to it from its movement menu. 1 or less turns it off.</p></div>
   <div class="sidebar-field"><label>Encumbrance</label>
     <select data-single="encumbranceRules">${options(ENCUMBRANCE_RULES, hb.encumbranceRules)}</select>
     <p class="hint">${esc(ENCUMBRANCE_HINTS[hb.encumbranceRules] ?? '')} Readied items are equipped; everything else not dropped is stowed. Coins weigh 1 coin each.</p></div>
@@ -188,6 +191,7 @@ function clean() {
     initiativeMod: hb.initiativeMod in INITIATIVE_MODS ? hb.initiativeMod : 'bx',
     ties: hb.ties in INITIATIVE_TIES ? hb.ties : 'together',
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
+    exploredMultiplier: exploredMultiplierOf(hb.exploredMultiplier),
     combatMovement: hb.combatMovement in COMBAT_MOVEMENT ? hb.combatMovement : 'free',
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
     encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
@@ -267,7 +271,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);

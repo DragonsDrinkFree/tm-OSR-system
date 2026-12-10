@@ -49,6 +49,16 @@
               "members",
               "role:retainer"
             ]
+          },
+          {
+            "id": "explored",
+            "label": "Previously explored",
+            "from": "members",
+            "mode": "explored",
+            "who": [
+              "members",
+              "role:retainer"
+            ]
           }
         ]
       },
@@ -1426,6 +1436,11 @@
               "id": "walk",
               "label": "Exploring",
               "speed": "@derived.speeds.exploration"
+            },
+            {
+              "id": "explored",
+              "label": "Previously explored",
+              "speed": "@derived.speeds.explored"
             }
           ]
         },
@@ -2299,6 +2314,11 @@
               "id": "walk",
               "label": "Exploring",
               "speed": "@derived.speeds.exploration"
+            },
+            {
+              "id": "explored",
+              "label": "Previously explored",
+              "speed": "@derived.speeds.explored"
             }
           ]
         },
@@ -2579,6 +2599,11 @@
               "id": "move",
               "label": "Move",
               "speed": "@derived.speeds.exploration"
+            },
+            {
+              "id": "explored",
+              "label": "Previously explored",
+              "speed": "@derived.speeds.explored"
             }
           ]
         },
@@ -5402,92 +5427,46 @@
       "in": "token",
       "label": "Saving throw",
       "icon": "🛡",
-      "action": "save",
+      "action": "menu-save",
       "items": [
         {
           "label": "Death",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "death"
           }
         },
         {
           "label": "Ray",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "ray"
           }
         },
         {
           "label": "Hold",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "hold"
           }
         },
         {
           "label": "Breath",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "breath"
           }
         },
         {
           "label": "Spell",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "spell"
           }
         }
       ],
       "types": [
-        "osr.character"
-      ]
-    },
-    {
-      "id": "token-creature-saves",
-      "in": "token",
-      "label": "Saving throw",
-      "icon": "🛡",
-      "action": "creature-save",
-      "items": [
-        {
-          "label": "Death",
-          "action": "creature-save",
-          "args": {
-            "key": "death"
-          }
-        },
-        {
-          "label": "Ray",
-          "action": "creature-save",
-          "args": {
-            "key": "ray"
-          }
-        },
-        {
-          "label": "Hold",
-          "action": "creature-save",
-          "args": {
-            "key": "hold"
-          }
-        },
-        {
-          "label": "Breath",
-          "action": "creature-save",
-          "args": {
-            "key": "breath"
-          }
-        },
-        {
-          "label": "Spell",
-          "action": "creature-save",
-          "args": {
-            "key": "spell"
-          }
-        }
-      ],
-      "types": [
+        "osr.character",
         "osr.creature"
       ]
     },
@@ -5507,92 +5486,46 @@
       "in": "combatant",
       "label": "Saving throw",
       "icon": "🛡",
-      "action": "save",
+      "action": "menu-save",
       "items": [
         {
           "label": "Death",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "death"
           }
         },
         {
           "label": "Ray",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "ray"
           }
         },
         {
           "label": "Hold",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "hold"
           }
         },
         {
           "label": "Breath",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "breath"
           }
         },
         {
           "label": "Spell",
-          "action": "save",
+          "action": "menu-save",
           "args": {
             "key": "spell"
           }
         }
       ],
       "types": [
-        "osr.character"
-      ]
-    },
-    {
-      "id": "combatant-creature-saves",
-      "in": "combatant",
-      "label": "Saving throw",
-      "icon": "🛡",
-      "action": "creature-save",
-      "items": [
-        {
-          "label": "Death",
-          "action": "creature-save",
-          "args": {
-            "key": "death"
-          }
-        },
-        {
-          "label": "Ray",
-          "action": "creature-save",
-          "args": {
-            "key": "ray"
-          }
-        },
-        {
-          "label": "Hold",
-          "action": "creature-save",
-          "args": {
-            "key": "hold"
-          }
-        },
-        {
-          "label": "Breath",
-          "action": "creature-save",
-          "args": {
-            "key": "breath"
-          }
-        },
-        {
-          "label": "Spell",
-          "action": "creature-save",
-          "args": {
-            "key": "spell"
-          }
-        }
-      ],
-      "types": [
+        "osr.character",
         "osr.creature"
       ]
     },
