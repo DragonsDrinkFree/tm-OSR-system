@@ -5431,6 +5431,7 @@
       "items": [
         {
           "label": "Death",
+          "labelFrom": "homebrew.saves.labels.death",
           "action": "menu-save",
           "args": {
             "key": "death"
@@ -5438,6 +5439,7 @@
         },
         {
           "label": "Ray",
+          "labelFrom": "homebrew.saves.labels.ray",
           "action": "menu-save",
           "args": {
             "key": "ray"
@@ -5445,6 +5447,7 @@
         },
         {
           "label": "Hold",
+          "labelFrom": "homebrew.saves.labels.hold",
           "action": "menu-save",
           "args": {
             "key": "hold"
@@ -5452,6 +5455,7 @@
         },
         {
           "label": "Breath",
+          "labelFrom": "homebrew.saves.labels.breath",
           "action": "menu-save",
           "args": {
             "key": "breath"
@@ -5459,6 +5463,7 @@
         },
         {
           "label": "Spell",
+          "labelFrom": "homebrew.saves.labels.spell",
           "action": "menu-save",
           "args": {
             "key": "spell"
@@ -5490,6 +5495,7 @@
       "items": [
         {
           "label": "Death",
+          "labelFrom": "homebrew.saves.labels.death",
           "action": "menu-save",
           "args": {
             "key": "death"
@@ -5497,6 +5503,7 @@
         },
         {
           "label": "Ray",
+          "labelFrom": "homebrew.saves.labels.ray",
           "action": "menu-save",
           "args": {
             "key": "ray"
@@ -5504,6 +5511,7 @@
         },
         {
           "label": "Hold",
+          "labelFrom": "homebrew.saves.labels.hold",
           "action": "menu-save",
           "args": {
             "key": "hold"
@@ -5511,6 +5519,7 @@
         },
         {
           "label": "Breath",
+          "labelFrom": "homebrew.saves.labels.breath",
           "action": "menu-save",
           "args": {
             "key": "breath"
@@ -5518,6 +5527,7 @@
         },
         {
           "label": "Spell",
+          "labelFrom": "homebrew.saves.labels.spell",
           "action": "menu-save",
           "args": {
             "key": "spell"

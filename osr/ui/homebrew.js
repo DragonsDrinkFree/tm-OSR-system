@@ -202,7 +202,7 @@ function clean() {
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
     activities: activitiesOf(hb.activities),
     treasureLog: treasureLogOf(hb.treasureLog),
-    saves: (({ preset, labels }) => (preset === 'custom' ? { preset, labels } : { preset }))(savesOf(hb.saves)),
+    saves: (({ preset, labels }) => ({ preset, labels }))(savesOf(hb.saves)), // labels too: the right-click Saving throw menu reads homebrew.saves.labels (labelFrom)
   };
 }
 function validFormula(v) {
@@ -336,5 +336,19 @@ tavern.store.subscribe('homebrew', (v) => {
   const pending = Object.values(hb).some((list) => Array.isArray(list) && list.some((r) => r && r.key === ''));
   if (!pending) { hb = homebrewOf(v); render(); }
 });
-tavern.viewer.get().then((v) => { isGM = v?.role === 'gm'; render(); }).catch(() => render());
+tavern.viewer.get().then((v) => { isGM = v?.role === 'gm'; render(); backfillSaveLabels(); }).catch(() => render());
 render();
+
+/**
+ * Campaigns saved before the menu read `homebrew.saves.labels` kept only a preset's name there; the
+ * GM's first visit writes its labels too, so the right-click Saving throw menu shows them.
+ */
+async function backfillSaveLabels() {
+  if (!isGM) return;
+  const stored = await Promise.resolve(tavern.store.get('homebrew')).catch(() => null);
+  const s = stored?.saves;
+  if (!s || s.preset === 'custom' || s.labels) return;
+  const { preset, labels } = savesOf(s);
+  if (preset === 'osr') return; // the OSR names are the menu's fallback already
+  await guard(tavern.store.set('homebrew', { ...stored, saves: { preset, labels } }));
+}

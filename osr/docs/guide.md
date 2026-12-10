@@ -563,7 +563,8 @@ name. They're in rows you can fold: **Weapons**, a creature's **Attacks**, and s
 toolbar and phase strip, for you alone.
 
 **Token and combatant menus.** Right-click a character's or creature's token (or its row on the
-tracker) for **Saving throw ▸** Death, Ray, Hold, Breath or Spell, rolled as the sheet rolls it.
+tracker) for **Saving throw ▸** and the five saves, under the campaign's names (Death, Ray, Hold,
+Breath and Spell unless Home Brew names them otherwise), rolled as the sheet rolls it.
 With several tokens selected, it rolls a card for each character and creature among them (up to 15
 at a time). A GM also has **Morale check** on a creature.
 - **Misclicks:** step back (‹) to undo what was used, or, as Referee, click a phase in the round
@@ -735,11 +736,11 @@ own saves, typed on its sheet, are read the same way.
 
 ### Where the names show
 
-- **The chosen names:** the saves bar and its menu, creature saves, chat cards, class level tables,
-  an ability's save picker, the Home Brew Creatures table and the camping save pickers.
-- **Always the OSR names:** the right-click **Saving throw** menus and the effects list of save
-  bonuses ("Breath save (always)"). Those come from the system's fixed definitions. They name the
-  same five saves, in the same order.
+- **The chosen names:** the saves bar and its menu, the right-click **Saving throw** menus on
+  tokens and tracker rows, creature saves, chat cards, class level tables, an ability's save
+  picker, the Home Brew Creatures table and the camping save pickers.
+- **Always the OSR names:** the effects list of save bonuses ("Breath save (always)"). It comes
+  from the system's fixed definitions. It names the same five saves, in the same order.
 
 ## Ability checks
 
