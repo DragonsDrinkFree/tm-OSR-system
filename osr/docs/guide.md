@@ -1,5 +1,18 @@
 # OSR
 
+## Rules sets
+
+The top of Home Brew has a **Rules set** picker. Picking **Dolmenwood** sets everything
+Dolmenwood decides, on every tab:
+
+- movement and ability checks (General);
+- saving throw names (General);
+- initiative, ties and the base die (Combat);
+- combat movement (Combat).
+
+Encumbrance stays your choice, since Dolmenwood offers three ways. Every setting can still be
+changed afterwards. The picker shows **Custom** once the settings no longer match a rules set.
+
 ## Themes
 
 **Burnished Bronze** comes in two parts: a document theme for the sheets (the default for OSR
@@ -454,6 +467,24 @@ Combats run each round as Dolmenwood, OSE and B/X do:
 3. **Each side, in initiative order:** Movement, Missile, **Magic**, Melee. Magic happens for a
    side only if someone on it declared Cast, and only those who did take a turn in it.
 4. **Morale:** one step at the end of the round, for the Referee's checks.
+
+**Combat movement** (Home Brew ▸ Combat):
+
+- **Free:** each combatant moves up to its Encounter speed, or runs, in its side's Movement.
+- **Dolmenwood:** who's in melee is worked out as each round starts: an opponent's token within
+  one square of its own. Hostile fights friendly; neutral tokens stand apart.
+  - **In melee:** up to half its Speed.
+  - **Fleeing melee:** the Retreat declaration becomes **Flee melee**. A combatant who declares it
+    while in melee moves up to its Speed and has no attack that round: its attack buttons are
+    greyed. Melee attacks on it get +2 and ignore its shield. The hit or miss on the card says so:
+    "Hit (AC 14, fleeing: +2, no shield)".
+  - **Out of melee:** up to its Speed, or running (3 × Speed) to flee the encounter. Evasion is
+    the Referee's call.
+
+  Being in melee shows as an effect on the combatant: **In melee** or **Fleeing melee**. It caps
+  the sheet's Encounter and Running speeds, so the ruler, the movement left at the top right and
+  the drag all stop at the limit. The effects come off as rounds start for those no longer in
+  melee, and when the combat ends.
 
 Starting a combat switches the map to the Encounter movement scale. A spell cast by someone
 fighting who didn't declare Cast this round is marked "Not declared this round" on its card;
@@ -1249,6 +1280,11 @@ the class's Refresh table, where each slot level comes back on its own period.
 4). Each spell's own **−** / **+** spends or restores a use by hand (a regrant, a GM's ruling).
 Uses follow the caster's **current** level. Day, week and year come back as the clock passes them
 or from the Details tab's Refresh buttons.
+
+**Glamours** (a shipped method, with the shipped **Glamours** source): All spells, Cast freely,
+Unlimited spends, Day refresh. Give each class that casts glamours a Glamours casting with the
+Glamours source, and put each glamour spell in that source; every glamour the source holds is
+then castable at will.
 
 **Fairy Runes** (the shipped method): Granted, Cast freely, Per spell spends, Per spell refresh,
 with lesser, greater and mighty runes as spell levels 1-3. Dolmenwood's Rune Usage Frequency

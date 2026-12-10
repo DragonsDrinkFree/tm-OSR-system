@@ -12,7 +12,8 @@ import {
   formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
   usesMaxOf, usesMaxText, usesFormulaOk,
 } from '../shared/embeds.js';
-import { speedsOf, speedsLine } from '../shared/movement.js';
+import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID } from '../shared/movement.js';
+import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
@@ -166,6 +167,38 @@ eq('dolmenwood own TP', [speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood')
 eq('unknown rules are bx', speedsOf({ base: 120 }, 'x').rules, 'bx');
 eq('no movement', speedsOf(undefined, 'bx').encounter, 0);
 eq('speeds line', speedsLine(dw), "40' a round (running 120') · 120' a turn · 8 Travel Points a day (forced march 12)");
+// Dolmenwood combat movement: in melee half Speed, fleeing all of it, else no limit.
+eq('melee allowance', [meleeAllowance(40, { engaged: false }), meleeAllowance(40, { engaged: true }), meleeAllowance(30, { engaged: true }), meleeAllowance(40, { engaged: true, fleeing: true })], [null, 20, 15, 40]);
+eq('opposed sides', [opposed({ side: 'hostile' }, { side: 'friendly' }), opposed({ side: 'friendly' }, { side: 'secret' }), opposed({ side: 'hostile' }, { side: 'secret' }), opposed({ side: 'neutral' }, { side: 'hostile' }), opposed({ side: 'friendly' }, { side: 'friendly' })], [true, true, false, false, false]);
+{
+  const cs = [
+    { id: 'a', side: 'friendly', tokenId: 't1', mapId: 'm' }, { id: 'b', side: 'friendly', tokenId: 't2', mapId: 'm' },
+    { id: 'g', side: 'hostile', tokenId: 't3', mapId: 'm' }, { id: 'd', side: 'hostile', tokenId: 't4', mapId: 'm', defeated: true },
+    { id: 'x', side: 'hostile', tokenId: 't5', mapId: 'other' }, { id: 'n', side: 'neutral', tokenId: 't6', mapId: 'm' }, { id: 'u', side: 'hostile' },
+  ];
+  const pairs = meleePairs(cs);
+  eq('melee pairs', pairs.map(([p, q]) => p.id + q.id), ['ag', 'bg']);
+  eq('engaged ids', engagedIds(pairs, [true, false]).sort(), ['a', 'g']);
+}
+// The melee marker: an effect whose one change prepare finds, capping Encounter and Running.
+eq('melee effect', [meleeEffect('held').id, meleeEffect('held').timing, meleeEffect('flee').changes, meleeEffect('x')], [MELEE_EFFECT_ID, { kind: 'combat' }, [{ key: 'derived.melee', mode: 'override', value: 'flee' }], null]);
+eq('melee mark of', [meleeMarkOf([{ name: 'Bless', changes: [{ key: 'bonuses.attack', value: 1 }] }, meleeEffect('held')]), meleeMarkOf([meleeEffect('flee')]), meleeMarkOf([]), meleeMarkOf(undefined)], ['held', 'flee', null, null]);
+{
+  const s40 = speedsOf({ base: 120 }, 'dolmenwood');
+  const held = meleeSpeeds(s40, 'held');
+  eq('melee speeds held', [held.encounter, held.running, held.exploration, held.melee, held.free], [20, 20, 120, 'held', 40]);
+  const flee = meleeSpeeds(s40, 'flee');
+  eq('melee speeds flee', [flee.encounter, flee.running, flee.melee], [40, 40, 'flee']);
+  eq('melee speeds none', meleeSpeeds(s40, null), s40);
+}
+eq('homebrew combat movement', [homebrewOf(null).combatMovement, homebrewOf({ combatMovement: 'dolmenwood' }).combatMovement, homebrewOf({ combatMovement: 'x' }).combatMovement], ['free', 'dolmenwood', 'free']);
+// Rules sets: Dolmenwood sets what it decides; the defaults (and a mix) are Custom.
+eq('ruleset of defaults', rulesetOf(homebrewOf(null)), '');
+const dwHb = homebrewOf(applyRuleset(homebrewOf(null), 'dolmenwood'));
+eq('ruleset applied', [rulesetOf(dwHb), dwHb.movementRules, dwHb.checkRules, dwHb.combatMovement, dwHb.saves.preset], ['dolmenwood', 'dolmenwood', 'dolmenwood', 'dolmenwood', 'dolmenwood']);
+eq('ruleset broken by one change', rulesetOf({ ...dwHb, checkRules: 'bx' }), '');
+eq('ruleset keeps encumbrance', homebrewOf(applyRuleset(homebrewOf({ encumbranceRules: 'slots' }), 'dolmenwood')).encumbranceRules, 'slots');
+eq('ruleset unknown', applyRuleset(dwHb, 'gurps'), dwHb);
 // Ability checks: B/X d20 at or under the score; Dolmenwood d6 + mod, 4+. Naturals always pass/fail.
 const bxc = checkSpec('bx', { score: 13, mod: 1 }, -2);
 eq('bx check spec', [bxc.formula, bxc.target, bxc.bonus], ['1d20', 11, 0]);
@@ -249,6 +282,8 @@ eq('uses label', [usesLabel(1, 'day'), usesLabel(2, 'week'), usesLabel(4, 'day')
 const runeHb = homebrewOf(null);
 const runeMethod = runeHb.methods.find((m) => m.key === 'fairy-runes');
 eq('fairy defaults', [runeHb.sources.some((x) => x.key === 'fairy'), runeMethod.resource, runeMethod.period, 'refreshTable' in runeMethod], [true, 'perSpell', 'perSpell', false]);
+const glamourMethod = runeHb.methods.find((m) => m.key === 'fairy-glamour');
+eq('glamour defaults', [runeHb.sources.some((x) => x.key === 'glamour'), glamourMethod.acquisition, glamourMethod.preparation, glamourMethod.resource, glamourMethod.period], [true, 'all', 'none', 'unlimited', 'day']);
 eq('spell period', [spellPeriod(runeMethod, ['day', 'week'], 2), spellPeriod(runeMethod, ['day'], 2), spellPeriod(runeMethod, ['bogus'], 1), spellPeriod({ period: 'week' }, ['ever'], 1)], ['week', null, null, 'week']);
 const COUNTS = Array.from({ length: 14 }, (_, i) => [i < 4 ? 1 : i < 9 ? 2 : 3, 1, 1]);
 const REFRESH = Array.from({ length: 14 }, (_, i) => (i < 4 ? ['day', 'level', 'ever'] : i < 9 ? ['day', 'week', 'ever'] : ['day', 'day', 'year']));

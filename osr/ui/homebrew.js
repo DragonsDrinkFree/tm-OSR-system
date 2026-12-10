@@ -5,7 +5,8 @@
 // saves at once; rows without a key are dropped and keys are slugified, as in the original.
 import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_PERIODS, INITIATIVE_STYLES, INITIATIVE_MODS, INITIATIVE_TIES, SAVES, SAVE_PRESETS, SAVE_NAMINGS, slugify } from '../shared/config.js';
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable, savesOf } from '../shared/magic.js';
-import { MOVEMENT_RULES, speedsOf, speedsLine } from '../shared/movement.js';
+import { MOVEMENT_RULES, COMBAT_MOVEMENT, speedsOf, speedsLine } from '../shared/movement.js';
+import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { validScoreFormula } from '../shared/builder.js';
@@ -59,8 +60,15 @@ function combat() {
   <div class="sidebar-field"><label>Ties</label>
     <select data-single="ties">${options(INITIATIVE_TIES, hb.ties)}</select>
     <p class="hint">${hb.ties === 'together' ? 'Tied sides share each phase: both move, then both shoot, cast and fight.' : 'Tied rolls are rolled again.'} Either way, those with a tie-break (Dolmenwood humans' Decisiveness: an effect adding to Bonuses ▸ Initiative tie-break) act first on a tie.</p></div>
-  <p class="hint">These apply to combats made from now on, and show in Campaign settings ▸ Homebrew ▸ Combat, unless the GM has made the rules there the campaign's own.</p></div>`;
+  <p class="hint">These apply to combats made from now on, and show in Campaign settings ▸ Homebrew ▸ Combat, unless the GM has made the rules there the campaign's own.</p>
+  <div class="sidebar-field"><label>Combat movement</label>
+    <select data-single="combatMovement">${options(COMBAT_MOVEMENT, hb.combatMovement)}</select>
+    <p class="hint">${esc(COMBAT_MOVEMENT_HINTS[hb.combatMovement] ?? '')}</p></div></div>`;
 }
+const COMBAT_MOVEMENT_HINTS = {
+  free: "Each round a combatant moves up to its encounter speed, or runs, in its side's Movement.",
+  dolmenwood: "In melee as the round starts (an opponent within a square of it): up to half its Speed. One that declared Retreat flees melee: up to its Speed, with no attack this round; opponents' melee attacks on it get +2 and ignore its shield. Out of melee: up to its Speed, or running (3 × Speed) to flee the encounter. Shown as an In melee or Fleeing melee effect on the combatant, which caps its speeds.",
+};
 /** Creatures: their saves by Hit Dice. Each row covers HD from the row above's (exclusive) up to its own. */
 function creatures() {
   const rows = hb.creatureSaves;
@@ -135,11 +143,20 @@ const ENCUMBRANCE_HINTS = {
   slots: "Equipped 0-3 slots 120' (Speed 40), 4-5 90', 6-7 60', 8-10 30'; stowed 0-10, 11-12, 13-14, 15-16; the slower counts. Over 10 equipped or 16 stowed can't move. Armour takes 1-3 slots by bulk, a shield 1, coins 1 per 100, containers none.",
 };
 
+/** The rules set picker: one pick sets every tab's settings that game decides; Custom when they don't all match one. */
+function rulesetField() {
+  const now = rulesetOf(hb);
+  const set = RULESETS[now];
+  return `<div class="sidebar-field hb-ruleset"><label>Rules set</label>
+    <select data-ruleset${isGM ? '' : ' disabled'}>${now ? '' : '<option value="" selected>Custom</option>'}${Object.entries(RULESETS).map(([k, r]) => `<option value="${k}"${k === now ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
+    <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative and combat movement. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
+}
 function render() {
   const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb) };
   // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
+    ${rulesetField()}
     ${isGM ? '' : '<p class="hint hb-readonly">Only a GM can change the house rules.</p>'}
     <div class="hb-layout"><nav class="tabs" data-group="primary">${TABS.map(([id, l]) => `<a class="item ${id === tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${l}</a>`).join('')}</nav>
     ${TABS.map(([id]) => `<section class="tab ${id === tab ? 'active' : ''}" data-tab="${id}">${id === tab ? '<button type="button" class="hb-reset" data-action="reset" title="Put back the shipped defaults for this tab">↺ Reset tab</button>' + bodies[id]() : ''}</section>`).join('')}</div>`;
@@ -171,6 +188,7 @@ function clean() {
     initiativeMod: hb.initiativeMod in INITIATIVE_MODS ? hb.initiativeMod : 'bx',
     ties: hb.ties in INITIATIVE_TIES ? hb.ties : 'together',
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
+    combatMovement: hb.combatMovement in COMBAT_MOVEMENT ? hb.combatMovement : 'free',
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
     encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
     weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'cn',
@@ -249,7 +267,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -273,6 +291,12 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (!isGM) return;
   if (el.dataset.ap) return save(changeActivity(hb, el));
+  if ('ruleset' in el.dataset) {
+    const set = RULESETS[el.value];
+    if (!set) return render();
+    return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative and combat movement on every tab.`, { ok: 'Use them' })
+      .then((ok) => { if (!ok) return render(); hb = { ...applyRuleset(hb, el.value) }; hb.saves = savesOf(hb.saves); return save(true); });
+  }
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
   // A preset fills in its names; a name typed over one makes the naming Custom.
   if (el.dataset.tlog) {

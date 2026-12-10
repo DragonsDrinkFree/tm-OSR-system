@@ -15,6 +15,7 @@ export const HOMEBREW_DEFAULTS = {
     { key: 'arcane', label: 'Arcane' },
     { key: 'divine', label: 'Divine' },
     { key: 'fairy', label: 'Fairy' },
+    { key: 'glamour', label: 'Glamours' },
   ],
   tags: [
     ...['abjuration', 'alteration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy']
@@ -29,6 +30,8 @@ export const HOMEBREW_DEFAULTS = {
     // Dolmenwood's fairy runes: granted one by one (a rune may be granted more than once), each with its own uses and its own
     // refresh by spell level (the class's Uses and Refresh tables: lesser, greater, mighty runes as spell levels 1-3).
     { key: 'fairy-runes', label: 'Fairy Runes', acquisition: 'granted', preparation: 'none', resource: 'perSpell', cost: '', period: 'perSpell', customLabel: '' },
+    // Dolmenwood's fairy glamours: every glamour of the source, cast freely, no uses to spend.
+    { key: 'fairy-glamour', label: 'Glamours', acquisition: 'all', preparation: 'none', resource: 'unlimited', cost: '', period: 'day', customLabel: '' },
     { key: 'spontaneous-known', label: 'Spontaneous (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'slots', cost: '', period: 'day', customLabel: '' },
     { key: 'mana-pool', label: 'Mana Pool', acquisition: 'known', preparation: 'none', resource: 'pool', cost: '@level', period: 'day', customLabel: '' },
     { key: 'unlimited-known', label: 'Unlimited (Known Spells)', acquisition: 'known', preparation: 'none', resource: 'unlimited', cost: '', period: 'day', customLabel: '' },
@@ -49,6 +52,8 @@ export const HOMEBREW_DEFAULTS = {
   ties: 'together',
   /** Movement rates (shared/movement.js): 'bx' or 'dolmenwood'. */
   movementRules: 'bx',
+  /** Movement in combat (Home Brew ▸ Combat; shared/movement.js): 'free' or 'dolmenwood' (half Speed in melee). */
+  combatMovement: 'free',
   /** Ability checks (shared/checks.js): 'bx' (d20 roll-under) or 'dolmenwood' (d6 + modifier, 4+). */
   checkRules: 'bx',
   /** Encumbrance (shared/encumbrance.js): none, armour, bx-basic, bx-weight, weight or slots. */
@@ -100,6 +105,7 @@ export function homebrewOf(stored) {
     initiativeMod: s.initiativeMod === 'dex' ? 'dex' : 'bx',
     ties: s.ties === 'reroll' ? 'reroll' : 'together',
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
+    combatMovement: s.combatMovement === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.combatMovement,
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
     encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,
     weightUnit: s.weightUnit === 'lb' ? 'lb' : HOMEBREW_DEFAULTS.weightUnit,

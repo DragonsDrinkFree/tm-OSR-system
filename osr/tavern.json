@@ -713,6 +713,7 @@
     "hooks.on:token.created",
     "hooks.on:token.modeChanged",
     "hooks.before:token.create",
+    "hooks.on:combat.declared",
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
     "hooks.before:combat.use",
@@ -738,6 +739,10 @@
       "write": "rules"
     },
     "levelUps": {
+      "read": "everyone",
+      "write": "rules"
+    },
+    "combatMelee": {
       "read": "everyone",
       "write": "rules"
     },
@@ -1382,6 +1387,11 @@
         {
           "key": "speeds",
           "label": "Speeds",
+          "code": true
+        },
+        {
+          "key": "melee",
+          "label": "In melee",
           "code": true
         },
         {
@@ -2059,6 +2069,11 @@
         {
           "key": "speeds",
           "label": "Speeds",
+          "code": true
+        },
+        {
+          "key": "melee",
+          "label": "In melee",
           "code": true
         },
         {

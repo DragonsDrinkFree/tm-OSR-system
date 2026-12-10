@@ -33,3 +33,91 @@ export function speedsLine(s) {
   const overland = s.rules === 'dolmenwood' ? `${s.travelPoints} Travel Points a day (forced march ${s.forcedMarch})` : `${s.miles} miles a day (forced march ${s.forcedMarch})`;
   return `${s.encounter}' a round (running ${s.running}') · ${s.exploration}' a turn · ${overland}`;
 }
+
+// ---- movement in combat (Home Brew ▸ Combat ▸ Combat movement) ----
+// Free: every combatant moves its full encounter speed (or runs) each round. Dolmenwood: one in
+// melee as the round starts (an opponent's token within a cell of its own) moves half its Speed;
+// one that declared Retreat flees melee: up to its Speed, giving up its attack, and opponents in
+// melee get +2 to hit it and ignore its shield. Out of melee: Speed, or running (3 × Speed) to flee
+// the encounter.
+//
+// Who's in melee is a marker effect on the combatant's actor (`meleeEffect`), put on by the rules
+// script as rounds start and declarations change. Its one change sets `derived.melee`; `prepare`
+// finds it among the actor's effects and caps the speeds (`meleeSpeeds`), so the ruler, the toolbar,
+// the drag preview and the server all count the same allowance (TM F84).
+
+export const COMBAT_MOVEMENT = { free: 'Free: full Speed every round', dolmenwood: 'Dolmenwood: half Speed in melee' };
+
+/** Which sides fight which: hostile (and the GM's secret side) against friendly; neutral stands apart. */
+const FOES = { hostile: 'friendly', secret: 'friendly', friendly: 'hostile' };
+const foeSide = (side) => (side === 'secret' ? 'hostile' : side);
+/** Whether two combatants are on opposing sides. */
+export const opposed = (a, b) => !!FOES[a?.side] && FOES[a.side] === foeSide(b?.side);
+
+/**
+ * The pairs of combatants that could be in melee with each other: opposed, not defeated, with
+ * tokens on one map. Each is `[a, b]`, combatants as the combat holds them.
+ */
+export function meleePairs(combatants) {
+  const live = (combatants ?? []).filter((c) => c?.tokenId && c.mapId && !c.defeated && FOES[c.side]);
+  const out = [];
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      if (live[i].mapId === live[j].mapId && opposed(live[i], live[j])) out.push([live[i], live[j]]);
+    }
+  }
+  return out;
+}
+
+/** The ids of combatants in melee, from `meleePairs` and whether each pair stands within a cell (`near[i]`). */
+export function engagedIds(pairs, near) {
+  const ids = new Set();
+  pairs.forEach(([a, b], i) => { if (near[i]) { ids.add(a.id); ids.add(b.id); } });
+  return [...ids];
+}
+
+/**
+ * How far a combatant may move this round under Dolmenwood combat movement, from its encounter
+ * Speed: null when it isn't in melee (its own Speed, or running); else half its Speed, or all of
+ * it when fleeing melee.
+ */
+export function meleeAllowance(speed, { engaged, fleeing }) {
+  if (!engaged) return null;
+  const s = Math.max(0, Number(speed) || 0);
+  return fleeing ? s : Math.floor(s / 2);
+}
+
+/** The marker effect's id on an actor: one at a time, replaced as it changes. */
+export const MELEE_EFFECT_ID = 'osr-melee';
+const MELEE_MARKS = {
+  held: { name: 'In melee', icon: '⚔', description: 'In melee as the round started: moves up to half its Speed this round. Declaring Flee melee lets it move up to its Speed, with no attack.' },
+  flee: { name: 'Fleeing melee', icon: '🏃', description: 'Fleeing melee this round: moves up to its Speed, with no attack. Opponents in melee get +2 to hit it and ignore its shield.' },
+};
+
+/** The marker effect for `held` (in melee) or `flee` (fleeing melee). It comes off when the combat ends. */
+export function meleeEffect(mark) {
+  const m = MELEE_MARKS[mark];
+  if (!m) return null;
+  return { id: MELEE_EFFECT_ID, ...m, changes: [{ key: 'derived.melee', mode: 'override', value: mark }], timing: { kind: 'combat' } };
+}
+
+/** `held`, `flee` or null: the melee marker among the effects that apply to an actor. */
+export function meleeMarkOf(effects) {
+  for (const e of effects ?? []) {
+    for (const c of e?.changes ?? []) {
+      if (c?.key === 'derived.melee' && (c.value === 'held' || c.value === 'flee')) return c.value;
+    }
+  }
+  return null;
+}
+
+/**
+ * Speeds (`speedsOf`'s) held to a melee marker: Encounter and Running at most half the encounter
+ * Speed in melee, or all of it fleeing. Adds `melee` (the marker) and `free` (the speed without it).
+ */
+export function meleeSpeeds(speeds, mark) {
+  if (mark !== 'held' && mark !== 'flee') return speeds;
+  const cap = meleeAllowance(speeds.encounter, { engaged: true, fleeing: mark === 'flee' });
+  return { ...speeds, melee: mark, free: speeds.encounter, encounter: Math.min(speeds.encounter, cap), running: Math.min(speeds.running, cap) };
+}
+

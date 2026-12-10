@@ -16,7 +16,7 @@ import {
 } from './shared/magic.js';
 import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js';
 import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
-import { speedsOf } from './shared/movement.js';
+import { speedsOf, meleePairs, engagedIds, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
 import {
   routinesOf, usesOf as attackUsesOf, usesLabel as attackUsesLabel, useRows, refreshCreatureData, spellCasts, spellPeriodOf, SPELL_PERIODS,
@@ -171,7 +171,7 @@ tavern.documents.prepare('osr.character', (doc) => {
   if (mod('dex')) acSources.push({ label: 'DEX', value: mod('dex') });
   if (shield) acSources.push({ label: shield.name, value: Number(shield.data.ac) || 0 });
   acSources.push(...effectSources(doc.effects, 'bonuses.ac'));
-  out.ac = { value: baseAC + mod('dex') + (shield ? Number(shield.data.ac) || 0 : 0) + (Number(d.bonuses?.ac) || 0), sources: acSources };
+  out.ac = { value: baseAC + mod('dex') + (shield ? Number(shield.data.ac) || 0 : 0) + (Number(d.bonuses?.ac) || 0), shield: shield ? Number(shield.data.ac) || 0 : 0, sources: acSources };
 
   // Attack: the best class attack + general bonus (headline); STR/DEX and melee/missile pools shown, not summed.
   const bestClass = classes.map((c) => ({ name: c.name, attack: rowOf(c)?.attack })).filter((c) => Number.isFinite(c.attack))
@@ -194,7 +194,9 @@ tavern.documents.prepare('osr.character', (doc) => {
   // Encumbrance slows base movement; then speeds on each movement scale, by the campaign's movement
   // rules (the tokens' modes read these).
   out.encumbrance = encumbranceOf(doc.id, held, d.movement?.base, hb);
-  out.speeds = speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules);
+  // In melee (Dolmenwood combat movement), its marker effect caps Encounter and Running.
+  out.speeds = meleeSpeeds(speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules), meleeMarkOf(doc.effects));
+  out.melee = out.speeds.melee ?? '';
 
   // Treasure: its total worth (gp) and what is still owed as XP.
   let worth = 0;
@@ -620,7 +622,7 @@ function weaponAction(ctx) {
     rows: [...(own?.effect ? [{ label: 'Effect', value: own.effect }] : []), ...footerRows(footer)],
     ...(refs.length ? { targets: refs } : {}),
   }, rolls);
-  if (targets.length) markHits(result.messageId, targets, result.totals[0]);
+  if (targets.length) markHits(result.messageId, targets, result.totals[0], { melee: mode === 'melee' });
   if (damage && result.totals[1] > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', result.totals[1]) });
   return result;
 }
@@ -1428,9 +1430,15 @@ function refreshCombatants(data, passed) {
   if (!ids.length) return;
   for (const a of tavern.documents.getMany(ids)) if (a?.type === 'osr.creature') refreshCreature(a, passed);
 }
-tavern.hooks.on('combat.roundStarted', ({ doc, data }) => refreshCombatants(data, { round: Number(data?.round) || 0, combatId: doc?.id }));
+tavern.hooks.on('combat.roundStarted', ({ doc, data }) => {
+  refreshCombatants(data, { round: Number(data?.round) || 0, combatId: doc?.id });
+  recordMelee(doc?.id, data);
+});
 tavern.hooks.on('combat.started', ({ data }) => refreshCombatants(data, { encounter: true }));
-tavern.hooks.on('combat.ended', ({ data }) => refreshCombatants(data, { encounter: true }));
+tavern.hooks.on('combat.ended', ({ doc, data }) => {
+  refreshCombatants(data, { encounter: true });
+  forgetMelee(doc?.id);
+});
 
 // When the game clock moves on (the clock menu's "A turn passes", a date chosen on the calendar,
 // @refresh), each refresh period it crossed restores what it restores. A party's own time being
@@ -1848,7 +1856,8 @@ tavern.documents.prepare('osr.creature', (doc) => {
     level: Number(doc.data.level) || 0,
     ac: { value: Number(doc.data.ac) || 0 },
     saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
-    speeds: speedsOf(doc.data.movement, homebrew().movementRules),
+    speeds: meleeSpeeds(speedsOf(doc.data.movement, homebrew().movementRules), meleeMarkOf(doc.effects)),
+    melee: meleeMarkOf(doc.effects) ?? '',
     carriedWeight: Math.round(carriedWeight(doc.id, held, coinWeightOf(homebrew())) * 100) / 100,
     nested: held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data })),
   };
@@ -1954,12 +1963,21 @@ tavern.actions.register('embed-damage', (ctx) => amountCard(ctx, 'damage'));
 tavern.actions.register('embed-heal', (ctx) => amountCard(ctx, 'heal'));
 
 /** Mark each of a card's targets hit or missed by an attack total (against its own AC). */
-function markHits(messageId, targets, total) {
+function markHits(messageId, targets, total, { melee = false } = {}) {
   targets.forEach((t, i) => {
-    const ac = armorClassOf(targetDoc(t));
+    const doc = targetDoc(t);
+    let ac = armorClassOf(doc);
     if (ac === null) return tavern.chat.updateTarget(messageId, i, { result: 'No AC', tone: 'info' });
-    const hit = total >= ac;
-    tavern.chat.updateTarget(messageId, i, { result: `${hit ? 'Hit' : 'Miss'} (AC ${ac})`, tone: hit ? 'success' : 'danger' });
+    let roll = total;
+    let note = '';
+    // Dolmenwood combat movement: a melee attack on one fleeing melee (its marker) gets +2 and ignores its shield.
+    if (melee && doc?.derived?.speeds?.melee === 'flee') {
+      roll += 2;
+      ac -= Number(doc?.derived?.ac?.shield) || 0;
+      note = ', fleeing: +2, no shield';
+    }
+    const hit = roll >= ac;
+    tavern.chat.updateTarget(messageId, i, { result: `${hit ? 'Hit' : 'Miss'} (AC ${ac}${note})`, tone: hit ? 'success' : 'danger' });
   });
 }
 
@@ -1979,7 +1997,7 @@ tavern.actions.register('embed-attack', (ctx) => {
     ...(refs.length ? { targets: refs } : {}),
   });
   const r = tavern.rolls.onCard(messageId, { formula: all ? `${die()} + ${all}` : die(), label: 'Attack' });
-  markHits(messageId, targets, r.total);
+  markHits(messageId, targets, r.total, { melee: mode === 'melee' });
   return { messageId, total: r.total };
 });
 
@@ -2155,9 +2173,106 @@ tavern.hooks.before('combat.rules', (payload) => {
         formula: individual ? '1d6 + @derived.initiative.mod ?? 0' : '1d6',
         ties: hb.ties,
       },
+      ...(hb.combatMovement === 'dolmenwood' && Array.isArray(rules.phases) ? { phases: rules.phases.map(fleeDeclaration) } : {}),
     },
   };
 });
+
+/** Dolmenwood combat movement: the Retreat declaration says what fleeing melee does. */
+function fleeDeclaration(phase) {
+  if (phase?.kind !== 'declare' || !Array.isArray(phase.actions)) return phase;
+  return {
+    ...phase,
+    actions: phase.actions.map((a) => (a.id !== 'retreat' ? a : {
+      ...a,
+      label: 'Flee melee',
+      description: "Move more than half your Speed out of melee (up to your Speed), giving up your attack this round. Opponents in melee get +2 to hit you and ignore your shield.",
+    })),
+  };
+}
+
+// ---- Dolmenwood combat movement (Home Brew ▸ Combat ▸ Combat movement; shared/movement.js) ----
+// Who's in melee is worked out as each round starts, from where tokens stand (an opponent within a
+// cell). Each combatant's actor gets a marker effect: In melee, or Fleeing melee once it declares
+// Retreat (Flee melee) while in melee. `prepare` reads the marker and caps the actor's speeds, so
+// the ruler, the toolbar, the drag preview and the server count the same allowance (TM F84). The
+// marker comes off when the combat ends (its timing), and as rounds start for those out of melee.
+// A non-unique creature's token has its own actor copy, so each goblin has its own marker.
+//
+// The store's `combatMelee` area keeps, by combat, what was put on: one object,
+// `{ [combatId]: { round, engaged: [combatantId], marks: { [actorId]: 'held' | 'flee' } } }`.
+
+const MELEE_AREA = 'combatMelee';
+const meleeAll = () => { const v = tavern.store.get(MELEE_AREA); return v && typeof v === 'object' ? v : {}; };
+
+/** The ids of a combat's combatants in melee now: one batched distance call per 100 pairs. */
+function engagedNow(data) {
+  const pairs = meleePairs(data?.combatants).slice(0, 300);
+  const near = [];
+  for (let i = 0; i < pairs.length; i += 100) {
+    const chunk = pairs.slice(i, i + 100);
+    let got = [];
+    // A token gone from its map fails the batch: its pairs count as apart.
+    try { got = tavern.calls.many('maps.distance', chunk.map(([a, b]) => [a.mapId, a.tokenId, b.tokenId])); } catch { got = []; }
+    chunk.forEach((_, k) => near.push(Number(got[k]?.cells) <= 1));
+  }
+  return engagedIds(pairs, near);
+}
+
+const MARKED_TYPES = new Set(['osr.character', 'osr.creature']);
+/** The markers a combat's actors should have: `{ [actorId]: 'held' | 'flee' }` (fleeing wins for an actor with two tokens). */
+function meleeMarks(data, engaged) {
+  const marks = {};
+  for (const c of data?.combatants ?? []) {
+    // Only OSR actors: their prepare reads the marker (and a failed add would stop the batch).
+    if (!c.actorId || !engaged.has(c.id) || (c.actorType && !MARKED_TYPES.has(c.actorType))) continue;
+    const mark = (data.declarations?.[c.id] ?? []).includes('retreat') ? 'flee' : 'held';
+    if (marks[c.actorId] !== 'flee') marks[c.actorId] = mark;
+  }
+  return marks;
+}
+
+/** Put markers on and take them off, from what was put on before to what's wanted now: two batched calls at most. */
+function syncMarks(had, want) {
+  const add = Object.entries(want).filter(([id, m]) => had[id] !== m).map(([id, m]) => [id, meleeEffect(m)]);
+  const remove = Object.keys(had).filter((id) => !(id in want)).map((id) => [id, MELEE_EFFECT_ID]);
+  try { if (add.length) tavern.calls.many('effects.add', add.slice(0, 100)); } catch (e) { console.warn(`osr: couldn't mark who's in melee: ${e?.message ?? e}`); }
+  try { if (remove.length) tavern.calls.many('effects.remove', remove.slice(0, 100)); } catch (e) { console.warn(`osr: couldn't clear a melee marker: ${e?.message ?? e}`); }
+}
+
+/** Keep the store's record of a combat (at most 20 combats), or drop it (`entry` null). */
+function keepMelee(combatId, entry) {
+  const rest = Object.entries(meleeAll()).filter(([id]) => id !== combatId).slice(-19);
+  tavern.store.set(MELEE_AREA, { ...Object.fromEntries(rest), ...(entry ? { [combatId]: entry } : {}) });
+}
+
+/** As a round starts: who's in melee now, and their markers (all off under Free). */
+function recordMelee(combatId, data) {
+  if (!combatId) return;
+  const had = meleeAll()[combatId]?.marks ?? {};
+  if (homebrew().combatMovement !== 'dolmenwood') {
+    if (Object.keys(had).length) { syncMarks(had, {}); keepMelee(combatId, null); }
+    return;
+  }
+  const engaged = engagedNow(data);
+  const marks = meleeMarks(data, new Set(engaged));
+  syncMarks(had, marks);
+  keepMelee(combatId, { round: Number(data?.round) || 0, engaged, marks });
+}
+
+// A declaration changed: one in melee declaring Flee melee (or taking it back) switches its marker.
+tavern.hooks.on('combat.declared', ({ doc, data }) => {
+  const kept = doc?.id ? meleeAll()[doc.id] : null;
+  if (!kept || kept.round !== data?.round || homebrew().combatMovement !== 'dolmenwood') return;
+  const marks = meleeMarks(data, new Set(kept.engaged ?? []));
+  syncMarks(kept.marks ?? {}, marks);
+  keepMelee(doc.id, { ...kept, marks });
+});
+
+/** As a combat ends: its record goes (core takes the markers off: their timing ends with the combat). */
+function forgetMelee(combatId) {
+  if (combatId && combatId in meleeAll()) keepMelee(combatId, null);
+}
 
 /** A note for a spell's card when its caster is fighting and didn't declare a spell this round. */
 function undeclaredNote(actorId) {
@@ -2311,6 +2426,7 @@ tavern.hooks.before('combat.actions', (payload) => {
   const beatId = beatIdOf(data);
   const isCharacter = actor.type === 'osr.character';
   const casting = (data.declarations?.[combatantId] ?? []).includes('cast');
+  const melee = actor.derived?.speeds?.melee ?? null; // 'held', 'flee' or null (shared/movement.js)
   const out = [];
   let options = null;
   let weapons = null;
@@ -2322,8 +2438,13 @@ tavern.hooks.before('combat.actions', (payload) => {
         ...a,
         hint: casting
           ? 'Casting a spell this round: no moving.'
-          : `Encounter ${feet(s.encounter)}${s.running ? `, running ${feet(s.running)}` : ''} a round. Movement is free; this ends your Movement.`,
+          : melee
+            ? melee === 'flee'
+              ? `Fleeing melee: up to ${feet(s.encounter)} this round, and no attack. Opponents in melee get +2 against you and ignore your shield. This ends your Movement.`
+              : `In melee: up to ${feet(s.encounter)} (half Speed). To go further, declare Flee melee next round. This ends your Movement.`
+            : `Encounter ${feet(s.encounter)}${s.running ? `, running ${feet(s.running)}` : ''} a round. Movement is free; this ends your Movement.`,
       });
+
     } else if (a.id === 'shoot' || a.id === 'attack') {
       // Weapons: characters' only (a creature's readied weapons are among its attacks, below);
       // each in the phase its modes suit.
@@ -2379,6 +2500,11 @@ tavern.hooks.before('combat.actions', (payload) => {
         }
       }
     } else out.push(a);
+  }
+  // Fleeing melee gives up the round's attack.
+  if (melee === 'flee') {
+    const ATTACKS = new Set(['shoot', 'attack', 'creature-missile', 'creature-melee']);
+    return { ...payload, actions: out.map((a) => (ATTACKS.has(a.id) && !a.disabled ? { ...a, disabled: 'Fleeing melee: no attack this round' } : a)) };
   }
   return { ...payload, actions: out };
 });
@@ -2516,7 +2642,7 @@ function rollCreatureRow(actor, row, ctx, nth = '') {
     ...(row.attackEffect ? { rows: [{ label: 'Effect', value: row.attackEffect }] } : {}),
     ...(refs.length ? { targets: refs } : {}),
   }, rolls);
-  if (attacks && targets.length) markHits(result.messageId, targets, result.totals[0]);
+  if (attacks && targets.length) markHits(result.messageId, targets, result.totals[0], { melee: !((Number(row.rangeShort) || 0) > 0) });
   const damage = dice ? result.totals[attacks ? 1 : 0] : 0;
   if (damage > 0) tavern.chat.updateCard(result.messageId, { buttons: applyButtons('damage', damage) });
   return result;
