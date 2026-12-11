@@ -10,6 +10,7 @@ import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 import { activitiesOf } from './activities.js';
 import { treasureLogOf, TREASURE_LOG_DEFAULTS } from './currency.js';
 import { exploredMultiplierOf } from './movement.js';
+import { surpriseOf, surpriseByOf, SURPRISE_DEFAULT } from './surprise.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -51,6 +52,9 @@ export const HOMEBREW_DEFAULTS = {
   initiative: 'side',
   initiativeMod: 'bx',
   ties: 'together',
+  /** Surprise (shared/surprise.js): the chance (`{ chance, die }`: 2-in-6) and who rolls: 'side', 'individual' or 'none'. */
+  surprise: { ...SURPRISE_DEFAULT },
+  surpriseBy: 'side',
   /** Movement rates (shared/movement.js): 'bx' or 'dolmenwood'. */
   movementRules: 'bx',
   /** Previously explored (shared/movement.js): exploring speed times this on ground already explored; 1 or less turns it off. */
@@ -110,6 +114,8 @@ export function homebrewOf(stored) {
     movementRules: s.movementRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.movementRules,
     exploredMultiplier: exploredMultiplierOf(s.exploredMultiplier ?? HOMEBREW_DEFAULTS.exploredMultiplier),
     combatMovement: s.combatMovement === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.combatMovement,
+    surprise: surpriseOf(s.surprise),
+    surpriseBy: surpriseByOf(s.surpriseBy),
     checkRules: s.checkRules === 'dolmenwood' ? 'dolmenwood' : HOMEBREW_DEFAULTS.checkRules,
     encumbranceRules: ENCUMBRANCE_KEYS.has(s.encumbranceRules) ? s.encumbranceRules : HOMEBREW_DEFAULTS.encumbranceRules,
     weightUnit: s.weightUnit === 'lb' ? 'lb' : HOMEBREW_DEFAULTS.weightUnit,

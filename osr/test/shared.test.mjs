@@ -14,6 +14,7 @@ import {
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
+import { surpriseOf, surpriseByOf, rollKey, isSurprised, surprisedIds, everySideSurprised, distanceRoll } from '../shared/surprise.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
@@ -576,8 +577,6 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('console: timers kept by party', [timerKey('p1'), timerKey(null)], ['p1', '_']);
 }
 
-console.log(failures ? `${failures} failed` : 'OK');
-process.exit(failures ? 1 : 0);
 
 // A give step: an item outright, no table, no roll modifier; the builder has its result already.
 {
@@ -649,3 +648,36 @@ process.exit(failures ? 1 : 0);
   eq('weapon settings: a bare number is per round', weaponSettings({ w: 3 }, 'w').perRound, 3);
   eq('per round from settings', perRoundOf({ weaponId: 'w' }, { w: { perRound: 2 } }), 2);
 }
+
+// ---- surprise (shared/surprise.js) ----
+{
+  eq('surprise default', surpriseOf(null), { chance: 2, die: 6 });
+  eq('surprise chance kept under the die', surpriseOf({ chance: 9, die: 8 }), { chance: 7, die: 8 });
+  eq('surprise odd die falls back', surpriseOf({ chance: 3, die: 7 }), { chance: 3, die: 6 });
+  eq('surprise by', [surpriseByOf('individual'), surpriseByOf('none'), surpriseByOf('x')], ['individual', 'none', 'side']);
+  eq('surprised on 2-in-6', [1, 2, 3].map((f) => isSurprised(f, 2)), [true, true, false]);
+  eq('ambush adds one', isSurprised(3, 2, true), true);
+  const cs = [
+    { id: 'a', side: 'friendly' }, { id: 'b', side: 'friendly' },
+    { id: 'g', side: 'hostile' }, { id: 'h', side: 'hostile' }, { id: 'x', side: 'hostile', defeated: true },
+  ];
+  eq('roll keys', [rollKey(cs[0], 'side'), rollKey(cs[0], 'individual'), rollKey({ id: 'n' }, 'side')], ['side:friendly', 'c:a', 'c:n']);
+  const party = { marks: { 'side:friendly': { state: 'surprised' }, 'side:hostile': { state: 'ready' } } };
+  eq('a surprised side sits out', surprisedIds(cs, party, 'side'), ['a', 'b']);
+  const both = { marks: { 'side:friendly': { state: 'surprised' }, 'side:hostile': { state: 'surprised' } } };
+  eq('every side surprised', everySideSurprised(cs, both, 'side'), true);
+  eq('every side surprised: nobody sits out', surprisedIds(cs, both, 'side'), []);
+  eq('asleep sits out anyway', surprisedIds(cs, { ...both, asleep: ['g'] }, 'side'), ['g']);
+  eq('asleep in an aware side', surprisedIds(cs, { marks: { 'side:friendly': { state: 'aware' } }, asleep: ['b'] }, 'side'), ['b']);
+  const each = { marks: { 'c:a': { state: 'surprised' }, 'c:b': { state: 'ready' }, 'c:g': { state: 'surprised' }, 'c:h': { state: 'surprised' } } };
+  eq('individual', surprisedIds(cs, each, 'individual'), ['a', 'g', 'h']);
+  eq('individual: a side half surprised is not every side', everySideSurprised(cs, each, 'individual'), false);
+  eq('one side alone is never every side', everySideSurprised([cs[0]], { marks: { 'side:friendly': { state: 'surprised' } } }, 'side'), false);
+  eq('nothing rolled', surprisedIds(cs, null, 'side'), []);
+  eq('distance indoors', distanceRoll('indoors', false), { dice: '2d6', unit: 10, formula: '2d6 * 10' });
+  eq('distance outdoors, both surprised', distanceRoll('outdoors', true).formula, '1d4 * 30');
+  eq('dolmenwood sets surprise', [applyRuleset(homebrewOf(null), 'dolmenwood').surpriseBy, rulesetOf(homebrewOf({ ...applyRuleset(homebrewOf(null), 'dolmenwood'), surpriseBy: 'none' }))], ['side', '']);
+}
+
+console.log(failures ? `${failures} failed` : 'OK');
+process.exit(failures ? 1 : 0);

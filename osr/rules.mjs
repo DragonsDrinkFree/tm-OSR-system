@@ -25,6 +25,7 @@ import {
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import { RULESETS } from './shared/rulesets.js';
+import { surpriseOf, rollKey, isSurprised, surpriseRecord, surprisedIds, everySideSurprised, distanceRoll } from './shared/surprise.js';
 import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -1491,6 +1492,7 @@ tavern.hooks.on('combat.started', ({ data }) => refreshCombatants(data, { encoun
 tavern.hooks.on('combat.ended', ({ doc, data }) => {
   refreshCombatants(data, { encounter: true });
   forgetMelee(doc?.id);
+  forgetSurprise(doc?.id);
 });
 
 // When the game clock moves on (the clock menu's "A turn passes", a date chosen on the calendar,
@@ -2210,7 +2212,8 @@ tavern.actions.register('embed-xp', (ctx) => {
 // ---- combat (ADR 0117, 0118) ----
 // tavern.json `combat` runs each round as Declarations (cast a spell or rune, retreat from melee) →
 // Initiative → each side: Movement, Missile, Magic (only if someone on it declared `cast`), Melee →
-// Morale. Home Brew ▸ Combat sets initiative and ties for new combats here; a GM's own rules in
+// Morale, with a Surprise phase before round 1's Declarations (below; Home Brew ▸ Combat ▸
+// Surprise None takes it out). Home Brew ▸ Combat sets initiative and ties for new combats here; a GM's own rules in
 // Campaign settings ▸ Homebrew ▸ Combat still win. Tie-breaks (`@derived.initiative.tiebreak`) are in
 // tavern.json.
 tavern.hooks.before('combat.rules', (payload) => {
@@ -2228,10 +2231,145 @@ tavern.hooks.before('combat.rules', (payload) => {
         formula: individual ? '1d6 + @derived.initiative.mod ?? 0' : '1d6',
         ties: hb.ties,
       },
-      ...(hb.combatMovement === 'dolmenwood' && Array.isArray(rules.phases) ? { phases: rules.phases.map(fleeDeclaration) } : {}),
+      ...(Array.isArray(rules.phases) ? { phases: rules.phases
+        .filter((p) => hb.surpriseBy !== 'none' || p?.id !== 'surprise')
+        .map((p) => (hb.combatMovement === 'dolmenwood' ? fleeDeclaration(p) : p)) } : {}),
     },
   };
 });
+
+// ---- surprise (Home Brew ▸ Combat ▸ Surprise; shared/surprise.js, plan 010) ----
+// Round 1 opens with the Surprise phase, a step for every side. Roll surprise (or Ambushed, +1 to
+// the chance) rolls for the presser's side and finishes it (`finishes: "side"`, F90), or by
+// Individual for the presser alone. The GM's Aware finishes a side (or combatant) with no roll; the
+// GM's Asleep makes one combatant surprised whatever its side rolls. In round 1 the surprised are
+// left out of every beat but Initiative (`combat.acting`): a free round for the other side. If every
+// side is surprised, nobody is. Each roll's card has the GM's encounter distance buttons. What was
+// rolled is kept by combat in the store's `combatSurprise` area (at most 20 combats).
+
+const SURPRISE_AREA = 'combatSurprise';
+const surpriseAll = () => { const v = tavern.store.get(SURPRISE_AREA); return v && typeof v === 'object' ? v : {}; };
+const surpriseByNow = () => (homebrew().surpriseBy === 'individual' ? 'individual' : 'side');
+const SIDE_LABELS = { friendly: 'Friendly side', hostile: 'Hostile side', neutral: 'Neutral side', secret: 'Unknown side' };
+
+/** Keep a combat's surprise record (at most 20 combats), or drop it (`entry` null). */
+function keepSurprise(combatId, entry) {
+  const rest = Object.entries(surpriseAll()).filter(([id]) => id !== combatId).slice(-19);
+  tavern.store.set(SURPRISE_AREA, { ...Object.fromEntries(rest), ...(entry ? { [combatId]: entry } : {}) });
+}
+
+/** The combat and combatant a surprise button was pressed for, in round 1. */
+function surpriseTarget(ctx) {
+  const combatId = String(ctx.args.combatId ?? '');
+  const data = combatId ? tavern.combat.get(combatId)?.data : null;
+  const c = (data?.combatants ?? []).find((x) => x.id === ctx.args.combatantId);
+  if (!data || !c) throw new Error('That combatant is no longer in the combat.');
+  if (Number(data.round) !== 1) throw new Error('Surprise is only settled in the first round.');
+  return { combatId, data, c, rec: surpriseRecord(surpriseAll()[combatId]) };
+}
+
+/** Who a roll is for, as the card names it: the side, or (Individual) the combatant. */
+const surpriseWho = (c, by) => (by === 'individual' ? (c.hidden ? 'A combatant' : c.name) : SIDE_LABELS[c.side] ?? (c.hidden ? 'A combatant' : c.name));
+
+tavern.actions.register('combat-surprise', (ctx) => {
+  const { combatId, data, c, rec } = surpriseTarget(ctx);
+  const by = surpriseByNow();
+  const key = rollKey(c, by);
+  if (rec.marks[key]) throw new Error(by === 'individual' ? 'Already settled for this combatant.' : 'Already settled for this side.');
+  const { chance, die } = surpriseOf(homebrew().surprise);
+  const ambush = ctx.args.ambush === true;
+  const { totals: [face] } = rolledCard(
+    { title: 'Surprise', subtitle: surpriseWho(c, by), rows: footerRows([`Surprised on ${chance + (ambush ? 1 : 0)} or less`, ambush ? 'Ambushed' : ''].filter(Boolean)) },
+    [{ formula: `1d${die}`, label: 'Surprise' }],
+    ([r]) => {
+      const hit = isSurprised(r.total, chance, ambush);
+      return {
+        tone: hit ? 'warning' : 'success',
+        rows: [{ label: 'Result', value: hit ? 'Surprised' : 'Not surprised', tone: hit ? 'warning' : 'success' }],
+        buttons: [
+          { label: 'Distance indoors', action: 'surprise-distance', args: { combatId, where: 'indoors' }, who: 'gm' },
+          { label: 'Distance outdoors', action: 'surprise-distance', args: { combatId, where: 'outdoors' }, who: 'gm' },
+        ],
+      };
+    },
+  );
+  const marks = { ...rec.marks, [key]: { state: isSurprised(face, chance, ambush) ? 'surprised' : 'ready', roll: face } };
+  keepSurprise(combatId, { ...rec, marks });
+  return { surprised: marks[key].state === 'surprised', both: everySideSurprised(data.combatants, { ...rec, marks }, by) };
+});
+
+tavern.actions.register('combat-surprise-aware', (ctx) => {
+  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a side aware.');
+  const { combatId, c, rec } = surpriseTarget(ctx);
+  const key = rollKey(c, surpriseByNow());
+  if (rec.marks[key]) throw new Error('Already settled.');
+  keepSurprise(combatId, { ...rec, marks: { ...rec.marks, [key]: { state: 'aware' } } });
+});
+
+tavern.actions.register('combat-surprise-asleep', (ctx) => {
+  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant asleep.');
+  const { combatId, c, rec } = surpriseTarget(ctx);
+  if (!rec.asleep.includes(c.id)) keepSurprise(combatId, { ...rec, asleep: [...rec.asleep, c.id].slice(-100) });
+});
+
+// The card's distance buttons: 2d6 (1d4 when every side is surprised) × 10′ indoors, × 30′ outdoors.
+tavern.actions.register('surprise-distance', (ctx) => {
+  const combatId = String(ctx.args.combatId ?? '');
+  const data = combatId ? tavern.combat.get(combatId)?.data : null;
+  const both = !!data && everySideSurprised(data.combatants, surpriseAll()[combatId], surpriseByNow());
+  const outdoors = ctx.args.where === 'outdoors';
+  const roll = distanceRoll(outdoors ? 'outdoors' : 'indoors', both);
+  rolledCard(
+    { title: 'Encounter distance', subtitle: outdoors ? 'Outdoors' : 'Indoors', rows: footerRows([`${roll.dice} × ${roll.unit}′`, both ? 'Every side surprised' : ''].filter(Boolean)) },
+    [{ formula: roll.formula, label: 'Distance (feet)' }],
+    ([r]) => ({ rows: [{ label: 'Distance', value: feet(r.total) }] }),
+  );
+});
+
+// The surprise buttons: in round 1 only, until the presser's side (or, by Individual, the presser)
+// is settled. Roll surprise comes twice: plain, and Ambushed (+1 to the chance). Aware and Asleep
+// are the GM's.
+function surpriseActions(payload) {
+  const { data, combatId } = { data: payload.data, combatId: payload.doc?.id };
+  const isSurprise = (a) => a.id === 'surprise-roll' || a.id === 'surprise-aware' || a.id === 'surprise-asleep';
+  if (!payload.actions.some(isSurprise)) return payload.actions;
+  const c = (data.combatants ?? []).find((x) => x.id === payload.combatantId);
+  const rec = surpriseRecord(surpriseAll()[combatId]);
+  const by = surpriseByNow();
+  const gm = payload.actor?.role === 'gm';
+  const settled = !c || Number(data.round) !== 1 || !!rec.marks[rollKey(c, by)] || rec.asleep.includes(c.id);
+  const whose = by === 'individual' ? 'yourself' : 'your side';
+  const out = [];
+  for (const a of payload.actions) {
+    if (!isSurprise(a)) { out.push(a); continue; }
+    if (settled || (a.id !== 'surprise-roll' && !gm)) continue;
+    if (a.id === 'surprise-roll') {
+      out.push({ ...a, key: 'plain', hint: `Roll surprise for ${whose}.` });
+      out.push({ ...a, key: 'ambush', label: 'Ambushed', icon: '🗡', args: { ambush: true }, hint: `Roll surprise for ${whose}, ambushed: +1 to the chance.` });
+    } else if (a.id === 'surprise-aware') out.push({ ...a, hint: by === 'individual' ? 'Aware: no roll, not surprised.' : 'This side is aware: no roll, not surprised.' });
+    else out.push(a);
+  }
+  return out;
+}
+
+/** By Individual, a surprise roll (or Aware) finishes only the presser (the `combat.use` hook, below). */
+function surpriseUse(p) {
+  return surpriseByNow() === 'individual' ? { ...p, finishes: null } : undefined;
+}
+
+// Round 1: the surprised sit out every beat but Surprise and Initiative.
+tavern.hooks.before('combat.acting', (p) => {
+  if (Number(p.data?.round) !== 1 || p.beat?.id === 'surprise' || p.beat?.kind === 'initiative') return undefined;
+  const rec = surpriseAll()[p.doc?.id];
+  if (!rec) return undefined;
+  const out = new Set(surprisedIds(p.data.combatants, rec, surpriseByNow()));
+  return out.size ? { ...p, acting: p.acting.filter((id) => !out.has(id)) } : undefined;
+});
+
+/** As a combat ends: its surprise record goes. */
+function forgetSurprise(combatId) {
+  if (combatId && combatId in surpriseAll()) keepSurprise(combatId, null);
+}
 
 /** Dolmenwood combat movement: the Retreat declaration says what fleeing melee does. */
 function fleeDeclaration(phase) {
@@ -2472,7 +2610,8 @@ function creatureRoutines(actor, beatId = null, weapons = []) {
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const feet = (n) => `${Math.round(Number(n) || 0)}′`;
 
-tavern.hooks.before('combat.actions', (payload) => {
+tavern.hooks.before('combat.actions', (incoming) => {
+  const payload = { ...incoming, actions: surpriseActions(incoming) };
   const { data, combatantId } = payload;
   const gm = payload.actor?.role === 'gm';
   const c = (data.combatants ?? []).find((x) => x.id === combatantId);
@@ -2589,6 +2728,7 @@ function creatureAttackCost(actor, beat, key, weapons) {
 // it has melee attacks still to make after its missile ones: then Missile ends for it, free, and
 // Melee is still to come. Pressing Done before then stops early.
 tavern.hooks.before('combat.use', (p) => {
+  if (p.action?.id === 'surprise-roll' || p.action?.id === 'surprise-aware') return surpriseUse(p);
   if (p.action?.id !== 'creature-missile' && p.action?.id !== 'creature-melee') return undefined;
   const c = (p.data.combatants ?? []).find((x) => x.id === p.combatantId);
   const actor = c?.actorId ? tavern.documents.get(c.actorId) : null;

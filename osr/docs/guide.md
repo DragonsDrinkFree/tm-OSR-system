@@ -518,6 +518,23 @@ Combats run each round as Dolmenwood, OSE and B/X do:
    side only if someone on it declared Cast, and only those who did take a turn in it.
 4. **Morale:** one step at the end of the round, for the Referee's checks.
 
+**Surprise** (Home Brew ▸ Combat; round 1 only, before Declarations):
+
+- **Surprise:** each side rolls once, each combatant rolls for itself, or **None** (no Surprise
+  phase). **Surprise chance:** surprised on X or less on the die: 2-in-6 for B/X, OSE and
+  Dolmenwood.
+- **Rolling:** in the Surprise phase, **Roll surprise** rolls for your side (or, by combatant, for
+  you). One player rolls for the party, and the whole party is done. The Referee rolls on any
+  creature's row for its side. **Ambushed** rolls with +1 to the chance.
+- **The Referee's buttons:** **Aware** settles a side (or combatant) with no roll: not surprised.
+  **Asleep** makes one combatant surprised whatever its side rolls. Mark it before its side rolls,
+  as rolling settles the whole side.
+- **Round 1:** the surprised sit out Declarations and their side's Movement, Missile, Magic and
+  Melee: a free round for the other side. If every side is surprised, nobody sits out (the Asleep
+  still do).
+- **Encounter distance:** each surprise card has the Referee's **Distance indoors** (2d6 × 10′) and
+  **Distance outdoors** (2d6 × 30′) buttons. When every side is surprised, it's 1d4 in place of 2d6.
+
 **Combat movement** (Home Brew ▸ Combat):
 
 - **Free:** each combatant moves up to its Encounter speed, or runs, in its side's Movement.

@@ -213,6 +213,21 @@
     },
     "phases": [
       {
+        "id": "surprise",
+        "kind": "step",
+        "label": "Surprise",
+        "icon": "👁",
+        "for": [
+          "friendly",
+          "hostile",
+          "neutral",
+          "secret"
+        ],
+        "when": {
+          "round": 1
+        }
+      },
+      {
         "id": "declare",
         "kind": "declare",
         "label": "Declarations",
@@ -295,6 +310,38 @@
       "advance": "auto"
     },
     "actions": [
+      {
+        "id": "surprise-roll",
+        "label": "Roll surprise",
+        "icon": "👁",
+        "hint": "Roll for surprise for your side.",
+        "phases": [
+          "surprise"
+        ],
+        "action": "combat-surprise",
+        "finishes": "side"
+      },
+      {
+        "id": "surprise-aware",
+        "label": "Aware",
+        "icon": "👀",
+        "hint": "Aware of the other side: no roll, not surprised.",
+        "phases": [
+          "surprise"
+        ],
+        "action": "combat-surprise-aware",
+        "finishes": "side"
+      },
+      {
+        "id": "surprise-asleep",
+        "label": "Asleep",
+        "icon": "💤",
+        "hint": "Always surprised, whatever its side rolls.",
+        "phases": [
+          "surprise"
+        ],
+        "action": "combat-surprise-asleep"
+      },
       {
         "id": "moved",
         "label": "Done moving",
@@ -727,6 +774,7 @@
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
     "hooks.before:combat.use",
+    "hooks.before:combat.acting",
     "hooks.before:party.modes",
     "hooks.before:party.split",
     "documents.write:osr.coins",
@@ -753,6 +801,10 @@
       "write": "rules"
     },
     "combatMelee": {
+      "read": "everyone",
+      "write": "rules"
+    },
+    "combatSurprise": {
       "read": "everyone",
       "write": "rules"
     },

@@ -7,6 +7,7 @@ import { CASTING_ACQUISITIONS, CASTING_PREPARATIONS, CASTING_RESOURCES, METHOD_P
 import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable, savesOf } from '../shared/magic.js';
 import { MOVEMENT_RULES, COMBAT_MOVEMENT, speedsOf, speedsLine, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
+import { SURPRISE_BY, SURPRISE_DICE, surpriseOf, surpriseByOf } from '../shared/surprise.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { validScoreFormula } from '../shared/builder.js';
@@ -63,8 +64,20 @@ function combat() {
   <p class="hint">These apply to combats made from now on, and show in Campaign settings ▸ Homebrew ▸ Combat, unless the GM has made the rules there the campaign's own.</p>
   <div class="sidebar-field"><label>Combat movement</label>
     <select data-single="combatMovement">${options(COMBAT_MOVEMENT, hb.combatMovement)}</select>
-    <p class="hint">${esc(COMBAT_MOVEMENT_HINTS[hb.combatMovement] ?? '')}</p></div></div>`;
+    <p class="hint">${esc(COMBAT_MOVEMENT_HINTS[hb.combatMovement] ?? '')}</p></div>
+  <div class="sidebar-field"><label>Surprise</label>
+    <select data-single="surpriseBy">${options(SURPRISE_BY, hb.surpriseBy)}</select>
+    <p class="hint">${esc(SURPRISE_HINTS[hb.surpriseBy] ?? '')}</p></div>
+  ${hb.surpriseBy === 'none' ? '' : `<div class="sidebar-field"><label>Surprise chance</label>
+    <span style="display:flex;gap:6px;align-items:center"><input type="number" style="width:4em" data-surprise="chance" min="1" max="${hb.surprise.die - 1}" value="${esc(hb.surprise.chance)}" /> in
+    <select data-surprise="die">${options(Object.fromEntries(SURPRISE_DICE.map((d) => [String(d), `d${d}`])), String(hb.surprise.die))}</select></span>
+    <p class="hint">Surprised on a roll of ${hb.surprise.chance} or less on a d${hb.surprise.die} (an ambushed side: ${Math.min(hb.surprise.chance + 1, hb.surprise.die)} or less).</p></div>`}</div>`;
 }
+const SURPRISE_HINTS = {
+  side: "Combat opens with a Surprise phase (round 1 only). One roll for each side: a player rolls for the party, the Referee for each other side. A surprised side sits out round 1; if every side is surprised, nobody does. The Referee can mark a side Aware (no roll) or a combatant Asleep (always surprised).",
+  individual: 'Combat opens with a Surprise phase (round 1 only). Each combatant rolls for itself, and those surprised sit out round 1; if every side is wholly surprised, nobody does. The Referee can mark a combatant Aware (no roll) or Asleep (always surprised).',
+  none: 'No Surprise phase: combat starts at Declarations.',
+};
 const COMBAT_MOVEMENT_HINTS = {
   free: "Each round a combatant moves up to its encounter speed, or runs, in its side's Movement.",
   dolmenwood: "In melee as the round starts (an opponent within a square of it): up to half its Speed. One that declared Retreat flees melee: up to its Speed, with no attack this round; opponents' melee attacks on it get +2 and ignore its shield. Out of melee: up to its Speed, or running (3 × Speed) to flee the encounter. Shown as an In melee or Fleeing melee effect on the combatant, which caps its speeds.",
@@ -152,7 +165,7 @@ function rulesetField() {
   const set = RULESETS[now];
   return `<div class="sidebar-field hb-ruleset"><label>Rules set</label>
     <select data-ruleset${isGM ? '' : ' disabled'}>${now ? '' : '<option value="" selected>Custom</option>'}${Object.entries(RULESETS).map(([k, r]) => `<option value="${k}"${k === now ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
-    <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative and combat movement. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
+    <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative, combat movement and surprise. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
 }
 function render() {
   const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb) };
@@ -193,6 +206,8 @@ function clean() {
     movementRules: hb.movementRules in MOVEMENT_RULES ? hb.movementRules : 'bx',
     exploredMultiplier: exploredMultiplierOf(hb.exploredMultiplier),
     combatMovement: hb.combatMovement in COMBAT_MOVEMENT ? hb.combatMovement : 'free',
+    surprise: surpriseOf(hb.surprise),
+    surpriseBy: surpriseByOf(hb.surpriseBy),
     checkRules: hb.checkRules in CHECK_RULES ? hb.checkRules : 'bx',
     encumbranceRules: hb.encumbranceRules in ENCUMBRANCE_RULES ? hb.encumbranceRules : 'none',
     weightUnit: hb.weightUnit in WEIGHT_UNITS ? hb.weightUnit : 'cn',
@@ -271,7 +286,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement', 'surprise', 'surpriseBy'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -298,7 +313,7 @@ document.addEventListener('change', (e) => {
   if ('ruleset' in el.dataset) {
     const set = RULESETS[el.value];
     if (!set) return render();
-    return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative and combat movement on every tab.`, { ok: 'Use them' })
+    return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative, combat movement and surprise on every tab.`, { ok: 'Use them' })
       .then(async (ok) => {
         if (!ok) return render();
         hb = { ...applyRuleset(hb, el.value) };
@@ -313,6 +328,7 @@ document.addEventListener('change', (e) => {
       });
   }
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
+  if (el.dataset.surprise) { hb.surprise = surpriseOf({ ...hb.surprise, [el.dataset.surprise]: Number(el.value) }); return save(true); }
   // A preset fills in its names; a name typed over one makes the naming Custom.
   if (el.dataset.tlog) {
     hb.treasureLog = { ...hb.treasureLog, [el.dataset.tlog]: el.type === 'checkbox' ? el.checked : el.value };

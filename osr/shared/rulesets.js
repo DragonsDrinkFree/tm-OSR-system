@@ -14,6 +14,8 @@ export const RULESETS = {
       exploredMultiplier: 3,
       checkRules: 'dolmenwood',
       combatMovement: 'dolmenwood',
+      surprise: { chance: 2, die: 6 },
+      surpriseBy: 'side',
       saves: { preset: 'dolmenwood' },
       initiative: 'side',
       ties: 'together',
