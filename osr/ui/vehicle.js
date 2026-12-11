@@ -89,9 +89,11 @@ function detailsTab() {
       <p class="hint">A vehicle placed that isn't unique rolls its hit points from its HP dice.</p>`)}
     ${group('Movement', `<div class="cr-grid">
       ${num('movement.base', 'Base speed', ' min="0"', d().movement?.base ?? 120)}
-      ${num('movement.travelPoints', 'Travel Points a day', ' min="0"', d().movement?.travelPoints ?? 0, 'Dolmenwood: its own Travel Points a day (0: Speed ÷ 5)')}</div>
+      ${D().speeds?.rules === 'dolmenwood'
+        ? num('movement.travelPoints', 'Own Travel Points a day', ' min="0"', d().movement?.travelPoints ?? 0, 'Its own Travel Points a day (0: Speed ÷ 5)')
+        : num('movement.miles', 'Own miles a day', ' min="0"', d().movement?.miles ?? 0, 'Its own miles a day overland (0: base ÷ 5)')}</div>
       ${D().speeds ? `<p class="hint">${esc(speedsLine(D().speeds))}</p>` : ''}
-      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). Each scale's speed comes from it by Home Brew's movement rules.</p>`)}`);
+      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). Each scale's speed comes from it by Home Brew's movement rules. Its own pace a day overland, if set, replaces the one worked from its speed.</p>`)}`);
 }
 
 // ---------------------------------------------------------------- cargo

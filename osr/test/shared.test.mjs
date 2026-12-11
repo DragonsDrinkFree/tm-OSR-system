@@ -163,7 +163,9 @@ eq('bx slow', [speedsOf({ base: 90 }, 'bx').encounter, speedsOf({ base: 90 }, 'b
 const dw = speedsOf({ base: 120 }, 'dolmenwood');
 eq('dolmenwood speeds', [dw.speed, dw.encounter, dw.running, dw.exploration, dw.miles, dw.forcedMarch, dw.travelPoints], [40, 40, 120, 120, 0, 12, 8]);
 eq('dolmenwood encumbered', [40, 30, 20, 10].map((s) => { const r = speedsOf({ base: s * 3 }, 'dolmenwood'); return [r.speed, r.travelPoints, r.forcedMarch]; }), [[40, 8, 12], [30, 6, 9], [20, 4, 6], [10, 2, 3]]);
-eq('dolmenwood own TP', [speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').travelPoints, speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').forcedMarch], [12, 18]);
+eq('bx own miles', [speedsOf({ base: 240, miles: 30 }, 'bx').miles, speedsOf({ base: 240, miles: 30 }, 'bx').forcedMarch, speedsOf({ base: 240, miles: 0 }, 'bx').miles], [30, 45, 48]);
+eq('own pace kept to its rules', [speedsOf({ base: 240, miles: 30 }, 'dolmenwood').travelPoints, speedsOf({ base: 240, travelPoints: 8 }, 'bx').miles], [16, 48]);
+eq('dolmenwood own TP',[speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').travelPoints, speedsOf({ base: 120, travelPoints: 12 }, 'dolmenwood').forcedMarch], [12, 18]);
 eq('unknown rules are bx', speedsOf({ base: 120 }, 'x').rules, 'bx');
 eq('no movement', speedsOf(undefined, 'bx').encounter, 0);
 eq('explored speeds', [bx.explored, dw.explored, speedsOf({ base: 120 }, 'bx', 2).explored, speedsOf({ base: 90 }, 'dolmenwood', 1.5).explored, speedsOf({ base: 120 }, 'bx', 1).explored, speedsOf({ base: 120 }, 'bx', 0).explored], [360, 360, 240, 135, 0, 0]);

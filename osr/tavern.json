@@ -2049,6 +2049,14 @@
               "min": 0,
               "default": 0,
               "hint": "Dolmenwood: its own Travel Points a day (0: Speed / 5)"
+            },
+            {
+              "key": "miles",
+              "type": "number",
+              "label": "Miles per day",
+              "min": 0,
+              "default": 0,
+              "hint": "B/X: its own miles a day overland (0: base / 5)"
             }
           ],
           "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
@@ -2477,6 +2485,14 @@
               "min": 0,
               "default": 0,
               "hint": "Dolmenwood: its own Travel Points a day (0: Speed / 5)"
+            },
+            {
+              "key": "miles",
+              "type": "number",
+              "label": "Miles per day",
+              "min": 0,
+              "default": 0,
+              "hint": "B/X: its own miles a day overland (0: base / 5)"
             }
           ],
           "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"

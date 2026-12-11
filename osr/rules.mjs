@@ -1486,22 +1486,24 @@ tavern.hooks.on('combat.ended', ({ doc, data }) => {
 // When the game clock moves on (the clock menu's "A turn passes", a date chosen on the calendar,
 // @refresh), each refresh period it crossed restores what it restores. A party's own time being
 // loaded isn't time passing, and going back crosses nothing. With parties keeping their own time,
-// it's that party's members; otherwise the world's clock, so every character.
+// it's that party's members; otherwise the world's clock, so every character. Actors core holds
+// for the move (`held`: a time slip, stasis) live none of it and are skipped.
 const CLOCK_PERIODS = Object.keys(REFRESH_PERIODS).filter((p) => p !== 'custom');
-tavern.hooks.on('clock.changed', ({ crossed, partyId, reason }) => {
+tavern.hooks.on('clock.changed', ({ crossed, partyId, reason, held }) => {
   if (reason === 'party') return;
+  const heldIds = new Set(Array.isArray(held) ? held : []);
   const crossedUnit = (p) => (crossed ?? []).some((c) => c.unit === p && c.count > 0);
   const periods = CLOCK_PERIODS.filter(crossedUnit);
   // Creatures' Day, Week and Month uses and spell casts (a month by the calendar).
   const creaturePeriods = ['day', 'week', 'month'].filter(crossedUnit);
   if (!periods.length && !creaturePeriods.length) return;
   const party = partyId ? tavern.parties.get(partyId) : null;
-  const ids = party ? party.data.members ?? [] : tavern.documents.list({ type: 'osr.character' }).map((c) => c.id);
+  const ids = (party ? party.data.members ?? [] : tavern.documents.list({ type: 'osr.character' }).map((c) => c.id)).filter((id) => !heldIds.has(id));
   let changed = 0;
   for (const id of ids) for (const p of periods) changed += refreshActor(id, p);
   // Every creature's (they belong to no party), read in batches.
   if (creaturePeriods.length) {
-    const cids = tavern.documents.list({ type: 'osr.creature' }).map((c) => c.id);
+    const cids = tavern.documents.list({ type: 'osr.creature' }).map((c) => c.id).filter((id) => !heldIds.has(id));
     for (let i = 0; i < cids.length && i < 1000; i += 100) {
       for (const a of tavern.documents.getMany(cids.slice(i, i + 100))) changed += a ? refreshCreature(a, { periods: creaturePeriods }) : 0;
     }

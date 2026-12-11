@@ -175,10 +175,20 @@ Home Brew ▸ General ▸ **Movement rules** works its speeds from it:
 | **Dolmenwood** | Speed a round | Speed × 3 | Speed × 3 a turn | Speed ÷ 5 Travel Points a day; forced march ×1.5 |
 
 Dolmenwood's Speed is a third of base movement (Speed 40 = 120'), so a Dolmenwood character or
-creature records base movement as Speed × 3. A creature's or vehicle's own **Travel Points** replace Speed ÷ 5. A token is offered only the
+creature records base movement as Speed × 3. A token is offered only the
 modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood, and Forced march
 (in miles or Travel Points) under both. Dolmenwood by Speed: 40 is 8 TP (forced 12), 30 is 6 (9),
 20 is 4 (6), 10 is 2 (3).
+
+**A pace of its own overland.** A creature or vehicle can have its own pace a day, for one that can't
+keep its top speed all day. Dolmenwood's riding horses are Speed 80 in a chase but carry a party only
+8 Travel Points a day (a mounted party has Speed 40; a wagon party 30). The field on its sheet
+(Details ▸ Movement) follows the campaign's movement rules: **Own Travel Points a day** under
+Dolmenwood, **Own miles a day** under B/X. It replaces Speed ÷ 5 (or base ÷ 5 miles) on overland
+maps, and a forced march is half as much again. Its encounter, running and exploring speeds don't
+change. Left at 0, the pace comes from its speed as usual, so it only matters where it's set. The two
+are kept apart: a horse given 8 Travel Points still goes base ÷ 5 miles if the campaign switches to
+B/X.
 
 **Previously explored** is a second Exploration mode for ground the party has already explored
 (most dungeon games move faster there; Dolmenwood triples it): the exploring speed times Home
@@ -188,7 +198,7 @@ when it heads into the unknown.
 
 Moves cost their distance in the map's grid units, so an overland map measures miles (B/X) or
 Travel Points (Dolmenwood). Terrain costs (Dolmenwood's 2/3/4 Travel Points a hex, B/X's
-slower terrain) aren't counted yet.
+slower terrain) come from the map's terrain layer, set up in Tavern Moot's Terrain tool.
 
 ## Party travel
 

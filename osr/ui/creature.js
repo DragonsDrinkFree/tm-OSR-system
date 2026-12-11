@@ -268,11 +268,20 @@ function detailsTab() {
       ${text('encounters', 'Number appearing', 40)}${num('lairChance', 'Lair chance (%)', ' min="0" max="100"')}${text('treasureType', 'Treasure type', 60)}${text('possessions', 'Possessions')}</div>`)}
     ${group('Movement and riding', `<div class="cr-grid">
       ${num('movement.base', 'Base speed', ' min="0"', d().movement?.base ?? 120)}
-      ${num('movement.travelPoints', 'Travel Points a day', ' min="0"', d().movement?.travelPoints ?? 0)}
+      ${overlandField(num)}
       <label class="cr-field cr-check"><input type="checkbox" data-field="mount"${chk(d().mount)}${dis(ed())} /><span>Can be ridden / pack animal</span></label>
       ${num('carry', 'Carrying capacity (coins)', ' min="0"')}</div>
       ${D().speeds ? `<p class="hint">${esc(speedsLine(D().speeds))}</p>` : ''}
-      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). A creature that can be ridden takes one rider on a map (Ride).</p>`)}`);
+      <p class="hint">Base speed is feet per exploration turn (B/X; Dolmenwood Speed ×3). ${OVERLAND_HINT} A creature that can be ridden takes one rider on a map (Ride).</p>`)}`);
+}
+
+// Its own overland pace, under the campaign's movement rules: Travel Points (Dolmenwood) or miles
+// (B/X). Each is kept apart, so switching rules never reads one as the other.
+const OVERLAND_HINT = 'Its own pace a day overland, if set, replaces the one worked from its speed: for a mount that can\'t keep its top speed all day (a Dolmenwood riding horse: Speed 80, 8 Travel Points).';
+function overlandField(num) {
+  const tp = D().speeds?.rules === 'dolmenwood';
+  const key = tp ? 'travelPoints' : 'miles';
+  return num(`movement.${key}`, tp ? 'Own Travel Points a day' : 'Own miles a day', ' min="0" placeholder="0"', d().movement?.[key] ?? 0);
 }
 
 // ---------------------------------------------------------------- carried

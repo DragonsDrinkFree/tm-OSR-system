@@ -7,6 +7,11 @@
 // (a mode needs a speed above 0): B/X tokens get Miles per day, Dolmenwood tokens Travel Points; both
 // get Forced march, in miles or Travel Points.
 //
+// Overland pace of its own: a creature or vehicle may keep `movement.travelPoints` (Dolmenwood) or
+// `movement.miles` (B/X), its pace a day when it can't keep its top speed all day (a Dolmenwood riding
+// horse: Speed 80 in a fight, 8 Travel Points a day). Each is read only under its own rules, and 0 (the
+// default) works the pace from its speed, so it changes nothing unless set.
+//
 // Previously explored: a second exploration mode for ground already explored, at the exploring
 // speed times Home Brew's multiplier (Dolmenwood 3×). Nothing detects explored ground: the player
 // switches the token to it. A multiplier of 1 or less turns the mode off.
@@ -21,7 +26,7 @@ export function exploredMultiplierOf(v) {
 
 /**
  * B/X: encounter base/3 per round, running base per round, exploring base per turn, overland base/5
- * miles a day (forced march half as far again).
+ * miles a day (or the actor's own miles a day, when it has them), forced march half as far again.
  * Dolmenwood: Speed (base/3) per round, running 3x Speed, exploring 3x Speed per turn, overland Speed/5
  * Travel Points a day (or the actor's own Travel Points, when it has them), forced march half as many again
  * (Speed 40: 8 TP, forced 12; 30: 6/9; 20: 4/6; 10: 2/3).
@@ -38,7 +43,7 @@ export function speedsOf(movement, rules, exploredX = 3) {
     const travelPoints = own || Math.floor(speed / 5);
     return { rules: 'dolmenwood', speed, encounter: speed, running: speed * 3, exploration: speed * 3, explored: explored(speed * 3), miles: 0, forcedMarch: Math.floor(travelPoints * 1.5), travelPoints };
   }
-  const miles = Math.floor(base / 5);
+  const miles = Math.max(0, Number(movement?.miles) || 0) || Math.floor(base / 5);
   return { rules: 'bx', speed: base, encounter: Math.floor(base / 3), running: base, exploration: base, explored: explored(base), miles, forcedMarch: Math.floor(miles * 1.5), travelPoints: 0 };
 }
 
