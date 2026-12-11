@@ -160,6 +160,33 @@ pools (preparing casters prepare again). A day crosses its hours and turns too.
 - A chat card says what refreshed, when something did.
 - A sheet's **Refresh** buttons restore one period at once, without the clock moving.
 
+### Dolmenwood's calendar and weather
+
+OSR ships the Dolmenwood calendar (`calendars/dolmenwood.json`). It has:
+
+- twelve months of four 7-day weeks, with the Wysendays outside the week;
+- the named moons;
+- the four seasons, with sunrise and sunset by month;
+- the saints' days, solstices and equinoxes as holidays;
+- the unseasons as special periods, rolled as the book says (Hitching, Vague, Colliggwyld, Chame).
+
+The weather tables are in the **Dolmenwood** archive (GMs only by default): Weather — Winter, Spring,
+Summer and Autumn, and Weather — Hitching and Vague. The calendar names them, so each day's weather
+is rolled on the season's table as the day comes. During Hitching or Vague it's rolled on that
+unseason's table instead. Colliggwyld and Chame use the season's. The clock's **Weather ▸** menu
+re-rolls or writes a day's.
+
+Each line carries the book's flags as tags, which OSR's rules will read:
+
+| Flag | Tag | Effect |
+|---|---|---|
+| I | `impeded` | Travel impeded: −2 Travel Points |
+| V | `poor-visibility` | Encounter distance halved, +1-in-6 to get lost |
+| W | `wet` | Campfires are difficult |
+
+The tables roll from the archive and don't need importing. To change one, import it (or **Copy to
+a campaign archive…**), edit it, and point the season at your copy in the calendar editor.
+
 ## Movement
 
 Tokens move on three scales: **Encounter** (per round; its allowance comes back each combat

@@ -1,0 +1,2046 @@
+{
+  "format": 1,
+  "name": "Dolmenwood",
+  "description": "The common reckoning of Dolmenwood: 12 months of four 7-day weeks (every month begins on Colly), followed by any Wysendays, which are not part of a week. 352 days a year. Solstices, equinoxes and saints’ feast days are holidays; the unseasons are special periods. Each day's weather is rolled on its season's table, or an unseason's (Hitching, Vague), from the OSR system's Dolmenwood archive.",
+  "time": {
+    "hours": 24,
+    "minutes": 60,
+    "seconds": 60
+  },
+  "weekdays": [
+    {
+      "name": "Colly",
+      "abbr": "Col"
+    },
+    {
+      "name": "Chime",
+      "abbr": "Chi"
+    },
+    {
+      "name": "Hayme",
+      "abbr": "Hay"
+    },
+    {
+      "name": "Moot",
+      "abbr": "Moo"
+    },
+    {
+      "name": "Frisk",
+      "abbr": "Fri"
+    },
+    {
+      "name": "Eggfast",
+      "abbr": "Egg"
+    },
+    {
+      "name": "Sunning",
+      "abbr": "Sun"
+    }
+  ],
+  "weekRestarts": "month",
+  "firstWeekday": 0,
+  "months": [
+    {
+      "id": "grimvold",
+      "name": "Grimvold",
+      "abbr": "Gri",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "hanglemas",
+          "name": "Hanglemas",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "dybolls-day",
+          "name": "Dyboll’s Day",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Onset of Winter, 1st Month of the Year",
+      "sunrise": 480,
+      "sunset": 960
+    },
+    {
+      "id": "lymewald",
+      "name": "Lymewald",
+      "abbr": "Lym",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [],
+      "subtitle": "Deep Winter, 2nd Month of the Year",
+      "sunrise": 480,
+      "sunset": 990
+    },
+    {
+      "id": "haggryme",
+      "name": "Haggryme",
+      "abbr": "Hag",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "yarls-day",
+          "name": "Yarl’s Day",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "the-day-of-virgins",
+          "name": "The Day of Virgins",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Fading of Winter, 3rd Month of the Year",
+      "sunrise": 450,
+      "sunset": 1020
+    },
+    {
+      "id": "symswald",
+      "name": "Symswald",
+      "abbr": "Sym",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "hopfast",
+          "name": "Hopfast",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Onset of Spring, 4th Month of the Year",
+      "sunrise": 390,
+      "sunset": 1080
+    },
+    {
+      "id": "harchment",
+      "name": "Harchment",
+      "abbr": "Har",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "smithing",
+          "name": "Smithing",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "High Spring, 5th Month of the Year",
+      "sunrise": 360,
+      "sunset": 1200
+    },
+    {
+      "id": "iggwyld",
+      "name": "Iggwyld",
+      "abbr": "Igg",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "shortening",
+          "name": "Shortening",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "longshanks-day",
+          "name": "Longshank’s Day",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Fading of Spring, 6th Month of the Year",
+      "sunrise": 300,
+      "sunset": 1260
+    },
+    {
+      "id": "chysting",
+      "name": "Chysting",
+      "abbr": "Chy",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "bradging",
+          "name": "Bradging",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "copsewallow",
+          "name": "Copsewallow",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "chalice",
+          "name": "Chalice",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Onset of Summer, 7th Month of the Year",
+      "sunrise": 270,
+      "sunset": 1290
+    },
+    {
+      "id": "lillipythe",
+      "name": "Lillipythe",
+      "abbr": "Lil",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "old-dobeys-day",
+          "name": "Old Dobey’s Day",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "High Summer, 8th Month of the Year",
+      "sunrise": 300,
+      "sunset": 1260
+    },
+    {
+      "id": "haelhold",
+      "name": "Haelhold",
+      "abbr": "Hae",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [],
+      "subtitle": "The Fading of Summer, 9th Month of the Year",
+      "sunrise": 360,
+      "sunset": 1230
+    },
+    {
+      "id": "reedwryme",
+      "name": "Reedwryme",
+      "abbr": "Ree",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "shubs-eve",
+          "name": "Shub’s Eve",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "druden-day",
+          "name": "Druden Day",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Onset of Autumn, 10th Month of the Year",
+      "sunrise": 390,
+      "sunset": 1170
+    },
+    {
+      "id": "obthryme",
+      "name": "Obthryme",
+      "abbr": "Obt",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [],
+      "subtitle": "Deep Autumn, 11th Month of the Year",
+      "sunrise": 450,
+      "sunset": 1080
+    },
+    {
+      "id": "braghold",
+      "name": "Braghold",
+      "abbr": "Bra",
+      "days": 28,
+      "intercalary": false,
+      "inWeek": true,
+      "specialDays": [
+        {
+          "id": "the-day-of-doors",
+          "name": "The Day of Doors",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        },
+        {
+          "id": "dolmenday",
+          "name": "Dolmenday",
+          "after": 28,
+          "numbered": false,
+          "inWeek": false,
+          "description": "A Wysenday: not part of any week."
+        }
+      ],
+      "subtitle": "The Fading of Autumn, 12th Month of the Year",
+      "sunrise": 450,
+      "sunset": 990
+    }
+  ],
+  "yearZero": false,
+  "start": {
+    "year": 1,
+    "month": "grimvold",
+    "day": 1,
+    "hour": 0,
+    "minute": 0
+  },
+  "moons": [
+    {
+      "id": "moon",
+      "name": "Moon",
+      "cycle": 29.333333333333332,
+      "shift": 3.4,
+      "colour": "#e8e4d8",
+      "phases": [
+        {
+          "name": "New Moon",
+          "weight": 1,
+          "mark": true
+        },
+        {
+          "name": "Waxing Crescent",
+          "weight": 4.533333,
+          "mark": false
+        },
+        {
+          "name": "First Quarter",
+          "weight": 4.533333,
+          "mark": false
+        },
+        {
+          "name": "Waxing Gibbous",
+          "weight": 4.533333,
+          "mark": false
+        },
+        {
+          "name": "Full Moon",
+          "weight": 1,
+          "mark": true
+        },
+        {
+          "name": "Waning Gibbous",
+          "weight": 4.577778,
+          "mark": false
+        },
+        {
+          "name": "Last Quarter",
+          "weight": 4.577778,
+          "mark": false
+        },
+        {
+          "name": "Waning Crescent",
+          "weight": 4.577778,
+          "mark": false
+        }
+      ],
+      "names": {
+        "list": [
+          "Grinning moon",
+          "Dead moon",
+          "Beast moon",
+          "Squamous moon",
+          "Knight’s moon",
+          "Rotting moon",
+          "Maiden’s moon",
+          "Witch’s moon",
+          "Robber’s moon",
+          "Goat moon",
+          "Narrow moon",
+          "Black moon"
+        ],
+        "offset": 0
+      },
+      "description": "The lunar cycle is 29⅓ days, yielding precisely 12 lunar months per year; each month’s moon has its own name."
+    }
+  ],
+  "seasons": [
+    {
+      "id": "winter",
+      "name": "Winter",
+      "start": {
+        "month": "grimvold",
+        "day": 1
+      },
+      "colour": "#7d9bb5",
+      "description": "Grimvold, Lymewald and Haggryme. Since the vanquishing of the Cold Prince, winter’s hold over Dolmenwood is light: the waters seldom freeze, and moss and fern fend off the worst of the cold. Snowfall is common in Lymewald and Haggryme, but seldom piles deep.",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-winter"
+    },
+    {
+      "id": "spring",
+      "name": "Spring",
+      "start": {
+        "month": "symswald",
+        "day": 1
+      },
+      "colour": "#8fb36a",
+      "description": "Symswald, Harchment and Iggwyld. Dolmenwood is widely regarded as most beautiful in the springtime: the snows melt away to reveal dainty flowers, and spring is sunny and clement.",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-spring"
+    },
+    {
+      "id": "summer",
+      "name": "Summer",
+      "start": {
+        "month": "chysting",
+        "day": 1
+      },
+      "colour": "#d9a441",
+      "description": "Chysting, Lillipythe and Haelhold. Hot and humid, abuzz with insects; a syrupy stillness punctuated by brooding thunderstorms. Summer is sprite season: in Lillipythe the Wood is awash with the fey rascals.",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-summer"
+    },
+    {
+      "id": "autumn",
+      "name": "Autumn",
+      "start": {
+        "month": "reedwryme",
+        "day": 1
+      },
+      "colour": "#b5743a",
+      "description": "Reedwryme, Obthryme and Braghold. In Reedwryme biting north-east winds banish the stillness of summer, bringing chill mists, interminable drizzle and merciless downpours.",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-autumn"
+    }
+  ],
+  "periods": [
+    {
+      "added": [],
+      "cancelled": [],
+      "id": "hitching",
+      "name": "Hitching",
+      "checks": {
+        "months": [
+          "grimvold"
+        ],
+        "on": "first"
+      },
+      "occurs": {
+        "kind": "chance",
+        "percent": 25
+      },
+      "length": 20,
+      "colour": "#7a5ea8",
+      "description": "Rolled on Dolmenday (the last day of the year): 1-in-4 that Hitching takes hold for the first 20 days of Grimvold. (Checked here on 1 Grimvold, the day it would begin.)\nThe trees drip with dew, the woods fill with balmy mists, and the eternal night of Everborne encroaches upon the mortal world. The fey moon shines at night alongside the true moon.",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-hitching"
+    },
+    {
+      "added": [],
+      "cancelled": [],
+      "id": "vague",
+      "name": "Vague",
+      "checks": {
+        "months": [
+          "lymewald",
+          "haggryme"
+        ],
+        "on": "weekStart"
+      },
+      "occurs": {
+        "kind": "chance",
+        "percent": 10
+      },
+      "length": "1d6",
+      "colour": "#6b7a6b",
+      "description": "On each Colly of Lymewald and Haggryme, 1-in-10 that a Vague begins, lasting 1d6 days. A thick, sinister fog rolls from the earth through the forest, and the dead rise with it: ghosts, phantoms and ghouls roam the fogs.\n\nEncounters: if one is rolled, 2-in-6 it is undead (d10): 1 Banshee (1); 2–3 Bog Corpse (2d4); 4–5 Ghoul (2d4); 6 Gloam (1); 7 Headless Rider (1); 8 Skeleton (3d6); 9 Spectre (1d4); 10 Wight (1d6).",
+      "weather": "archive:pkg.osr.dolmenwood/dw-weather-vague"
+    },
+    {
+      "added": [],
+      "cancelled": [],
+      "id": "colliggwyld",
+      "name": "Colliggwyld",
+      "checks": {
+        "months": [
+          "iggwyld"
+        ],
+        "on": "first"
+      },
+      "occurs": {
+        "kind": "chance",
+        "percent": 25
+      },
+      "length": 30,
+      "colour": "#c46fa0",
+      "description": "On 1 Iggwyld, 1-in-4 that Colliggwyld lasts the whole month (30 days). Beautiful, fecund fungus blooms through the Wood, growing to fantastic proportions; on the last eve of Iggwyld it dissolves into a rainbow-hued sludge that drains into the rivers.\nForaging: all fungi are found in twice the normal quantity. Weather: use the spring table."
+    },
+    {
+      "added": [],
+      "cancelled": [],
+      "id": "chame",
+      "name": "Chame",
+      "checks": {
+        "months": [
+          "haelhold"
+        ],
+        "on": "days",
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "occurs": {
+        "kind": "chance",
+        "percent": 5
+      },
+      "length": "2d10",
+      "colour": "#5f8a4a",
+      "description": "On each of the first five days of Haelhold, 1-in-20 that Chame begins, lasting 2d10 days (once begun, ignore later rolls). A period of snakes and unease: serpents fill the wood, and mortals hide restlessly within doors. Weather: use the summer table.\n\nEncounters: if one is rolled, 2-in-6 it is serpents and wyrms (d10): 1 Galosher (2d6); 2–4 Snake—Adder (1d8); 5–6 Snake—Giant Python (1d3); 7 Wyrm—Black Bile (1); 8 Wyrm—Blood (1); 9 Wyrm—Phlegm (1); 10 Wyrm—Yellow Bile (1)."
+    }
+  ],
+  "eras": [],
+  "yearNames": {},
+  "cycles": [],
+  "holidays": [
+    {
+      "id": "feast-of-st-vinicus",
+      "name": "Feast of St Vinicus",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 1
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-albert",
+      "name": "Feast of St Albert",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 4
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-offrid",
+      "name": "Feast of St Offrid",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 5
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-choad",
+      "name": "Feast of St Choad",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-clyde",
+      "name": "Feast of St Clyde",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 17
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "winter-solstice",
+      "name": "Winter Solstice",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#d9a441"
+    },
+    {
+      "id": "feast-of-st-elsa",
+      "name": "Feast of St Elsa",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-baldric",
+      "name": "Feast of St Baldric",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 21
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-cantius",
+      "name": "Feast of St Cantius",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-joane",
+      "name": "Feast of St Joane",
+      "date": {
+        "year": 1,
+        "month": "grimvold",
+        "special": "hanglemas"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-waylord",
+      "name": "Feast of St Waylord",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 2
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-gondyw",
+      "name": "Feast of St Gondyw",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 3
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-calafredus",
+      "name": "Feast of St Calafredus",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-wynne",
+      "name": "Feast of St Wynne",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 15
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-albrith",
+      "name": "Feast of St Albrith",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-fredulus",
+      "name": "Feast of St Fredulus",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 23
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-eggort",
+      "name": "Feast of St Eggort",
+      "date": {
+        "year": 1,
+        "month": "lymewald",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-clister",
+      "name": "Feast of St Clister",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 5
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-ponch",
+      "name": "Feast of St Ponch",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 6
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-flatius",
+      "name": "Feast of St Flatius",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 11
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-quister",
+      "name": "Feast of St Quister",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 12
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-aeynid",
+      "name": "Feast of St Aeynid",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 13
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-visyg",
+      "name": "Feast of St Visyg",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 18
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-pannard",
+      "name": "Feast of St Pannard",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 22
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-simone",
+      "name": "Feast of St Simone",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 23
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-sortia",
+      "name": "Feast of St Sortia",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 25
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-pastery",
+      "name": "Feast of St Pastery",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-bethany",
+      "name": "Feast of St Bethany",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-tumbel",
+      "name": "Feast of St Tumbel",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "special": "yarls-day"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-lillibeth",
+      "name": "Feast of St Lillibeth",
+      "date": {
+        "year": 1,
+        "month": "haggryme",
+        "special": "the-day-of-virgins"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-gwigh",
+      "name": "Feast of St Gwigh",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 1
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "the-feast-of-cats",
+      "name": "The Feast of Cats",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 2
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#b5473a"
+    },
+    {
+      "id": "feast-of-st-medigor",
+      "name": "Feast of St Medigor",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 3
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-ingrid",
+      "name": "Feast of St Ingrid",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 5
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-neblit",
+      "name": "Feast of St Neblit",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 7
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-dullard",
+      "name": "Feast of St Dullard",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 8
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-whittery",
+      "name": "Feast of St Whittery",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 10
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-pious",
+      "name": "Feast of St Pious",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 12
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-thorm",
+      "name": "Feast of St Thorm",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 14
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-goodenough",
+      "name": "Feast of St Goodenough",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 18
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "vernal-equinox",
+      "name": "Vernal Equinox",
+      "date": {
+        "year": 1,
+        "month": "symswald",
+        "day": 20
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#d9a441"
+    },
+    {
+      "id": "feast-of-st-craven",
+      "name": "Feast of St Craven",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 7
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-rhilma",
+      "name": "Feast of St Rhilma",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-talambeth",
+      "name": "Feast of St Talambeth",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 10
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-jorrael",
+      "name": "Feast of St Jorrael",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 16
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-hoargrime",
+      "name": "Feast of St Hoargrime",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-abthius",
+      "name": "Feast of St Abthius",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 22
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-primace",
+      "name": "Feast of St Primace",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 24
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-knock",
+      "name": "Feast of St Knock",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "day": 26
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-wilbranch",
+      "name": "Feast of St Wilbranch",
+      "date": {
+        "year": 1,
+        "month": "harchment",
+        "special": "smithing"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-gripe",
+      "name": "Feast of St Gripe",
+      "date": {
+        "year": 1,
+        "month": "iggwyld",
+        "day": 3
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-puriphon",
+      "name": "Feast of St Puriphon",
+      "date": {
+        "year": 1,
+        "month": "iggwyld",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-hildace",
+      "name": "Feast of St Hildace",
+      "date": {
+        "year": 1,
+        "month": "iggwyld",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-maternis",
+      "name": "Feast of St Maternis",
+      "date": {
+        "year": 1,
+        "month": "iggwyld",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-waylaine",
+      "name": "Feast of St Waylaine",
+      "date": {
+        "year": 1,
+        "month": "iggwyld",
+        "special": "longshanks-day"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-nuncy",
+      "name": "Feast of St Nuncy",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 6
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-apoplect",
+      "name": "Feast of St Apoplect",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 10
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-cornice",
+      "name": "Feast of St Cornice",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 16
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "summer-solstice",
+      "name": "Summer Solstice",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 18
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#d9a441"
+    },
+    {
+      "id": "feast-of-st-dougan",
+      "name": "Feast of St Dougan",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 20
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-sabian",
+      "name": "Feast of St Sabian",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-jubilant",
+      "name": "Feast of St Jubilant",
+      "date": {
+        "year": 1,
+        "month": "chysting",
+        "special": "chalice"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-foggarty",
+      "name": "Feast of St Foggarty",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 4
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-keye",
+      "name": "Feast of St Keye",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 5
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-primula",
+      "name": "Feast of St Primula",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-dillage",
+      "name": "Feast of St Dillage",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 16
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-torphia",
+      "name": "Feast of St Torphia",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 20
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-esther",
+      "name": "Feast of St Esther",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 25
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-philodeus",
+      "name": "Feast of St Philodeus",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-lummox",
+      "name": "Feast of St Lummox",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-capernott",
+      "name": "Feast of St Capernott",
+      "date": {
+        "year": 1,
+        "month": "lillipythe",
+        "special": "old-dobeys-day"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-willibart",
+      "name": "Feast of St Willibart",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 5
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-sanguine",
+      "name": "Feast of St Sanguine",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 8
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-benester",
+      "name": "Feast of St Benester",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 10
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-faxis",
+      "name": "Feast of St Faxis",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 15
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-gretchen",
+      "name": "Feast of St Gretchen",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 25
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-galaunt",
+      "name": "Feast of St Galaunt",
+      "date": {
+        "year": 1,
+        "month": "haelhold",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-dextre",
+      "name": "Feast of St Dextre",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 1
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-wick",
+      "name": "Feast of St Wick",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 3
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-elephantine",
+      "name": "Feast of St Elephantine",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 4
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-moribund",
+      "name": "Feast of St Moribund",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 8
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-loame",
+      "name": "Feast of St Loame",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 13
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-shank",
+      "name": "Feast of St Shank",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 18
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "autumnal-equinox",
+      "name": "Autumnal Equinox",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 19
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#d9a441"
+    },
+    {
+      "id": "feast-of-st-hollyhock",
+      "name": "Feast of St Hollyhock",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 21
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-egbert",
+      "name": "Feast of St Egbert",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 22
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-clewyd",
+      "name": "Feast of St Clewyd",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 25
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-howarth",
+      "name": "Feast of St Howarth",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 26
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-howdych",
+      "name": "Feast of St Howdych",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-signis",
+      "name": "Feast of St Signis",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "special": "shubs-eve"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "festival-of-the-green-man",
+      "name": "Festival of the Green Man",
+      "date": {
+        "year": 1,
+        "month": "reedwryme",
+        "special": "druden-day"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#b5473a"
+    },
+    {
+      "id": "feast-of-st-horace",
+      "name": "Feast of St Horace",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 7
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-hamfast",
+      "name": "Feast of St Hamfast",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-woad",
+      "name": "Feast of St Woad",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 13
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-hodwich",
+      "name": "Feast of St Hodwich",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 22
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-wort",
+      "name": "Feast of St Wort",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 24
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-godfrey",
+      "name": "Feast of St Godfrey",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 27
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-dank",
+      "name": "Feast of St Dank",
+      "date": {
+        "year": 1,
+        "month": "obthryme",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-poltry",
+      "name": "Feast of St Poltry",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 9
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-sedge",
+      "name": "Feast of St Sedge",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 10
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-clyve",
+      "name": "Feast of St Clyve",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 15
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-gawain",
+      "name": "Feast of St Gawain",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 21
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-thridgold",
+      "name": "Feast of St Thridgold",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 25
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-therese",
+      "name": "Feast of St Therese",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "day": 28
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "feast-of-st-habicus",
+      "name": "Feast of St Habicus",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "special": "the-day-of-doors"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    },
+    {
+      "id": "the-hunting-of-the-winter-hart",
+      "name": "The Hunting of the Winter Hart",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "special": "dolmenday"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#b5473a"
+    },
+    {
+      "id": "feast-of-st-willofrith",
+      "name": "Feast of St Willofrith",
+      "date": {
+        "year": 1,
+        "month": "braghold",
+        "special": "dolmenday"
+      },
+      "repeat": {
+        "kind": "yearly",
+        "every": 1
+      },
+      "colour": "#8b6a4f"
+    }
+  ],
+  "formats": {
+    "date": "{weekday}, {day:ord} of {month}, {year}",
+    "short": "{day} {month.abbr} {year}",
+    "special": "{special}, {month} {year}",
+    "time": "{hh}:{mm}"
+  },
+  "seed": 1
+}

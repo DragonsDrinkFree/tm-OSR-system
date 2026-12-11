@@ -1,0 +1,780 @@
+{
+  "format": 1,
+  "name": "Dolmenwood",
+  "entries": [
+    {
+      "id": "dw-folder-weather",
+      "type": "core.folder",
+      "name": "Weather",
+      "parentId": null,
+      "sort": 0,
+      "data": {},
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-winter",
+      "type": "core.table",
+      "name": "Weather — Winter",
+      "parentId": "dw-folder-weather",
+      "sort": 1,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Deep freeze, hoarfrost",
+            "details": ""
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Snow storm",
+            "details": "Travel impeded: −2 Travel Points.\n\nPoor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "impeded",
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Relentless wind",
+            "details": ""
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Bitter, silent",
+            "details": ""
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Frigid, icy",
+            "details": ""
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Clear, cold",
+            "details": ""
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Freezing rain",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Cold wind, gloomy",
+            "details": ""
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Frigid mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Icy, steady snow",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Relentless blizzard",
+            "details": "Travel impeded: −2 Travel Points.\n\nPoor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "impeded",
+              "poor-visibility",
+              "wet"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-spring",
+      "type": "core.table",
+      "name": "Weather — Spring",
+      "parentId": "dw-folder-weather",
+      "sort": 2,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Cold, gentle snow",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Chilly, damp",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Windy, cloudy",
+            "details": ""
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Brisk, clear",
+            "details": ""
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Clement, cheery",
+            "details": ""
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Warm, sunny",
+            "details": ""
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Bright, fresh",
+            "details": ""
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Blustery, drizzle",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Pouring rain",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Gloomy, cool",
+            "details": ""
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Chill mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-summer",
+      "type": "core.table",
+      "name": "Weather — Summer",
+      "parentId": "dw-folder-weather",
+      "sort": 3,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Cool winds",
+            "details": ""
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Low cloud, mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Warm, gentle rain",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Brooding thunder",
+            "details": ""
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Balmy, clear",
+            "details": ""
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Hot, humid",
+            "details": ""
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Overcast, muggy",
+            "details": ""
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Sweltering, still",
+            "details": ""
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Baking, dry",
+            "details": ""
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Warm wind",
+            "details": ""
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Thunder storm",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-autumn",
+      "type": "core.table",
+      "name": "Weather — Autumn",
+      "parentId": "dw-folder-weather",
+      "sort": 4,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Torrential rain",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Rolling fog",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Driving rain",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Bracing wind",
+            "details": ""
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Balmy, clement",
+            "details": ""
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Clear, chilly",
+            "details": ""
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Drizzle, damp",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Cloudy, misty",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Brooding clouds",
+            "details": ""
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Frosty, chill",
+            "details": ""
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Icy, gentle snow",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-hitching",
+      "type": "core.table",
+      "name": "Weather — Hitching",
+      "parentId": "dw-folder-weather",
+      "sort": 5,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Torrential rain",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Clear, fresh dew",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Sleepy, purple mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Interminable drizzle",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Balmy mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Thick fog, hot",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Misty, seeping damp",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Hazy fog, dripping",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Sticky dew drips",
+            "details": "Wet conditions: campfires are difficult to light.",
+            "tags": [
+              "wet"
+            ]
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Gloomy, shadows drip",
+            "details": ""
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Befuddling green fog",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    },
+    {
+      "id": "dw-weather-vague",
+      "type": "core.table",
+      "name": "Weather — Vague",
+      "parentId": "dw-folder-weather",
+      "sort": 6,
+      "data": {
+        "kind": "basic",
+        "formula": "2d6",
+        "visibility": "roller",
+        "viewersSee": true,
+        "viewersRoll": true,
+        "rows": [
+          {
+            "id": "r2",
+            "min": 2,
+            "max": 2,
+            "type": "text",
+            "text": "Hoarfrost, freezing fog",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r3",
+            "min": 3,
+            "max": 3,
+            "type": "text",
+            "text": "Steady snow, icy mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r4",
+            "min": 4,
+            "max": 4,
+            "type": "text",
+            "text": "Low mist, writhing soil",
+            "details": ""
+          },
+          {
+            "id": "r5",
+            "min": 5,
+            "max": 5,
+            "type": "text",
+            "text": "Sickly, yellow mist",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r6",
+            "min": 6,
+            "max": 6,
+            "type": "text",
+            "text": "Thick, rolling fog",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r7",
+            "min": 7,
+            "max": 7,
+            "type": "text",
+            "text": "Freezing fog",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r8",
+            "min": 8,
+            "max": 8,
+            "type": "text",
+            "text": "Chill mist, winds wail",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r9",
+            "min": 9,
+            "max": 9,
+            "type": "text",
+            "text": "Icy mist, eerie howling",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r10",
+            "min": 10,
+            "max": 10,
+            "type": "text",
+            "text": "Violet mist rises",
+            "details": "Poor visibility: encounter distance halved, +1-in-6 to get lost.",
+            "tags": [
+              "poor-visibility"
+            ]
+          },
+          {
+            "id": "r11",
+            "min": 11,
+            "max": 11,
+            "type": "text",
+            "text": "Blizzard, earth tremors",
+            "details": "Travel impeded: −2 Travel Points.\n\nPoor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "impeded",
+              "poor-visibility",
+              "wet"
+            ]
+          },
+          {
+            "id": "r12",
+            "min": 12,
+            "max": 12,
+            "type": "text",
+            "text": "Blizzard, dense fog",
+            "details": "Travel impeded: −2 Travel Points.\n\nPoor visibility: encounter distance halved, +1-in-6 to get lost.\n\nWet conditions: campfires are difficult to light.",
+            "tags": [
+              "impeded",
+              "poor-visibility",
+              "wet"
+            ]
+          }
+        ]
+      },
+      "flags": {}
+    }
+  ]
+}

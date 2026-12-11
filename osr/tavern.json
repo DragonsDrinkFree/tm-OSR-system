@@ -5429,6 +5429,14 @@
     }
   ],
   "embedDocs": "docs/embeds.json",
+  "archives": [
+    {
+      "id": "dolmenwood",
+      "name": "Dolmenwood",
+      "entries": "archives/dolmenwood.json",
+      "access": "gm"
+    }
+  ],
   "documentation": [
     {
       "id": "guide",
