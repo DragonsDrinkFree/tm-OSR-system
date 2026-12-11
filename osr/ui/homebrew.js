@@ -299,7 +299,18 @@ document.addEventListener('change', (e) => {
     const set = RULESETS[el.value];
     if (!set) return render();
     return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative and combat movement on every tab.`, { ok: 'Use them' })
-      .then((ok) => { if (!ok) return render(); hb = { ...applyRuleset(hb, el.value) }; hb.saves = savesOf(hb.saves); return save(true); });
+      .then(async (ok) => {
+        if (!ok) return render();
+        hb = { ...applyRuleset(hb, el.value) };
+        hb.saves = savesOf(hb.saves);
+        await save(true);
+        // Its calendar, if it has one: core takes it at once for a campaign that hasn't started
+        // keeping time, otherwise asks the GM (once per version of it).
+        if (set.calendar) {
+          const r = await guard(tavern.actions.run('offer-calendar', { ruleset: el.value }));
+          if (r?.result === 'adopted') toast(`The campaign now uses ${set.label}'s calendar.`);
+        }
+      });
   }
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
   // A preset fills in its names; a name typed over one makes the naming Custom.

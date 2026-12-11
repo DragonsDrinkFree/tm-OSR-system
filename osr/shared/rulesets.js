@@ -1,10 +1,14 @@
 // Rules sets (the top of Home Brew): one pick sets every Home Brew setting a published game decides,
 // across the tabs. Settings a game leaves to the referee (encumbrance, which Dolmenwood offers three
 // ways) aren't in it. Only Dolmenwood so far; B/X is the shipped defaults (each tab's Reset).
+// `calendar`: one of the manifest's `calendars`, offered to the GM when the rules set is picked
+// (core asks once per version of it; F89, ADR 0183). It isn't a setting, so it plays no part in
+// telling which rules set the settings match.
 
 export const RULESETS = {
   dolmenwood: {
     label: 'Dolmenwood',
+    calendar: 'dolmenwood',
     settings: {
       movementRules: 'dolmenwood',
       exploredMultiplier: 3,

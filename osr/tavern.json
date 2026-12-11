@@ -5429,6 +5429,13 @@
     }
   ],
   "embedDocs": "docs/embeds.json",
+  "calendars": [
+    {
+      "id": "dolmenwood",
+      "name": "Dolmenwood",
+      "file": "calendars/dolmenwood.json"
+    }
+  ],
   "archives": [
     {
       "id": "dolmenwood",

@@ -24,6 +24,7 @@ import {
 } from './shared/creature-attacks.js';
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
+import { RULESETS } from './shared/rulesets.js';
 import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -1287,6 +1288,15 @@ tavern.hooks.on('document.deleted', ({ actor, doc }) => {
 });
 /** The whole list again, as a GM sees everything (a Skill System or Resource sheet opened by one). */
 tavern.actions.register('effect-targets', (ctx) => (ctx.user.role === 'gm' ? { count: refreshEffectTargets(true).length } : { count: 0 }));
+
+// A rules set picked on the Home Brew page offers its calendar (Dolmenwood's: F89, ADR 0183). Core
+// decides: a campaign that hasn't started keeping time takes it ('adopted'); otherwise the GM is
+// asked, once per version of it ('offered', then 'answered'); 'current' when it's in use already.
+tavern.actions.register('offer-calendar', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only a GM can change the calendar.' };
+  const id = RULESETS[String(ctx.args.ruleset ?? '')]?.calendar;
+  return id ? { result: tavern.calendar.offer(id) } : { result: null };
+});
 
 tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
 

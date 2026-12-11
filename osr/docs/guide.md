@@ -10,8 +10,9 @@ Dolmenwood decides, on every tab:
 - initiative, ties and the base die (Combat);
 - combat movement (Combat).
 
-Encumbrance stays your choice, since Dolmenwood offers three ways. Every setting can still be
-changed afterwards. The picker shows **Custom** once the settings no longer match a rules set.
+Encumbrance stays your choice, since Dolmenwood offers three ways. Picking Dolmenwood also offers
+its calendar (see Time, below). A campaign that hasn't started keeping time takes it at once.
+Otherwise you're asked, once, whether to switch. Every setting can still be changed afterwards. The picker shows **Custom** once the settings no longer match a rules set.
 
 ## Themes
 
@@ -162,7 +163,13 @@ pools (preparing casters prepare again). A day crosses its hours and turns too.
 
 ### Dolmenwood's calendar and weather
 
-OSR ships the Dolmenwood calendar (`calendars/dolmenwood.json`). It has:
+OSR ships the Dolmenwood calendar. B/X campaigns aren't given it. There are two ways to get it:
+
+- pick **Dolmenwood** as the rules set (above);
+- start from it in the calendar editor's **Preset** list, under the campaign's packages, as
+  "Dolmenwood (OSR)".
+
+Switching calendars reads the clock and every calendar event on the new one. The calendar has:
 
 - twelve months of four 7-day weeks, with the Wysendays outside the week;
 - the named moons;
