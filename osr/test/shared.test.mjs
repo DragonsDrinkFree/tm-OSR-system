@@ -14,7 +14,7 @@ import {
 } from '../shared/embeds.js';
 import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
-import { surpriseOf, surpriseByOf, rollKey, isSurprised, surprisedIds, everySideSurprised, distanceRoll } from '../shared/surprise.js';
+import { surpriseOf, surpriseByOf, rollKey, isSurprised, surprisedIds, everySideSurprised, distanceRoll, liveRecord, skipChanges } from '../shared/surprise.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
@@ -676,6 +676,16 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('nothing rolled', surprisedIds(cs, null, 'side'), []);
   eq('distance indoors', distanceRoll('indoors', false), { dice: '2d6', unit: 10, formula: '2d6 * 10' });
   eq('distance outdoors, both surprised', distanceRoll('outdoors', true).formula, '1d4 * 30');
+  // In round 1 a roll counts while someone it covers is done for Surprise (stepping back undoes both).
+  const r1 = { round: 1, combatants: cs, used: { a: { done: ['surprise'] } } };
+  eq('live: a done side keeps its roll', Object.keys(liveRecord(r1, party, 'side').marks), ['side:friendly']);
+  eq('live: the presser counts as done', Object.keys(liveRecord(r1, party, 'side', ['g']).marks), ['side:friendly', 'side:hostile']);
+  eq('live: asleep only while done', liveRecord(r1, { asleep: ['a', 'g'] }, 'side').asleep, ['a']);
+  eq('live: other rounds as kept', Object.keys(liveRecord({ ...r1, round: 2 }, party, 'side').marks).length, 2);
+  eq('skips to write', skipChanges(r1, party, 'side'), { skip: ['a', 'b'], unskip: [] });
+  const skipped = { ...r1, skips: [{ combatantIds: ['a', 'b'], round: 1, until: 1, reason: 'Surprised' }, { combatantIds: ['h'], round: 1, until: 1, reason: 'Sits out' }] };
+  eq('every side surprised takes them back', skipChanges(skipped, both, 'side'), { skip: [], unskip: ['a', 'b'] });
+  eq('skips already right', skipChanges(skipped, party, 'side'), { skip: [], unskip: [] });
   eq('dolmenwood sets surprise', [applyRuleset(homebrewOf(null), 'dolmenwood').surpriseBy, rulesetOf(homebrewOf({ ...applyRuleset(homebrewOf(null), 'dolmenwood'), surpriseBy: 'none' }))], ['side', '']);
 }
 

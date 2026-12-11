@@ -136,3 +136,8 @@ section[data-part="group"] > div[data-part="actions"] {
     opacity: 0;
   }
 }
+
+/* A side surprised in round 1 (core's skip, F91): its run is one struck-through "Surprised" pill. */
+[data-part="beat"][data-reason="Surprised"] {
+  color: var(--warn);
+}

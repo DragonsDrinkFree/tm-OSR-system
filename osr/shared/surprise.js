@@ -69,3 +69,33 @@ export function distanceRoll(where, both) {
   const unit = where === 'outdoors' ? 30 : 10;
   return { dice: both ? '1d4' : '2d6', unit, formula: `${both ? '1d4' : '2d6'} * ${unit}` };
 }
+
+export const SURPRISED = 'Surprised';
+
+/**
+ * The record as it stands in the combat now. In round 1, a roll (or Aware, or Asleep) counts only
+ * while someone it covers is done for the Surprise step: stepping back before it undoes that (and
+ * core takes the skips away), so the side may roll again. `also`: ids to count as done (the
+ * presser, whose button core marks done after the action runs). Other rounds: as kept.
+ */
+export function liveRecord(data, rec, by, also = []) {
+  const r = surpriseRecord(rec);
+  if (Number(data?.round) !== 1) return r;
+  const extra = new Set(also);
+  const done = (c) => extra.has(c.id) || (data?.used?.[c.id]?.done ?? []).includes('surprise');
+  const cs = data?.combatants ?? [];
+  const marks = Object.fromEntries(Object.entries(r.marks).filter(([k]) => cs.some((c) => rollKey(c, by) === k && done(c))));
+  return { marks, asleep: r.asleep.filter((id) => cs.some((c) => c.id === id && done(c))) };
+}
+
+/** The combatants core has sitting out round 1 as Surprised (F91 `data.skips`). */
+export function surpriseSkipped(data) {
+  return (data?.skips ?? []).filter((s) => s?.reason === SURPRISED && s.round <= 1 && s.until >= 1).flatMap((s) => s.combatantIds ?? []);
+}
+
+/** What to skip and unskip so that core's Surprised skips match who's surprised now. */
+export function skipChanges(data, rec, by) {
+  const want = new Set(surprisedIds(data?.combatants, rec, by));
+  const had = new Set(surpriseSkipped(data));
+  return { skip: [...want].filter((id) => !had.has(id)), unskip: [...had].filter((id) => !want.has(id)) };
+}

@@ -530,10 +530,16 @@ Combats run each round as Dolmenwood, OSE and B/X do:
   **Asleep** makes one combatant surprised whatever its side rolls. Mark it before its side rolls,
   as rolling settles the whole side.
 - **Round 1:** the surprised sit out Declarations and their side's Movement, Missile, Magic and
-  Melee: a free round for the other side. If every side is surprised, nobody sits out (the Asleep
-  still do).
+  Melee: a free round for the other side. On the phase strip, a side that sits out the whole
+  round shows as one struck-through **Surprised** pill. If every side is surprised, nobody sits out
+  (the Asleep still do).
+- **Re-rolling:** step back on the strip to before Surprise, and that side's result is undone, so
+  it can roll again.
 - **Encounter distance:** each surprise card has the Referee's **Distance indoors** (2d6 × 10′) and
   **Distance outdoors** (2d6 × 30′) buttons. When every side is surprised, it's 1d4 in place of 2d6.
+  The distance card has an **Encounter distance** circle of that radius: press it, then click on
+  the party to place it. The encounter is met at its edge. Its radius is in the map's grid units,
+  so on a map measured in miles or hexes, read the distance from the card instead.
 
 **Combat movement** (Home Brew ▸ Combat):
 

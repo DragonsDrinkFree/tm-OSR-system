@@ -25,7 +25,7 @@ import {
 import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCoins, treasureLogLine, coinLabel, coinOwesXp, stackValue, shareCoins, coinTransfers, valueText } from './shared/currency.js';
 import { checkSpec, checkPassed } from './shared/checks.js';
 import { RULESETS } from './shared/rulesets.js';
-import { surpriseOf, rollKey, isSurprised, surpriseRecord, surprisedIds, everySideSurprised, distanceRoll } from './shared/surprise.js';
+import { surpriseOf, rollKey, isSurprised, everySideSurprised, distanceRoll, liveRecord, skipChanges, SURPRISED } from './shared/surprise.js';
 import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -2242,9 +2242,11 @@ tavern.hooks.before('combat.rules', (payload) => {
 // Round 1 opens with the Surprise phase, a step for every side. Roll surprise (or Ambushed, +1 to
 // the chance) rolls for the presser's side and finishes it (`finishes: "side"`, F90), or by
 // Individual for the presser alone. The GM's Aware finishes a side (or combatant) with no roll; the
-// GM's Asleep makes one combatant surprised whatever its side rolls. In round 1 the surprised are
-// left out of every beat but Initiative (`combat.acting`): a free round for the other side. If every
-// side is surprised, nobody is. Each roll's card has the GM's encounter distance buttons. What was
+// GM's Asleep makes one combatant surprised whatever its side rolls. Who's surprised sits out round 1
+// (core's `skip`, F91: kept in the combat, and the strip shows their side's run as one "Surprised"
+// pill): a free round for the other side. If every side is surprised, nobody is but the Asleep.
+// Each button writes the skips again, so a later roll that makes every side surprised takes the
+// earlier ones back. Each roll's card has the GM's encounter distance buttons. What was
 // rolled is kept by combat in the store's `combatSurprise` area (at most 20 combats).
 
 const SURPRISE_AREA = 'combatSurprise';
@@ -2258,22 +2260,35 @@ function keepSurprise(combatId, entry) {
   tavern.store.set(SURPRISE_AREA, { ...Object.fromEntries(rest), ...(entry ? { [combatId]: entry } : {}) });
 }
 
-/** The combat and combatant a surprise button was pressed for, in round 1. */
+/** The combat and combatant a surprise button was pressed for, in round 1, and the record as it stands. */
 function surpriseTarget(ctx) {
   const combatId = String(ctx.args.combatId ?? '');
   const data = combatId ? tavern.combat.get(combatId)?.data : null;
   const c = (data?.combatants ?? []).find((x) => x.id === ctx.args.combatantId);
   if (!data || !c) throw new Error('That combatant is no longer in the combat.');
   if (Number(data.round) !== 1) throw new Error('Surprise is only settled in the first round.');
-  return { combatId, data, c, rec: surpriseRecord(surpriseAll()[combatId]) };
+  const by = surpriseByNow();
+  return { combatId, data, c, by, rec: liveRecord(data, surpriseAll()[combatId], by) };
+}
+
+/**
+ * Keep the record, and make core's Surprised skips match it: three host calls at most. The presser
+ * counts as done for the step (core marks it after this action).
+ */
+function settleSurprise(combatId, data, rec, by, presserId) {
+  keepSurprise(combatId, rec);
+  const { skip, unskip } = skipChanges(data, liveRecord(data, rec, by, [presserId]), by);
+  try {
+    if (unskip.length) tavern.combat.act(combatId, { op: 'unskip', combatantIds: unskip });
+    if (skip.length) tavern.combat.act(combatId, { op: 'skip', combatantIds: skip, round: 1, reason: SURPRISED });
+  } catch (e) { console.warn(`osr: couldn't mark who's surprised: ${e?.message ?? e}`); }
 }
 
 /** Who a roll is for, as the card names it: the side, or (Individual) the combatant. */
 const surpriseWho = (c, by) => (by === 'individual' ? (c.hidden ? 'A combatant' : c.name) : SIDE_LABELS[c.side] ?? (c.hidden ? 'A combatant' : c.name));
 
 tavern.actions.register('combat-surprise', (ctx) => {
-  const { combatId, data, c, rec } = surpriseTarget(ctx);
-  const by = surpriseByNow();
+  const { combatId, data, c, by, rec } = surpriseTarget(ctx);
   const key = rollKey(c, by);
   if (rec.marks[key]) throw new Error(by === 'individual' ? 'Already settled for this combatant.' : 'Already settled for this side.');
   const { chance, die } = surpriseOf(homebrew().surprise);
@@ -2294,35 +2309,41 @@ tavern.actions.register('combat-surprise', (ctx) => {
     },
   );
   const marks = { ...rec.marks, [key]: { state: isSurprised(face, chance, ambush) ? 'surprised' : 'ready', roll: face } };
-  keepSurprise(combatId, { ...rec, marks });
+  settleSurprise(combatId, data, { ...rec, marks }, by, c.id);
   return { surprised: marks[key].state === 'surprised', both: everySideSurprised(data.combatants, { ...rec, marks }, by) };
 });
 
 tavern.actions.register('combat-surprise-aware', (ctx) => {
   if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a side aware.');
-  const { combatId, c, rec } = surpriseTarget(ctx);
-  const key = rollKey(c, surpriseByNow());
+  const { combatId, data, c, by, rec } = surpriseTarget(ctx);
+  const key = rollKey(c, by);
   if (rec.marks[key]) throw new Error('Already settled.');
-  keepSurprise(combatId, { ...rec, marks: { ...rec.marks, [key]: { state: 'aware' } } });
+  settleSurprise(combatId, data, { ...rec, marks: { ...rec.marks, [key]: { state: 'aware' } } }, by, c.id);
 });
 
 tavern.actions.register('combat-surprise-asleep', (ctx) => {
   if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant asleep.');
-  const { combatId, c, rec } = surpriseTarget(ctx);
-  if (!rec.asleep.includes(c.id)) keepSurprise(combatId, { ...rec, asleep: [...rec.asleep, c.id].slice(-100) });
+  const { combatId, data, c, by, rec } = surpriseTarget(ctx);
+  if (!rec.asleep.includes(c.id)) settleSurprise(combatId, data, { ...rec, asleep: [...rec.asleep, c.id].slice(-100) }, by, c.id);
 });
 
 // The card's distance buttons: 2d6 (1d4 when every side is surprised) × 10′ indoors, × 30′ outdoors.
 tavern.actions.register('surprise-distance', (ctx) => {
   const combatId = String(ctx.args.combatId ?? '');
   const data = combatId ? tavern.combat.get(combatId)?.data : null;
-  const both = !!data && everySideSurprised(data.combatants, surpriseAll()[combatId], surpriseByNow());
+  const by = surpriseByNow();
+  const both = !!data && everySideSurprised(data.combatants, liveRecord(data, surpriseAll()[combatId], by), by);
   const outdoors = ctx.args.where === 'outdoors';
   const roll = distanceRoll(outdoors ? 'outdoors' : 'indoors', both);
+  // The card's circle (TM ADR 0169): pressed, it follows the pointer onto a map; placed on the party,
+  // its edge is where the encounter is met. Its radius is in the map's grid units (feet on OSR maps).
   rolledCard(
     { title: 'Encounter distance', subtitle: outdoors ? 'Outdoors' : 'Indoors', rows: footerRows([`${roll.dice} × ${roll.unit}′`, both ? 'Every side surprised' : ''].filter(Boolean)) },
     [{ formula: roll.formula, label: 'Distance (feet)' }],
-    ([r]) => ({ rows: [{ label: 'Distance', value: feet(r.total) }] }),
+    ([r]) => ({
+      rows: [{ label: 'Distance', value: feet(r.total) }],
+      text: `Place on the party: the encounter is met at its edge. @aoetemplate[circle]{Encounter distance}(radius: ${Math.max(1, Math.round(r.total))})`,
+    }),
   );
 });
 
@@ -2334,8 +2355,8 @@ function surpriseActions(payload) {
   const isSurprise = (a) => a.id === 'surprise-roll' || a.id === 'surprise-aware' || a.id === 'surprise-asleep';
   if (!payload.actions.some(isSurprise)) return payload.actions;
   const c = (data.combatants ?? []).find((x) => x.id === payload.combatantId);
-  const rec = surpriseRecord(surpriseAll()[combatId]);
   const by = surpriseByNow();
+  const rec = liveRecord(data, surpriseAll()[combatId], by);
   const gm = payload.actor?.role === 'gm';
   const settled = !c || Number(data.round) !== 1 || !!rec.marks[rollKey(c, by)] || rec.asleep.includes(c.id);
   const whose = by === 'individual' ? 'yourself' : 'your side';
@@ -2356,15 +2377,6 @@ function surpriseActions(payload) {
 function surpriseUse(p) {
   return surpriseByNow() === 'individual' ? { ...p, finishes: null } : undefined;
 }
-
-// Round 1: the surprised sit out every beat but Surprise and Initiative.
-tavern.hooks.before('combat.acting', (p) => {
-  if (Number(p.data?.round) !== 1 || p.beat?.id === 'surprise' || p.beat?.kind === 'initiative') return undefined;
-  const rec = surpriseAll()[p.doc?.id];
-  if (!rec) return undefined;
-  const out = new Set(surprisedIds(p.data.combatants, rec, surpriseByNow()));
-  return out.size ? { ...p, acting: p.acting.filter((id) => !out.has(id)) } : undefined;
-});
 
 /** As a combat ends: its surprise record goes. */
 function forgetSurprise(combatId) {

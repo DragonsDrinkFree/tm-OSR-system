@@ -774,7 +774,6 @@
     "hooks.before:combat.rules",
     "hooks.before:combat.actions",
     "hooks.before:combat.use",
-    "hooks.before:combat.acting",
     "hooks.before:party.modes",
     "hooks.before:party.split",
     "documents.write:osr.coins",
