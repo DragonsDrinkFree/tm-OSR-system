@@ -74,8 +74,8 @@ function combat() {
     <p class="hint">Surprised on a roll of ${hb.surprise.chance} or less on a d${hb.surprise.die} (an ambushed side: ${Math.min(hb.surprise.chance + 1, hb.surprise.die)} or less).</p></div>`}</div>`;
 }
 const SURPRISE_HINTS = {
-  side: "Combat opens with a Surprise phase (round 1 only). One roll for each side: a player rolls for the party, the Referee for each other side. A surprised side sits out round 1; if every side is surprised, nobody does. The Referee can mark a side Aware (no roll) or a combatant Asleep (always surprised).",
-  individual: 'Combat opens with a Surprise phase (round 1 only). Each combatant rolls for itself, and those surprised sit out round 1; if every side is wholly surprised, nobody does. The Referee can mark a combatant Aware (no roll) or Asleep (always surprised).',
+  side: "Combat opens with a Surprise phase (round 1 only). One roll for each side: a player rolls for the party, the Referee for each other side. A surprised side sits out round 1; if every side is surprised, nobody does. The Referee can mark a side Aware (no roll) or a combatant Unaware (always surprised).",
+  individual: 'Combat opens with a Surprise phase (round 1 only). Each combatant rolls for itself, and those surprised sit out round 1; if every side is wholly surprised, nobody does. The Referee can mark a combatant Aware (no roll) or Unaware (always surprised).',
   none: 'No Surprise phase: combat starts at Declarations.',
 };
 const COMBAT_MOVEMENT_HINTS = {

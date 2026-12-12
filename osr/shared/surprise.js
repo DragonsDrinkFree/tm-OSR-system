@@ -1,7 +1,7 @@
 // Surprise (Home Brew ▸ Combat; plan 010, roadmap G1). Round 1 opens with a Surprise phase: each
 // side (or, by Individual, each combatant) that isn't Aware rolls its chance (2-in-6 in B/X, OSE and
 // Dolmenwood; +1 when ambushed). Those surprised sit out round 1, unless every side is surprised (no
-// advantage). The GM can mark a combatant Asleep: surprised whatever its side rolled. Who rolled
+// advantage). The GM can mark a combatant Unaware (stored as asleep): surprised whatever its side rolled. Who rolled
 // what is kept by combat in the store's `combatSurprise` area:
 // `{ [combatId]: { marks: { [rollKey]: { state, roll? } }, asleep: [combatantId] } }`.
 
@@ -54,7 +54,7 @@ export function everySideSurprised(combatants, rec, by) {
 
 /**
  * The ids of the combatants that sit out round 1: those whose roll (their side's, or by Individual
- * their own) came up surprised, and the Asleep. When every side is surprised, only the Asleep.
+ * their own) came up surprised, and the Unaware. When every side is surprised, only the Unaware.
  */
 export function surprisedIds(combatants, rec, by) {
   const { marks, asleep } = surpriseRecord(rec);
@@ -73,7 +73,7 @@ export function distanceRoll(where, both) {
 export const SURPRISED = 'Surprised';
 
 /**
- * The record as it stands in the combat now. In round 1, a roll (or Aware, or Asleep) counts only
+ * The record as it stands in the combat now. In round 1, a roll (or Aware, or Unaware) counts only
  * while someone it covers is done for the Surprise step: stepping back before it undoes that (and
  * core takes the skips away), so the side may roll again. `also`: ids to count as done (the
  * presser, whose button core marks done after the action runs). Other rounds: as kept.

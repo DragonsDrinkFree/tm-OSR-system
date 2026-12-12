@@ -2242,9 +2242,9 @@ tavern.hooks.before('combat.rules', (payload) => {
 // Round 1 opens with the Surprise phase, a step for every side. Roll surprise (or Ambushed, +1 to
 // the chance) rolls for the presser's side and finishes it (`finishes: "side"`, F90), or by
 // Individual for the presser alone. The GM's Aware finishes a side (or combatant) with no roll; the
-// GM's Asleep makes one combatant surprised whatever its side rolls. Who's surprised sits out round 1
+// GM's Unaware makes one combatant surprised whatever its side rolls. Who's surprised sits out round 1
 // (core's `skip`, F91: kept in the combat, and the strip shows their side's run as one "Surprised"
-// pill): a free round for the other side. If every side is surprised, nobody is but the Asleep.
+// pill): a free round for the other side. If every side is surprised, nobody is but the Unaware.
 // Each button writes the skips again, so a later roll that makes every side surprised takes the
 // earlier ones back. Each roll's card has the GM's encounter distance buttons. What was
 // rolled is kept by combat in the store's `combatSurprise` area (at most 20 combats).
@@ -2322,7 +2322,7 @@ tavern.actions.register('combat-surprise-aware', (ctx) => {
 });
 
 tavern.actions.register('combat-surprise-asleep', (ctx) => {
-  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant asleep.');
+  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant Unaware.');
   const { combatId, data, c, by, rec } = surpriseTarget(ctx);
   if (!rec.asleep.includes(c.id)) settleSurprise(combatId, data, { ...rec, asleep: [...rec.asleep, c.id].slice(-100) }, by, c.id);
 });
@@ -2348,7 +2348,7 @@ tavern.actions.register('surprise-distance', (ctx) => {
 });
 
 // The surprise buttons: in round 1 only, until the presser's side (or, by Individual, the presser)
-// is settled. Roll surprise comes twice: plain, and Ambushed (+1 to the chance). Aware and Asleep
+// is settled. Roll surprise comes twice: plain, and Ambushed (+1 to the chance). Aware and Unaware
 // are the GM's.
 function surpriseActions(payload) {
   const { data, combatId } = { data: payload.data, combatId: payload.doc?.id };

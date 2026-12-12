@@ -334,7 +334,7 @@
       },
       {
         "id": "surprise-asleep",
-        "label": "Asleep",
+        "label": "Unaware",
         "icon": "💤",
         "hint": "Always surprised, whatever its side rolls.",
         "phases": [

@@ -527,12 +527,12 @@ Combats run each round as Dolmenwood, OSE and B/X do:
   you). One player rolls for the party, and the whole party is done. The Referee rolls on any
   creature's row for its side. **Ambushed** rolls with +1 to the chance.
 - **The Referee's buttons:** **Aware** settles a side (or combatant) with no roll: not surprised.
-  **Asleep** makes one combatant surprised whatever its side rolls. Mark it before its side rolls,
+  **Unaware** makes one combatant surprised whatever its side rolls. Mark it before its side rolls,
   as rolling settles the whole side.
 - **Round 1:** the surprised sit out Declarations and their side's Movement, Missile, Magic and
   Melee: a free round for the other side. On the phase strip, a side that sits out the whole
   round shows as one struck-through **Surprised** pill. If every side is surprised, nobody sits out
-  (the Asleep still do).
+  (the Unaware still do).
 - **Re-rolling:** step back on the strip to before Surprise, and that side's result is undone, so
   it can roll again.
 - **Encounter distance:** each surprise card has the Referee's **Distance indoors** (2d6 × 10′) and
