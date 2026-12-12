@@ -333,14 +333,14 @@
         "finishes": "side"
       },
       {
-        "id": "surprise-asleep",
+        "id": "surprise-unaware",
         "label": "Unaware",
         "icon": "💤",
         "hint": "Always surprised, whatever its side rolls.",
         "phases": [
           "surprise"
         ],
-        "action": "combat-surprise-asleep"
+        "action": "combat-surprise-unaware"
       },
       {
         "id": "moved",

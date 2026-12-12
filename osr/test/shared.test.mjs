@@ -667,8 +667,8 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   const both = { marks: { 'side:friendly': { state: 'surprised' }, 'side:hostile': { state: 'surprised' } } };
   eq('every side surprised', everySideSurprised(cs, both, 'side'), true);
   eq('every side surprised: nobody sits out', surprisedIds(cs, both, 'side'), []);
-  eq('asleep sits out anyway', surprisedIds(cs, { ...both, asleep: ['g'] }, 'side'), ['g']);
-  eq('asleep in an aware side', surprisedIds(cs, { marks: { 'side:friendly': { state: 'aware' } }, asleep: ['b'] }, 'side'), ['b']);
+  eq('unaware sits out anyway', surprisedIds(cs, { ...both, unaware: ['g'] }, 'side'), ['g']);
+  eq('unaware in an aware side', surprisedIds(cs, { marks: { 'side:friendly': { state: 'aware' } }, unaware: ['b'] }, 'side'), ['b']);
   const each = { marks: { 'c:a': { state: 'surprised' }, 'c:b': { state: 'ready' }, 'c:g': { state: 'surprised' }, 'c:h': { state: 'surprised' } } };
   eq('individual', surprisedIds(cs, each, 'individual'), ['a', 'g', 'h']);
   eq('individual: a side half surprised is not every side', everySideSurprised(cs, each, 'individual'), false);
@@ -680,7 +680,7 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   const r1 = { round: 1, combatants: cs, used: { a: { done: ['surprise'] } } };
   eq('live: a done side keeps its roll', Object.keys(liveRecord(r1, party, 'side').marks), ['side:friendly']);
   eq('live: the presser counts as done', Object.keys(liveRecord(r1, party, 'side', ['g']).marks), ['side:friendly', 'side:hostile']);
-  eq('live: asleep only while done', liveRecord(r1, { asleep: ['a', 'g'] }, 'side').asleep, ['a']);
+  eq('live: unaware only while done', liveRecord(r1, { unaware: ['a', 'g'] }, 'side').unaware, ['a']);
   eq('live: other rounds as kept', Object.keys(liveRecord({ ...r1, round: 2 }, party, 'side').marks).length, 2);
   eq('skips to write', skipChanges(r1, party, 'side'), { skip: ['a', 'b'], unskip: [] });
   const skipped = { ...r1, skips: [{ combatantIds: ['a', 'b'], round: 1, until: 1, reason: 'Surprised' }, { combatantIds: ['h'], round: 1, until: 1, reason: 'Sits out' }] };

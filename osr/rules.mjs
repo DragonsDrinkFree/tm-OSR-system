@@ -2321,10 +2321,10 @@ tavern.actions.register('combat-surprise-aware', (ctx) => {
   settleSurprise(combatId, data, { ...rec, marks: { ...rec.marks, [key]: { state: 'aware' } } }, by, c.id);
 });
 
-tavern.actions.register('combat-surprise-asleep', (ctx) => {
+tavern.actions.register('combat-surprise-unaware', (ctx) => {
   if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant Unaware.');
   const { combatId, data, c, by, rec } = surpriseTarget(ctx);
-  if (!rec.asleep.includes(c.id)) settleSurprise(combatId, data, { ...rec, asleep: [...rec.asleep, c.id].slice(-100) }, by, c.id);
+  if (!rec.unaware.includes(c.id)) settleSurprise(combatId, data, { ...rec, unaware: [...rec.unaware, c.id].slice(-100) }, by, c.id);
 });
 
 // The card's distance buttons: 2d6 (1d4 when every side is surprised) × 10′ indoors, × 30′ outdoors.
@@ -2352,13 +2352,13 @@ tavern.actions.register('surprise-distance', (ctx) => {
 // are the GM's.
 function surpriseActions(payload) {
   const { data, combatId } = { data: payload.data, combatId: payload.doc?.id };
-  const isSurprise = (a) => a.id === 'surprise-roll' || a.id === 'surprise-aware' || a.id === 'surprise-asleep';
+  const isSurprise = (a) => a.id === 'surprise-roll' || a.id === 'surprise-aware' || a.id === 'surprise-unaware';
   if (!payload.actions.some(isSurprise)) return payload.actions;
   const c = (data.combatants ?? []).find((x) => x.id === payload.combatantId);
   const by = surpriseByNow();
   const rec = liveRecord(data, surpriseAll()[combatId], by);
   const gm = payload.actor?.role === 'gm';
-  const settled = !c || Number(data.round) !== 1 || !!rec.marks[rollKey(c, by)] || rec.asleep.includes(c.id);
+  const settled = !c || Number(data.round) !== 1 || !!rec.marks[rollKey(c, by)] || rec.unaware.includes(c.id);
   const whose = by === 'individual' ? 'yourself' : 'your side';
   const out = [];
   for (const a of payload.actions) {

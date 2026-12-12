@@ -1,9 +1,9 @@
 // Surprise (Home Brew ▸ Combat; plan 010, roadmap G1). Round 1 opens with a Surprise phase: each
 // side (or, by Individual, each combatant) that isn't Aware rolls its chance (2-in-6 in B/X, OSE and
 // Dolmenwood; +1 when ambushed). Those surprised sit out round 1, unless every side is surprised (no
-// advantage). The GM can mark a combatant Unaware (stored as asleep): surprised whatever its side rolled. Who rolled
+// advantage). The GM can mark a combatant Unaware: surprised whatever its side rolled. Who rolled
 // what is kept by combat in the store's `combatSurprise` area:
-// `{ [combatId]: { marks: { [rollKey]: { state, roll? } }, asleep: [combatantId] } }`.
+// `{ [combatId]: { marks: { [rollKey]: { state, roll? } }, unaware: [combatantId] } }`.
 
 export const SURPRISE_BY = { side: 'Each side rolls once', individual: 'Each combatant rolls', none: 'None: no Surprise phase' };
 export const SURPRISE_DICE = [4, 6, 8, 10, 12, 20];
@@ -29,7 +29,7 @@ export const isSurprised = (face, chance, ambush = false) => Number(face) <= cha
 /** The record kept for a combat, cleaned. */
 export function surpriseRecord(v) {
   const marks = v?.marks && typeof v.marks === 'object' ? v.marks : {};
-  return { marks, asleep: Array.isArray(v?.asleep) ? v.asleep.filter((x) => typeof x === 'string') : [] };
+  return { marks, unaware: Array.isArray(v?.unaware) ? v.unaware.filter((x) => typeof x === 'string') : [] };
 }
 
 /** The combatants that may still act, grouped by side. */
@@ -45,11 +45,11 @@ function sidesOf(combatants) {
 
 /** Whether every side there is surprised (two sides at least): then nobody gets a free round. */
 export function everySideSurprised(combatants, rec, by) {
-  const { marks, asleep } = surpriseRecord(rec);
-  const sleeping = new Set(asleep);
+  const { marks, unaware } = surpriseRecord(rec);
+  const unawareIds = new Set(unaware);
   const sides = sidesOf(combatants);
   if (sides.size < 2) return false;
-  return [...sides.values()].every((m) => m.every((c) => sleeping.has(c.id) || marks[rollKey(c, by)]?.state === 'surprised'));
+  return [...sides.values()].every((m) => m.every((c) => unawareIds.has(c.id) || marks[rollKey(c, by)]?.state === 'surprised'));
 }
 
 /**
@@ -57,11 +57,11 @@ export function everySideSurprised(combatants, rec, by) {
  * their own) came up surprised, and the Unaware. When every side is surprised, only the Unaware.
  */
 export function surprisedIds(combatants, rec, by) {
-  const { marks, asleep } = surpriseRecord(rec);
-  const sleeping = new Set(asleep);
+  const { marks, unaware } = surpriseRecord(rec);
+  const unawareIds = new Set(unaware);
   const live = (combatants ?? []).filter((c) => c && !c.defeated);
   const both = everySideSurprised(combatants, rec, by);
-  return live.filter((c) => sleeping.has(c.id) || (!both && marks[rollKey(c, by)]?.state === 'surprised')).map((c) => c.id);
+  return live.filter((c) => unawareIds.has(c.id) || (!both && marks[rollKey(c, by)]?.state === 'surprised')).map((c) => c.id);
 }
 
 /** Encounter distance: 2d6 (1d4 when every side is surprised) × 10′ indoors or × 30′ outdoors. */
@@ -85,7 +85,7 @@ export function liveRecord(data, rec, by, also = []) {
   const done = (c) => extra.has(c.id) || (data?.used?.[c.id]?.done ?? []).includes('surprise');
   const cs = data?.combatants ?? [];
   const marks = Object.fromEntries(Object.entries(r.marks).filter(([k]) => cs.some((c) => rollKey(c, by) === k && done(c))));
-  return { marks, asleep: r.asleep.filter((id) => cs.some((c) => c.id === id && done(c))) };
+  return { marks, unaware: r.unaware.filter((id) => cs.some((c) => c.id === id && done(c))) };
 }
 
 /** The combatants core has sitting out round 1 as Surprised (F91 `data.skips`). */
