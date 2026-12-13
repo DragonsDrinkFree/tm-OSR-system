@@ -464,6 +464,7 @@
 .wr-homebrew .hb-act-head { font-size: .75rem; color: var(--wr-gold); }
 .wr-homebrew .hb-wood-head, .wr-homebrew .hb-wood-row { grid-template-columns: 1fr 5rem 3rem 1.5rem; }
 .wr-homebrew .hb-bed-head, .wr-homebrew .hb-bed-row { grid-template-columns: 1fr 7rem 5rem 1.5rem; }
+.wr-homebrew .hb-wx-head, .wr-homebrew .hb-wx-row { grid-template-columns: 11rem 1fr 1.5rem; }
 .wr-homebrew .hb-check-head, .wr-homebrew .hb-check-row { grid-template-columns: 1fr 10rem 1fr 4rem 1.5rem; }
 .wr-homebrew .hb-act-row > input, .wr-homebrew .hb-act-row > select { min-width: 0; }
 .wr-homebrew .hb-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

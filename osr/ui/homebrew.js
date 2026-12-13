@@ -16,6 +16,8 @@ import { esc, icon, options, toast, guard } from './lib.js';
 import { activitiesOf } from '../shared/activities.js';
 import { currencyProblems, treasureLogOf, TREASURE_LOG_WHO, TREASURE_LOG_EVENTS } from '../shared/currency.js';
 import { activitiesTab, wireActivities, changeActivity, activityAction, activitiesDefaults } from './homebrew-activities.js';
+import { weatherTab, changeWeather, weatherAction } from './homebrew-weather.js';
+import { weatherOf } from '../shared/weather.js';
 
 let hb = homebrewOf(null);
 let tab = 'magic';
@@ -26,7 +28,7 @@ const openSections = new Set(['sources']);
 const sectionOpen = (k) => (openSections.has(k) ? ' open' : '');
 const root = () => document.getElementById('sheet');
 
-const TABS = [['general', 'General'], ['characters', 'Characters'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['activities', 'Activities'], ['currency', 'Currency']];
+const TABS = [['general', 'General'], ['characters', 'Characters'], ['magic', 'Spellcasting'], ['combat', 'Combat'], ['creatures', 'Creatures'], ['activities', 'Activities'], ['weather', 'Weather'], ['currency', 'Currency']];
 const row = (registry, index, inner) => `<div class="hb-row" data-registry="${registry}" data-index="${index}">${inner}<a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`;
 const keyLabel = (r) => `<input class="hb-key" type="text" data-key="key" value="${esc(r.key)}" placeholder="Key" /><input class="hb-label" type="text" data-key="label" value="${esc(r.label)}" placeholder="Name" />`;
 const add = (registry, label) => `<button type="button" class="hb-add" data-action="addRow" data-registry="${registry}">${icon('plus')} ${label}</button>`;
@@ -178,7 +180,7 @@ function rulesetField() {
     <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative, combat movement, surprise and retainers. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
 }
 function render() {
-  const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb) };
+  const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb), weather: () => weatherTab(hb) };
   // A vertical tab rail beside the active tab. The frame grows to fit the page, so nothing
   // scrolls inside: the rail and the tab sit in one row that is as tall as the tab's content.
   root().innerHTML = `<header class="hb-head"><h2 class="hb-title">Home Brew</h2><span class="hint">House rules for this campaign: they apply to every sheet at once.</span></header>
@@ -227,6 +229,7 @@ function clean() {
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
     retainers: retainersOf(hb.retainers),
     activities: activitiesOf(hb.activities),
+    weather: weatherOf(hb.weather),
     treasureLog: treasureLogOf(hb.treasureLog),
     saves: (({ preset, labels }) => ({ preset, labels }))(savesOf(hb.saves)), // labels too: the right-click Saving throw menu reads homebrew.saves.labels (labelFrom)
   };
@@ -297,9 +300,9 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement', 'surprise', 'surpriseBy'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods', 'retainers'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement', 'surprise', 'surpriseBy'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods', 'retainers'], activities: ['activities'], weather: ['weather'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
-    for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
+    for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'weather' ? weatherOf(null) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
   },
 };
@@ -307,6 +310,11 @@ const ACTIONS = {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (!t) return;
+  if (t.dataset.action?.startsWith('wx') && isGM) {
+    e.preventDefault();
+    weatherAction(hb, t.dataset.action, t).then((changed) => { if (changed) save(true); });
+    return;
+  }
   if (t.dataset.action?.startsWith('act') && isGM) {
     e.preventDefault();
     activityAction(hb, t.dataset.action, t).then((changed) => { if (changed) save(true); });
@@ -321,6 +329,7 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (!isGM) return;
   if (el.dataset.ap) return save(changeActivity(hb, el));
+  if (el.dataset.wp) return save(changeWeather(hb, el));
   if ('ruleset' in el.dataset) {
     const set = RULESETS[el.value];
     if (!set) return render();

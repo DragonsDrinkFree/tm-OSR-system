@@ -20,6 +20,7 @@ import { retainersOf, loyaltyOf, startingLoyalty, retainerDataOf, loyaltyPassed,
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
+import { weatherOf, weatherDiff, weatherEffect, hasWeatherLayer, effectSignature } from '../shared/weather.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp, recoveryOf, restHealing, healedBy, wakeOf, activitiesOf } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
 import { placeRef, placeTag, placesOf, durationText, remainingText, nextUseText, dayTurns, turnEnd, timerSeconds, settleTimers, timerKey } from '../shared/console.js';
@@ -347,6 +348,23 @@ const giftSum = computeCasting({}, gift({ levelFrom: 'fixed', fixedLevel: 2, lev
 eq('ability: casting level and slots', [giftSum.castingLevel, giftSum.slotsMax.slice(0, 2)], [3, [2, 1]]);
 eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderType], [castingKey('ab', 'g'), 'ab', 'osr.ability']);
 eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
+
+// ---- weather effects ----
+eq('weather: defaults', weatherOf(null), { enabled: true, effects: [{ tag: 'wet', ability: null }, { tag: 'impeded', ability: null }, { tag: 'poor-visibility', ability: null }] });
+eq('weather: tags cleaned, first kept', weatherOf({ effects: [{ tag: ' Poor Visibility ' }, { tag: 'poor-visibility', ability: { ref: 'x', name: 'X' } }, { tag: '' }] }).effects, [{ tag: 'poor-visibility', ability: null }]);
+eq('weather: in homebrew', homebrewOf(null).weather.effects.length, 3);
+eq('weather: layer', [hasWeatherLayer({ data: { layers: [{ type: 'core.terrain' }, { type: 'osr.weather' }] } }), hasWeatherLayer({ data: { layers: [] } }), hasWeatherLayer(null)], [true, false, false]);
+const soaked = weatherEffect('wet', { name: 'Soaked', effects: [{ changes: [{ path: 'a', mode: 'add', value: -1 }] }, { disabled: true, changes: [{ path: 'b' }] }] }, 'Rain');
+eq('weather: effect from an ability', [soaked.id, soaked.name, soaked.changes.length, soaked.description], ['osr-weather-wet', 'Weather: Soaked', 1, "Today's weather: Rain."]);
+eq('weather: an ability that changes nothing', weatherEffect('wet', { name: 'Nothing', effects: [] }), null);
+const wd1 = weatherDiff({}, ['a', 'b'], [soaked]);
+eq('weather diff: first time adds', [wd1.add.map(([a, e]) => `${a}:${e.id}`), wd1.remove], [['a:osr-weather-wet', 'b:osr-weather-wet'], []]);
+const wd2 = weatherDiff(wd1.applied, ['a', 'b'], [soaked]);
+eq('weather diff: nothing to do', [wd2.add.length, wd2.remove.length], [0, 0]);
+const wd3 = weatherDiff(wd1.applied, ['b', 'c'], []);
+eq('weather diff: weather gone, someone left', [wd3.add, wd3.remove.map((x) => x.join(':')).sort(), wd3.applied], [[], ['a:osr-weather-wet', 'b:osr-weather-wet'], {}]);
+const changed = { ...soaked, name: 'Weather: Drenched' };
+eq('weather diff: a changed effect is put on again', weatherDiff(wd1.applied, ['a'], [changed]).add.length === 1 && weatherDiff(wd1.applied, ['a'], [changed]).applied.a['osr-weather-wet'] === effectSignature(changed), true);
 
 // ---- activities: recovery ----
 eq('recovery: defaults', recoveryOf(null), { enabled: true, nightHeal: '1', restHeal: '1d3', wakeAt: '07:00' });

@@ -782,7 +782,19 @@
     "documents.write:core.party",
     "hooks.before:currency.mint",
     "hooks.before:currency.stacks",
-    "hooks.before:effects.apply"
+    "hooks.before:effects.apply",
+    "hooks.on:weather.changed",
+    "hooks.on:map.activated",
+    "hooks.on:token.deleted"
+  ],
+  "layerTypes": [
+    {
+      "name": "weather",
+      "label": "Weather effects",
+      "icon": "🌦",
+      "description": "Today's weather affects everyone on this map while it's the active map, by Home Brew ▸ Weather.",
+      "unique": true
+    }
   ],
   "store": {
     "homebrew": {
@@ -826,6 +838,10 @@
       "write": "rules"
     },
     "recovery": {
+      "read": "gm",
+      "write": "rules"
+    },
+    "weatherEffects": {
       "read": "gm",
       "write": "rules"
     },

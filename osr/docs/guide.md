@@ -539,6 +539,24 @@ heals them a full day's rest (logged to the session), and their first day takes 
 party's Rest leaves them out. **Get up** ends it, with a card of the days and HP. Leaving the party
 ends it too.
 
+## Weather effects
+
+Today's weather (rolled on the calendar's season tables, shown beside the date) carries tags:
+Dolmenwood's tables mark each line `wet`, `impeded` or `poor-visibility`. OSR can turn those tags
+into effects on everyone on a map.
+
+- **Home Brew ▸ Weather** links each tag to an ability. Make the abilities with core's effect
+  editor (wet weather: −1 to ranged attacks, say). A tag with no ability does nothing, and you can
+  add your own tags for your own weather tables. **Weather effects on** switches it all off.
+- **The map:** add the **Weather effects** layer from the map's **Add a layer** list. It covers the
+  whole map. Only the **active map** counts (the one the table is on).
+- **Who gets them:** every actor with a token on that map, and for a party's token its members and
+  retainers. Each tag's ability becomes one effect of their own, "Weather: Soaked", on their
+  Effects tab. Nothing is added to their abilities.
+- **When they change:** a new day's weather, the GM rolling or writing today's, a token placed or
+  removed, the table moved to another map, the layer added or removed, and Home Brew changing. An
+  actor who leaves the map loses them.
+
 ## Riding on a map
 
 A character can get on a horse or into a cart from the token menu, when the two are side by

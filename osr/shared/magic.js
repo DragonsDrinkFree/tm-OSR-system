@@ -8,6 +8,7 @@
 import { SPELL_LEVELS, SPELL_PERIODS, SAVES, SAVE_PRESETS, slugify } from './config.js';
 import { ABILITY_METHOD_DEFAULTS, abilityMethodsOf } from './builder.js';
 import { activitiesOf } from './activities.js';
+import { weatherOf } from './weather.js';
 import { treasureLogOf, TREASURE_LOG_DEFAULTS } from './currency.js';
 import { exploredMultiplierOf } from './movement.js';
 import { surpriseOf, surpriseByOf, SURPRISE_DEFAULT } from './surprise.js';
@@ -128,6 +129,7 @@ export function homebrewOf(stored) {
     abilityMethods: abilityMethodsOf(s.abilityMethods),
     retainers: retainersOf(s.retainers),
     activities: activitiesOf(s.activities),
+    weather: weatherOf(s.weather),
     treasureLog: treasureLogOf(s.treasureLog),
     saves: savesOf(s.saves),
   };
