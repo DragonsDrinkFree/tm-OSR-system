@@ -19,7 +19,8 @@ export const PARTY_BODY = `
       </section>
 
       <section id="retainers" role="tabpanel" hidden>
-        <p class="muted">Each member's retainers travel with the party but aren't members of it. Set what share of experience and coin each retainer takes; members always take a full share.</p>
+        <p class="muted">Each member's retainers travel with the party but aren't members of it. Set what share of experience and coin each retainer takes; members always take a full share. A retainer's Loyalty is set from their employer's CHA as they're hired; the GM changes it here or on the Retainer panel of their sheet (Home Brew ▸ Characters decides whether players see it).</p>
+        <div id="retainers-check" hidden></div>
         <div id="retainers-legacy"></div>
         <div id="retainers-groups"></div>
         <p class="note">Drag a character or creature onto a member's header to make them that member's retainer. A retainer's sheet is one click away from their name.</p>
@@ -47,6 +48,15 @@ export const PARTY_BODY = `
       </section>
 
       <section id="xp" role="tabpanel" hidden>
+        <h2>Share coins <span class="info" tabindex="0" role="img" aria-label="About sharing coins" title="Treasure sold after the XP was given (a ring worth 100 gp gives 100 XP, but may sell for 80 gp): whoever holds the money shares it here. Each member and retainer is paid their loot share from that purse, in whole coins of the size you pick; whoever shares keeps their own share and what doesn't split evenly. Anyone can share coins from a character they play.">i</span></h2>
+        <div class="row" id="share-row">
+          <label>From <select id="share-from"></select></label>
+          <label>Amount <input id="share-amount" type="number" min="1" step="1" placeholder="0" /></label>
+          <select id="share-den" aria-label="Coin"></select>
+          <label>in whole <select id="share-split"></select></label>
+          <button type="button" id="share" disabled>Share coins</button>
+        </div>
+        <p class="muted" id="share-preview"></p>
         <div class="row" id="award-row" hidden>
           <label>XP <input id="award-xp" type="number" min="1" step="1" placeholder="0" /></label>
           <label>For <input id="award-label" type="text" maxlength="120" placeholder="Goblin ambush" /></label>
@@ -69,18 +79,7 @@ export const PARTY_BODY = `
           <label>in whole <select id="dist-split"></select></label>
           <span class="muted" id="coins-sum"></span>
         </div>
-        <div class="row"><button type="button" class="primary" id="distribute" disabled>Distribute XP (GM)</button> <span class="muted" id="t-sum"></span></div>
-        <p class="note">Award XP through play: it waits here, with the party's treasure, until you distribute it (at the end of the session, back in town, whenever suits). Distributing splits the awarded XP and the Treasure XP between the members and their character retainers by share, into each character's Awarded XP (they distribute that to their classes on their sheet), and marks the treasure XP Awarded. Treasure XP counts coins and treasure they carry that still earn XP. With <b>Distribute coins</b>, the coins still earning XP are pooled and shared out by loot share too (members and retainers, creatures included), in whole coins of the size you pick; what doesn't split evenly stays with whoever held it. Gems and jewellery stay where they are: once they're sold, share the money below.</p>
-        <h2>Share coins</h2>
-        <div class="row" id="share-row">
-          <label>From <select id="share-from"></select></label>
-          <label>Amount <input id="share-amount" type="number" min="1" step="1" placeholder="0" /></label>
-          <select id="share-den" aria-label="Coin"></select>
-          <label>in whole <select id="share-split"></select></label>
-          <button type="button" id="share" disabled>Share coins</button>
-        </div>
-        <p class="muted" id="share-preview"></p>
-        <p class="note">Treasure sold after the XP was given (a ring worth 100 gp gives 100 XP, but may sell for 80 gp): whoever holds the money shares it here. Each member and retainer is paid their loot share from that purse, in whole coins of the size you pick; whoever shares keeps their own share and what doesn't split evenly. Anyone can share coins from a character they play.</p>
+        <div class="row"><button type="button" class="primary" id="distribute" disabled>Distribute XP (GM)</button> <span class="info" tabindex="0" role="img" aria-label="About distributing XP" title="Award XP through play: it waits here, with the party's treasure, until you distribute it (at the end of the session, back in town, whenever suits). Distributing splits the awarded XP and the Treasure XP between the members and their character retainers by share, into each character's Awarded XP (they distribute that to their classes on their sheet), and marks the treasure XP Awarded. Treasure XP counts coins and treasure they carry that still earn XP. With Distribute coins, the coins still earning XP are pooled and shared out by loot share too (members and retainers, creatures included), in whole coins of the size you pick; what doesn't split evenly stays with whoever held it. Gems and jewellery stay where they are: once they're sold, share the money with Share coins above.">i</span> <span class="muted" id="t-sum"></span></div>
         <h2>Past distributions</h2>
         <ul id="ledger"></ul>
       </section>

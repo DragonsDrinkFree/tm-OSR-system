@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Retainer</title>
+    <link rel="stylesheet" href="sheet-base.css" />
+    <link rel="stylesheet" href="osr-sheet.css" />
+    <link rel="stylesheet" href="sheet-extra.css" />
+    <style>
+      /* The Retainer add-on's flyaway (TM ADR 0162): the GM's panel beside a retainer's sheet. */
+      body.wr { background: var(--wr-bg-raised, var(--wr-bg)); }
+      .rt { padding: 0.6rem 0.7rem; display: flex; flex-direction: column; gap: 0.7rem; }
+      .rt h2 { margin: 0; font-size: 1rem; color: var(--wr-gold); }
+      .rt-sub { font-size: 0.8rem; color: var(--wr-text-dim); }
+      .rt-sub button.link { padding: 0; }
+      .rt-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+      .rt-row label { color: var(--wr-gold); font-weight: 600; font-size: 0.85rem; }
+      .rt-score { width: 4em; font-size: 1.2rem; text-align: center; }
+      .rt-adjust { width: 4em; }
+      .rt-hint { font-size: 0.75rem; color: var(--wr-text-dim); margin: 0; }
+      .rt-notice { font-size: 0.8rem; border-left: 3px solid var(--wr-red, #d66); padding: 0.3rem 0.5rem; margin: 0; }
+      .rt-notes { width: 100%; min-height: 14rem; resize: vertical; box-sizing: border-box; font: inherit; }
+      .rt-section { display: flex; flex-direction: column; gap: 0.3rem; }
+      .rt-section > .rt-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wr-text-dim); }
+    </style>
+  </head>
+  <body class="wr wr-actor">
+    <div id="rt" class="rt" aria-busy="true">Loading…</div>
+    <script type="module" src="retainer.js"></script>
+  </body>
+</html>

@@ -16,10 +16,11 @@ import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, 
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { surpriseOf, surpriseByOf, rollKey, isSurprised, surprisedIds, everySideSurprised, distanceRoll, liveRecord, skipChanges } from '../shared/surprise.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
+import { retainersOf, loyaltyOf, startingLoyalty, retainerDataOf, loyaltyPassed, reachedEmployer, retainerChanges, employerOf } from '../shared/retainers.js';
 import { checkSpec, checkPassed } from '../shared/checks.js';
 import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/encumbrance.js';
 import { baseLevelOf, castingKey } from '../shared/magic.js';
-import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp } from '../shared/activities.js';
+import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp, recoveryOf, restHealing, healedBy, wakeOf, activitiesOf } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
 import { placeRef, placeTag, placesOf, durationText, remainingText, nextUseText, dayTurns, turnEnd, timerSeconds, settleTimers, timerKey } from '../shared/console.js';
 import { routinesOf, groupNames, usesOf, usesLabel as attackUsesLabel, useRows, refreshRows, spellCasts, refreshCreatureData, attackKey, perRoundOf, attacksLeft, startedRoutine, routineLeft, weaponSettings } from '../shared/creature-attacks.js';
@@ -346,6 +347,18 @@ const giftSum = computeCasting({}, gift({ levelFrom: 'fixed', fixedLevel: 2, lev
 eq('ability: casting level and slots', [giftSum.castingLevel, giftSum.slotsMax.slice(0, 2)], [3, [2, 1]]);
 eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderType], [castingKey('ab', 'g'), 'ab', 'osr.ability']);
 eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
+
+// ---- activities: recovery ----
+eq('recovery: defaults', recoveryOf(null), { enabled: true, nightHeal: '1', restHeal: '1d3', wakeAt: '07:00' });
+eq('recovery: cleaned', recoveryOf({ nightHeal: 'junk', restHeal: ' 1d4 + 1 ', wakeAt: '25:00' }), { enabled: true, nightHeal: '1', restHeal: '1d4+1', wakeAt: '07:00' });
+eq('recovery: wake times', [wakeOf('6:30'), wakeOf('07:60'), wakeOf('x')], [{ hour: 6, minute: 30 }, null, null]);
+const rcv = recoveryOf({ nightHeal: '1', restHeal: '1d3' });
+eq('recovery: nights multiply a number', restHealing(rcv, { bedrest: false, days: 3 }), { formula: '1', fixed: 3, rolls: [] });
+eq('recovery: bedrest rolls a day each', restHealing(rcv, { bedrest: true, days: 3 }), { formula: '1d3', fixed: 0, rolls: ['1d3', '1d3', '1d3'] });
+eq('recovery: healing capped at max', [healedBy({ value: 5, max: 7 }, 4), healedBy({ value: 7, max: 7 }, 2), healedBy({ value: -2, max: 6 }, 3)], [2, 0, 3]);
+eq('recovery: in activities', activitiesOf({}).recovery.enabled, true);
+const dwRec = homebrewOf(applyRuleset(homebrewOf({ activities: { recovery: { wakeAt: '06:00' }, camping: { fireHours: 6 } } }), 'dolmenwood'));
+eq('ruleset: recovery set, the rest kept', [dwRec.activities.recovery.nightHeal, dwRec.activities.recovery.wakeAt, dwRec.activities.camping.fireHours, rulesetOf(dwRec)], ['1', '06:00', 6, 'dolmenwood']);
 
 // ---- activities: camping ----
 const cg = campingOf({ firewood: [{ ref: 'small', name: 'Small log', hours: 1 }, { ref: 'big', name: 'Large log', hours: 3 }, { ref: 'coal', name: 'Charcoal', hours: 2, gather: false }] });
@@ -687,6 +700,27 @@ eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, 
   eq('every side surprised takes them back', skipChanges(skipped, both, 'side'), { skip: [], unskip: ['a', 'b'] });
   eq('skips already right', skipChanges(skipped, party, 'side'), { skip: [], unskip: [] });
   eq('dolmenwood sets surprise', [applyRuleset(homebrewOf(null), 'dolmenwood').surpriseBy, rulesetOf(homebrewOf({ ...applyRuleset(homebrewOf(null), 'dolmenwood'), surpriseBy: 'none' }))], ['side', '']);
+}
+
+// ---- retainers (shared/retainers.js) ----
+{
+  eq('retainer rules default', retainersOf(null), { start: 'bx', visible: false, leaves: false });
+  eq('retainer rules cleaned', retainersOf({ start: 'x', visible: 'yes', leaves: true }), { start: 'bx', visible: false, leaves: true });
+  eq('loyalty kept 2-12', [loyaltyOf(15), loyaltyOf(0), loyaltyOf('9'), loyaltyOf(null), loyaltyOf('')], [12, 2, 9, 7, 7]);
+  eq('B/X loyalty by CHA', [3, 4, 5, 6, 8, 9, 12, 13, 15, 16, 17, 18].map((score) => startingLoyalty({ score }, 'bx')), [4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10]);
+  eq('Dolmenwood loyalty: 7 + CHA modifier', [startingLoyalty({ score: 16, mod: 2 }, 'dolmenwood'), startingLoyalty({ score: 4, mod: -2 }, 'dolmenwood')], [9, 5]);
+  eq('no CHA (a creature employer): 7', [startingLoyalty(null, 'bx'), startingLoyalty({ score: 0 }, 'dolmenwood')], [7, 7]);
+  eq('retainer data cleaned', retainerDataOf({ loyalty: 20, notes: 5 }), { loyalty: 12, notes: '', employerId: '' });
+  eq('loyalty check: 2d6 at or under', [loyaltyPassed(7, 7), loyaltyPassed(8, 7), loyaltyPassed(8, 7, 1), loyaltyPassed(7, 7, -1)], [true, false, true, false]);
+  eq('reached employer', [reachedEmployer(3, 3), reachedEmployer(2, 3), reachedEmployer(4, 3), reachedEmployer(0, 0)], [true, false, true, false]);
+  const before = [{ actorId: 'r1', role: 'retainer', with: 'm1' }, { actorId: 'r2', role: 'retainer', with: 'm1' }, { actorId: 'h', role: 'mount', with: 'm1' }];
+  const after = [{ actorId: 'r2', role: 'retainer', with: 'm2' }, { actorId: 'r3', role: 'retainer', with: 'm1' }, { actorId: 'h', role: 'retainer', with: 'm1' }];
+  eq('retainer changes', retainerChanges(before, after), { hired: ['r3', 'h'], released: ['r1'], moved: ['r2'] });
+  eq('retainer changes from nothing', retainerChanges(undefined, before), { hired: ['r1', 'r2'], released: [], moved: [] });
+  eq('employer of', [employerOf(after, 'r2'), employerOf(after, 'x')], ['m2', '']);
+  const dw = homebrewOf(applyRuleset(homebrewOf({ retainers: { visible: true } }), 'dolmenwood'));
+  eq('dolmenwood sets retainers, keeps who sees loyalty', dw.retainers, { start: 'dolmenwood', visible: true, leaves: true });
+  eq('dolmenwood still matched with players seeing loyalty', rulesetOf(dw), 'dolmenwood');
 }
 
 console.log(failures ? `${failures} failed` : 'OK');

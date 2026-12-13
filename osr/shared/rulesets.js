@@ -20,6 +20,8 @@ export const RULESETS = {
       initiative: 'side',
       ties: 'together',
       baseAttackDie: '1d20',
+      retainers: { start: 'dolmenwood', leaves: true },
+      activities: { recovery: { nightHeal: '1', restHeal: '1d3' } },
     },
   },
 };
@@ -31,8 +33,21 @@ export function rulesetOf(hb) {
   return Object.keys(RULESETS).find((k) => same(RULESETS[k].settings, hb)) ?? '';
 }
 
-/** The Home Brew settings with a rules set's applied. */
+const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** `over`'s keys onto `base`, object into object, at any depth. */
+function merge(base, over) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = plain(v) && plain(base[k]) ? merge(base[k], v) : v;
+  return out;
+}
+
+/**
+ * The Home Brew settings with a rules set's applied. A setting that's an object (`retainers`,
+ * `activities.recovery`) takes the rules set's keys over the GM's, at any depth, so what the game
+ * leaves to the GM (whether players see loyalty, Camping's items) stays as it was.
+ */
 export function applyRuleset(hb, key) {
   const set = RULESETS[key];
-  return set ? { ...hb, ...structuredClone(set.settings) } : hb;
+  if (!set) return hb;
+  return merge(hb, structuredClone(set.settings));
 }

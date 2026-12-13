@@ -1,6 +1,6 @@
 // Activities (Home Brew ▸ Activities; the party sheet's Activities tab; the rules' `camp` action):
 // things a party does together by a game's procedure, each grouped under the rules it comes from
-// and switched on or off by the GM. The first is Dolmenwood's Camping.
+// and switched on or off by the GM: Dolmenwood's Camping, and Recovery (rest in safety, the GM's).
 //
 // - Home Brew `activities`: each activity's settings, cleaned here (`activitiesOf`).
 // - The store's `activities` area (rules write): a party's activity under way, by the party's id.
@@ -14,10 +14,11 @@
 import { ABILITIES } from './config.js';
 
 /** Where an activity's rules come from, for the Home Brew grouping. */
-export const ACTIVITY_SOURCES = { dolmenwood: 'Dolmenwood' };
-/** Each activity: its key, name, where it's from, and whether the whole group takes part. */
+export const ACTIVITY_SOURCES = { general: 'General', dolmenwood: 'Dolmenwood' };
+/** Each activity: its key, name, where it's from, whether the whole group takes part, and whether only the GM sees it. */
 export const ACTIVITIES = [
   { key: 'camping', label: 'Camping', source: 'dolmenwood', group: true, hint: 'Setting up a campsite and sleeping in the wilds: setup, a fire, cooking and camaraderie, watches, and a night\'s rest.' },
+  { key: 'recovery', label: 'Recovery', source: 'general', group: true, gm: true, hint: 'Days of rest somewhere safe (a settlement, an inn): the GM rests the party, with bedrest for some, and the clock moves on to the morning they wake. Only the GM sees it.' },
 ];
 
 export const CAMP_STAGES = { setup: 'Setup', camp: 'Camp', watch: 'Watches', sleep: 'Sleep', done: 'Morning' };
@@ -162,10 +163,57 @@ export function campingOf(raw) {
   };
 }
 
+// ---- recovery ----
+// Rest somewhere safe (plan 012): each night heals `nightHeal`; a full day of bedrest heals `restHeal`
+// in its place. Each a number or dice. The defaults: 1 a night, 1d3 a full day of rest.
+export const RECOVERY_DEFAULTS = { enabled: true, nightHeal: '1', restHeal: '1d3', wakeAt: '07:00' };
+export const REST_DAYS_MAX = 60;
+const HEAL_RE = /^\s*(\d+|\d*d\d+(\s*[+-]\s*\d+)?)\s*$/i;
+const healText = (v, d) => (HEAL_RE.test(String(v ?? '')) ? String(v).replace(/\s+/g, '') : d);
+
+/** A time of day as `HH:MM`, or null. */
+export function wakeOf(v) {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(v ?? ''));
+  if (!m || Number(m[1]) > 99 || Number(m[2]) > 59) return null;
+  return { hour: Number(m[1]), minute: Number(m[2]) };
+}
+const hhmm = ({ hour, minute }) => `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+
+/** Recovery's settings, cleaned. */
+export function recoveryOf(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const d = RECOVERY_DEFAULTS;
+  const wake = wakeOf(s.wakeAt);
+  return {
+    enabled: s.enabled === undefined ? d.enabled : !!s.enabled,
+    nightHeal: healText(s.nightHeal, d.nightHeal),
+    restHeal: healText(s.restHeal, d.restHeal),
+    wakeAt: wake && wake.hour < 24 ? hhmm(wake) : d.wakeAt,
+  };
+}
+
+/**
+ * What `days` of rest heal one person: with bedrest, a full rest a day, else a night's rest a night.
+ * `{ formula, fixed, rolls }`: a number is multiplied (`fixed`); dice are rolled once a day (`rolls`).
+ */
+export function restHealing(recovery, { bedrest, days }) {
+  const formula = bedrest ? recovery.restHeal : recovery.nightHeal;
+  const n = Math.max(0, Math.trunc(Number(days) || 0));
+  if (/^\d+$/.test(formula)) return { formula, fixed: Number(formula) * n, rolls: [] };
+  return { formula, fixed: 0, rolls: Array(n).fill(formula) };
+}
+
+/** HP healed, never over max (and from 0 or less as from anywhere). */
+export function healedBy(hp, amount) {
+  const value = Number(hp?.value) || 0;
+  const max = Number(hp?.max) || 0;
+  return Math.max(0, Math.min(Math.max(0, Math.trunc(amount) || 0), max - value));
+}
+
 /** Every activity's settings, cleaned. */
 export function activitiesOf(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
-  return { camping: campingOf(s.camping) };
+  return { camping: campingOf(s.camping), recovery: recoveryOf(s.recovery) };
 }
 
 // ---- firewood ----

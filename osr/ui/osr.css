@@ -18,6 +18,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 select, input[type='number'] { background: var(--bg-input, var(--bg-raised)); color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 3px 6px; font: inherit; }
 input[type='number'] { width: 7em; }
+input[type='number'].loyalty-input { width: 3em; } /* 2 digits, 3 at most (party sheet's Retainers tab) */
 button.primary { background: var(--accent); color: var(--accent-contrast); border: 0; border-radius: 4px; padding: 6px 14px;
   cursor: pointer; font: inherit; font-weight: 600; }
 button.primary:disabled { opacity: .5; cursor: default; }
@@ -74,6 +75,11 @@ details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
 .act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-2, 8px); }
 .act-panel { border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); border-radius: 6px; padding: 4px 10px 8px; margin: var(--space-2, 8px) 0; }
 .act-panel h2, .act-panel h3 { margin: 6px 0; font-size: var(--font-size-md, 14px); color: var(--accent); }
+/* Recovery (activities.js): HP at 0 or less boxed in red so the GM notices. */
+.rec-table td { vertical-align: middle; }
+.rec-hp { display: inline-block; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
+.rec-hp.is-down { border-color: var(--danger, #c0392b); color: var(--danger, #c0392b); font-weight: 600; }
+.rec-kept { font-style: italic; }
 .act-good { color: var(--ok, #4caf6d); }
 .act-bad { color: var(--danger, #d9534f); }
 .act-list { margin: 4px 0; padding-left: 18px; font-size: var(--font-size-sm, 12px); }
@@ -135,3 +141,8 @@ details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
 .act-offer-what { font-size: var(--font-size-sm, 12px); }
 .act-offer-cell input[type='number'] { width: 4em; }
 .act-lend { display: flex; gap: 6px; align-items: baseline; margin: 4px 0; cursor: pointer; }
+/* An info dot: hover (or focus) it for the explanation in its title. */
+.info { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; border-radius: 50%;
+  border: 1px solid var(--text-muted); color: var(--text-muted); font: italic 600 11px/1 Georgia, serif; text-transform: none;
+  letter-spacing: 0; vertical-align: middle; cursor: help; user-select: none; }
+.info:hover, .info:focus { border-color: var(--accent); color: var(--accent); outline: none; }

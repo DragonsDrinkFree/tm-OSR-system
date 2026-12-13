@@ -8,6 +8,7 @@ import { homebrewOf, HOMEBREW_DEFAULTS, evaluateArithmetic, creatureSaveTable, s
 import { MOVEMENT_RULES, COMBAT_MOVEMENT, speedsOf, speedsLine, exploredMultiplierOf } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { SURPRISE_BY, SURPRISE_DICE, surpriseOf, surpriseByOf } from '../shared/surprise.js';
+import { LOYALTY_STARTS, retainersOf } from '../shared/retainers.js';
 import { CHECK_RULES, checkRulesHint } from '../shared/checks.js';
 import { ENCUMBRANCE_RULES, WEIGHT_UNITS } from '../shared/encumbrance.js';
 import { validScoreFormula } from '../shared/builder.js';
@@ -105,7 +106,16 @@ function characters() {
   return `<div class="homebrew-settings-body"><p class="hint">Ways to roll ability scores for new characters. The GM switches on which may be used now on the Character Builder widget; players pick one of those. Each rolls six scores with its formula (<code>3d6</code>; <code>4d6kh3</code> keeps the highest three, dropping the lowest). Down the line, they go to STR, DEX, CON, INT, WIS, CHA in order; <b>Assign</b> lets the player place them.</p>
     <div class="hb-score-header hb-method-head"><span>Key</span><span>Name</span><span>Formula</span><span>Assign</span><span></span></div>
     ${hb.abilityMethods.map((m, i) => `<div class="hb-row hb-ability-method" data-registry="abilityMethods" data-index="${i}">${keyLabel(m)}<input class="hb-formula" type="text" data-key="formula" value="${esc(m.formula)}" placeholder="3d6" /><input type="checkbox" data-key="assign" title="Assign as desired (else down the line)"${m.assign ? ' checked' : ''} /><a class="row-remove" data-action="removeRow" title="Delete">${icon('trash')}</a></div>`).join('') || none}
-    ${add('abilityMethods', 'Add method')}</div>`;
+    ${add('abilityMethods', 'Add method')}
+    <h4 class="hb-subhead">Retainers</h4>
+    <p class="hint">A character or creature made a member's retainer on the party sheet gets a <b>Retainer</b> button on their sheet, for the GM: their Loyalty, a Loyalty check (2d6, passed on Loyalty or less) and notes only GMs read.</p>
+    <div class="sidebar-field"><label>Starting loyalty</label>
+      <select data-retainers="start">${options(LOYALTY_STARTS, hb.retainers.start)}</select>
+      <p class="hint">Set as they're hired, from their employer's CHA (a creature employer: 7). Change it on the Retainer panel or the party sheet.</p></div>
+    <label class="checkbox-field"><input type="checkbox" data-retainers="visible"${hb.retainers.visible ? ' checked' : ''} /> Players see loyalty</label>
+    <p class="hint">${hb.retainers.visible ? 'Players see each retainer\'s Loyalty, read-only, on the party sheet and the retainer\'s sheet, and the Loyalty check\'s card. Notes stay the GM\'s.' : 'Only GMs see Loyalty, and the Loyalty check is rolled privately.'}</p>
+    <label class="checkbox-field"><input type="checkbox" data-retainers="leaves"${hb.retainers.leaves ? ' checked' : ''} /> Retainers leave on reaching their employer's level</label>
+    <p class="hint">Dolmenwood: a retainer who reaches their employer's level leaves to make their own way. Marked on the party sheet and the Retainer panel; nothing happens by itself.</p></div>`;
 }
 function currency() {
   const problems = currencyProblems(hb.currencies);
@@ -165,7 +175,7 @@ function rulesetField() {
   const set = RULESETS[now];
   return `<div class="sidebar-field hb-ruleset"><label>Rules set</label>
     <select data-ruleset${isGM ? '' : ' disabled'}>${now ? '' : '<option value="" selected>Custom</option>'}${Object.entries(RULESETS).map(([k, r]) => `<option value="${k}"${k === now ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
-    <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative, combat movement and surprise. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
+    <p class="hint">${set ? `Every setting ${esc(set.label)} decides is set: movement, ability checks, saving throws, initiative, combat movement, surprise and retainers. Encumbrance is still yours to choose (General).` : 'Your own mix of settings. Pick a rules set to set everything it decides at once; you can change any setting after.'}</p></div>`;
 }
 function render() {
   const bodies = { general, characters, magic, combat, creatures, currency, activities: () => activitiesTab(hb) };
@@ -215,6 +225,7 @@ function clean() {
     treasureLoad: Math.max(0, Math.round(Number(hb.treasureLoad) || 0)),
     creatureSaves: creatureSaveTable(hb.creatureSaves),
     abilityMethods: keyed(hb.abilityMethods, (m) => ({ formula: validFormula(m.formula), assign: !!m.assign })),
+    retainers: retainersOf(hb.retainers),
     activities: activitiesOf(hb.activities),
     treasureLog: treasureLogOf(hb.treasureLog),
     saves: (({ preset, labels }) => ({ preset, labels }))(savesOf(hb.saves)), // labels too: the right-click Saving throw menu reads homebrew.saves.labels (labelFrom)
@@ -286,7 +297,7 @@ const ACTIONS = {
   },
   removeScoreRow: (el) => { const r = el.closest('[data-table]'); hb.scoreTables[Number(r.dataset.table)].rows.splice(Number(r.dataset.row), 1); save(true); },
   reset: async () => {
-    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement', 'surprise', 'surpriseBy'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
+    const keys = { magic: ['sources', 'tags', 'methods', 'scoreTables'], combat: ['baseAttackDie', 'initiative', 'initiativeMod', 'ties', 'combatMovement', 'surprise', 'surpriseBy'], currency: ['currencies', 'treasureLog'], creatures: ['creatureSaves'], characters: ['abilityMethods', 'retainers'], activities: ['activities'], general: ['saves', 'checkRules', 'movementRules', 'exploredMultiplier', 'encumbranceRules', 'weightUnit', 'gearAllowance', 'treasureLoad'] }[tab];
     if (!keys.length || !(await tavern.ui.confirm('Put back the shipped defaults for this tab?', { ok: 'Reset' }))) return;
     for (const k of keys) hb[k] = k === 'activities' ? activitiesOf(activitiesDefaults()) : k === 'saves' ? savesOf(null) : structuredClone(HOMEBREW_DEFAULTS[k]);
     save(true);
@@ -313,7 +324,7 @@ document.addEventListener('change', (e) => {
   if ('ruleset' in el.dataset) {
     const set = RULESETS[el.value];
     if (!set) return render();
-    return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative, combat movement and surprise on every tab.`, { ok: 'Use them' })
+    return tavern.ui.confirm(`Use ${set.label}'s rules? This sets movement, ability checks, saving throws, initiative, combat movement, surprise and retainers on every tab.`, { ok: 'Use them' })
       .then(async (ok) => {
         if (!ok) return render();
         hb = { ...applyRuleset(hb, el.value) };
@@ -328,6 +339,7 @@ document.addEventListener('change', (e) => {
       });
   }
   if (el.dataset.single) { hb[el.dataset.single] = el.value; return save(true); }
+  if (el.dataset.retainers) { hb.retainers = retainersOf({ ...hb.retainers, [el.dataset.retainers]: el.type === 'checkbox' ? el.checked : el.value }); return save(true); }
   if (el.dataset.surprise) { hb.surprise = surpriseOf({ ...hb.surprise, [el.dataset.surprise]: Number(el.value) }); return save(true); }
   // A preset fills in its names; a name typed over one makes the naming Custom.
   if (el.dataset.tlog) {

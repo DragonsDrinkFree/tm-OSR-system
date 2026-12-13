@@ -756,6 +756,8 @@
     "documents.write:osr.treasure",
     "documents.write:osr.weapon",
     "documents.write:osr.ammunition",
+    "documents.write:osr.armor",
+    "documents.write:osr.container",
     "documents.write:osr.creature",
     "documents.write:osr.item",
     "ui.sheet:core.party",
@@ -821,6 +823,10 @@
     },
     "activities": {
       "read": "everyone",
+      "write": "rules"
+    },
+    "recovery": {
+      "read": "gm",
       "write": "rules"
     },
     "effectTargets": {
@@ -963,6 +969,20 @@
       "label": "Tracker",
       "icon": "⏳",
       "entry": "ui/tracker.html"
+    }
+  ],
+  "addons": [
+    {
+      "id": "retainer",
+      "label": "Retainer",
+      "glyph": "⚜",
+      "types": ["osr.character", "osr.creature"],
+      "attach": "onDemand",
+      "open": "flyaway",
+      "who": "gm",
+      "placement": "beforePicker",
+      "page": "ui/retainer.html",
+      "width": 340
     }
   ],
   "widgets": [

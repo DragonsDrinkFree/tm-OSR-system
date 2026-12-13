@@ -8,14 +8,14 @@
 // `actClear`.
 import { ABILITIES, SAVES } from '../shared/config.js';
 import {
-  ACTIVITIES, ACTIVITY_SOURCES, GATHER_MODES, BEDDING_KINDS, SEASONS, DIFFICULTIES, BED_STATES, FIRE_STATES, CHECK_KINDS, CAMPING_DEFAULTS,
+  ACTIVITIES, ACTIVITY_SOURCES, GATHER_MODES, BEDDING_KINDS, SEASONS, DIFFICULTIES, BED_STATES, FIRE_STATES, CHECK_KINDS, CAMPING_DEFAULTS, RECOVERY_DEFAULTS,
 } from '../shared/activities.js';
 import { esc, icon, options } from './lib.js';
 import { pickDocument } from './steps-editor.js';
 
 const ITEM_TYPES = ['osr.item', 'osr.container', 'osr.treasure', 'osr.weapon', 'osr.armor', 'osr.ammunition'];
 const EFFECT_TYPES = ['osr.ability'];
-const open = new Set(['src:dolmenwood']);
+const open = new Set(['src:general', 'src:dolmenwood']);
 const isOpen = (k) => (open.has(k) ? ' open' : '');
 
 const num = (path, value, extra = '') => `<input type="number" data-ap="${path}" data-num value="${esc(value)}"${extra} />`;
@@ -86,7 +86,16 @@ function camping(c) {
       <label>At most ${num(`${P}.exhaustionMax`, c.exhaustionMax, ' min="1" max="20" step="1"')} nights</label></div>
     <p class="hint">After a bad night, spellcasters are reminded of the 1-in-6 chance each spell fails to be memorised or prayed for.</p></details>`;
 }
-const BODIES = { camping };
+
+function recovery(r) {
+  const P = 'recovery';
+  return `<p class="hint">The GM rests the party on the party sheet's Activities tab: how many days, the time they wake, and who's on <b>Bedrest</b> (a full day of complete rest each day, in place of a night's rest). The clock moves on to the wake-up time. HP never goes over max. Each a number or dice, rolled once a day: 1, 1d3.</p>
+    <div class="hb-dials"><label title="Healed for each night of rest, without bedrest.">A night's rest heals ${txt(`${P}.nightHeal`, r.nightHeal, ' placeholder="1"')}</label>
+      <label title="Healed for each full day of bedrest. B/X and Dolmenwood: 1d3.">A full day's rest heals ${txt(`${P}.restHeal`, r.restHeal, ' placeholder="1d3"')}</label>
+      <label title="Where the panel's Wake at starts">Wake at <input type="time" data-ap="${P}.wakeAt" value="${esc(r.wakeAt)}" /></label></div>
+    <p class="hint">Resting takes off Camping's Exhaustion (Camping ▸ Sleep), when one is set.</p>`;
+}
+const BODIES = { camping, recovery };
 
 /** The Activities tab. */
 let names = null; // the campaign's save names, for the crit save pickers
@@ -160,4 +169,4 @@ export async function activityAction(hb, action, el) {
 }
 
 /** The shipped defaults for the tab. */
-export const activitiesDefaults = () => ({ camping: JSON.parse(JSON.stringify(CAMPING_DEFAULTS)) });
+export const activitiesDefaults = () => ({ camping: JSON.parse(JSON.stringify(CAMPING_DEFAULTS)), recovery: { ...RECOVERY_DEFAULTS } });

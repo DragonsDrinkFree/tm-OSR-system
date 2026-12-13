@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Split</title>
+    <link rel="stylesheet" href="sheet-base.css" />
+    <link rel="stylesheet" href="osr-sheet.css" />
+    <style>
+      /* The sheet's item card (itemCard in character.js), standing alone in a popover fitted to its
+         content (TM ADR 0125): sheet-base.css's full-height html/body undone. */
+      html, body.wr { height: auto; margin: 0; overflow: hidden; }
+      body.wr { background: var(--wr-bg-raised, var(--wr-bg)); }
+      .wr-actor .ss .item-card { box-shadow: none; border: 1px solid var(--wr-gold); }
+      .wr-actor .ss .item-card-info { min-width: 0; gap: 0.4rem; }
+      .ss-name { font-weight: 700; color: var(--wr-text); font-size: 0.85rem; }
+      .ss-split { display: flex; align-items: center; gap: 0.4rem; }
+      .ss-split input[type="number"] { width: 3.6em; padding: 1px 2px; text-align: center; font-size: 0.8rem; }
+      .ss-split input[type="range"] { width: 7rem; accent-color: var(--wr-gold); margin: 0; }
+      .ss-labels { display: flex; justify-content: space-between; font-size: 0.7rem; }
+    </style>
+  </head>
+  <body class="wr wr-actor">
+    <div id="ss" class="ss" aria-busy="true">Loading…</div>
+    <script type="module" src="split-stack.js"></script>
+  </body>
+</html>

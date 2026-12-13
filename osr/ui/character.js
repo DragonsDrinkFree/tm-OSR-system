@@ -382,6 +382,7 @@ function header(ctx) {
         ${c.ancestry ? `<span class="slot-box filled${c.raceClass ? ' is-aside' : ''}" data-item-id="${c.ancestry.id}"${c.raceClass ? ` title="Set aside: ${esc(c.raceClass.name)} is the ancestry. It gives no abilities or effects while that class is active."` : ''}><a class="slot-item-name" data-action="editItem">${esc(c.ancestry.name)}</a>${ed() ? `<a class="slot-item-remove" data-action="deleteItemConfirm" title="Delete">${icon('times')}</a>` : ''}</span>`
           : c.raceClass ? '' : '<span class="slot-box empty">Ancestry</span>'}</div>
       <div class="slot background-slot"><label class="slot-label">Background:</label><input class="background-input" type="text" data-field="background" value="${esc(S.doc.data.background ?? '')}"${dis(ed())} /></div>
+      ${typeof S.doc.flags?.osr?.loyalty === 'number' ? `<div class="slot loyalty-slot" title="A retainer's Loyalty: 2d6 at or under it to pass a Loyalty check"><span class="slot-label">Loyalty:</span><span class="slot-active">${S.doc.flags.osr.loyalty}</span></div>` : ''}
     </div>
     <div class="identity-line class-line"><div class="class-line-top">
       <details class="slot class-slot" data-sync="class-menu"><summary><span class="slot-label">Class:</span>
@@ -498,7 +499,7 @@ function itemCard(row, compact) {
   html += '</div>';
   if (ed()) {
     html += `<div class="item-card-actions${compact ? ' compact' : ''}">${row.type === 'osr.weapon' ? `<a data-action="toggleFavorite" title="${row.favorite ? 'Unfavorite' : 'Favorite'}">${icon(row.favorite ? 'star' : 'star-o')}${compact ? '' : ` ${row.favorite ? 'Unfavorite' : 'Favorite'}`}</a>` : ''}
-      <a data-action="editItem">${icon('pen')}${compact ? '' : ' Edit'}</a><a data-action="deleteItemConfirm">${icon('trash')}${compact ? '' : ' Delete'}</a></div>`;
+      <a data-action="editItem">${icon('pen')}${compact ? '' : ' Edit'}</a>${row.quantity > 1 && !row.isContainer ? `<a data-action="splitItem" title="Split into two stacks">${icon('split')}${compact ? '' : ' Split'}</a>` : ''}<a data-action="deleteItemConfirm">${icon('trash')}${compact ? '' : ' Delete'}</a></div>`;
   }
   return html;
 }
@@ -1128,6 +1129,19 @@ const ACTIONS = {
     const it = itemOf(el);
     if (!it) return;
     if (await tavern.ui.confirm(`Delete **${shownName(it)}**?${it.type === 'osr.container' ? ' Its contents go with it.' : it.type === 'osr.class' || it.type === 'osr.ancestry' ? ' The abilities and skill systems it grants go with it.' : ''}`, { ok: 'Delete' })) guard(tavern.documents.delete(it.id));
+  },
+  // Split a stack in two (ui/split-stack.html chooses the sizes); the rules make the new stack beside it.
+  splitItem: async (el, e) => {
+    // Anchored where the card was (it closes first): the click, else the link's middle.
+    const box = el.getBoundingClientRect();
+    const at = { x: e?.clientX || box.left + box.width / 2, y: e?.clientY || box.top + box.height / 2 };
+    closeCard(el);
+    const it = itemOf(el);
+    const quantity = Math.trunc(Number(it?.data?.quantity) || 0);
+    if (!it || quantity < 2) return;
+    const r = await guard(tavern.ui.dialog({ page: 'ui/split-stack.html', style: 'popover', at, data: { name: shownName(it), quantity } }));
+    const amount = Math.trunc(Number(r?.amount) || 0);
+    if (amount >= 1 && amount < quantity) runAction('split-stack', { itemId: it.id, amount });
   },
   createItem: async (el) => {
     const type = el.dataset.type;

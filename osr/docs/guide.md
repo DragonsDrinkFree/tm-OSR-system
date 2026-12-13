@@ -8,9 +8,10 @@ Dolmenwood decides, on every tab:
 - movement and ability checks (General);
 - saving throw names (General);
 - initiative, ties and the base die (Combat);
-- combat movement (Combat).
+- combat movement and surprise (Combat);
+- retainers' starting loyalty, and leaving at their employer's level (Characters).
 
-Encumbrance stays your choice, since Dolmenwood offers three ways. Picking Dolmenwood also offers
+Encumbrance, and whether players see loyalty, stay your choice, since Dolmenwood offers three ways. Picking Dolmenwood also offers
 its calendar (see Time, below). A campaign that hasn't started keeping time takes it at once.
 Otherwise you're asked, once, whether to switch. Every setting can still be changed afterwards. The picker shows **Custom** once the settings no longer match a rules set.
 
@@ -96,6 +97,14 @@ Each posts a card saying what and for how long, with **Apply** and **Remove**:
 - **Levels:** on a spell's card, `@level` and `@casterlevel` in the duration are the ones it was
   cast at (see Level variables). Pressed from a spell's sheet, `@level` is the spell's level and
   `@charlevel` the caster's; `@casterlevel` works only on the card.
+
+## Splitting a stack
+
+An inventory item with more than one of it (arrows, rations, coins) has **⇹ Split** on its card,
+beside Edit and Delete. It opens a small card by the link that sets the two stacks' sizes: type either number, or move the
+slider between them; they always add up to the whole. The new stack is a copy of the old one
+(effects and all), in the same place. Splitting coins or treasure isn't written to the treasure
+log: it's the same wealth in two stacks. Containers can't be split.
 
 ## Dragging
 
@@ -250,6 +259,7 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
   - **Shares:** each retainer takes the XP and loot share set there; members always take a full
     share. Experience goes to the members and their character retainers (a creature retainer earns
     none); coins go by loot share to everyone, creatures included.
+  - **Loyalty:** see Retainers' loyalty, below.
 - **Mounts** (Travel tab): each member is a header that folds, with their mounts and vehicles
   under it. Each of their retainers has a header too, set in beneath the member's.
   - **Adding one:** drag a creature or vehicle onto the member's or retainer's header.
@@ -276,6 +286,34 @@ onto the sheet. Remove (Members tab) takes a member out, with their retainers an
     again if they have none. Picking it as their Default takes it back too.
   - **Ready:** its draft animals are harnessed, its crew is aboard (if anyone is), and no more are
     aboard than it seats. The header says what's missing.
+
+### Retainers' loyalty
+
+A character or creature made a member's retainer gets a **Retainer** button (⚜) in their sheet's
+view bar, for the GM only. It opens a panel beside the sheet:
+
+- **Loyalty:** set as they're hired, from their employer's CHA (Home Brew ▸ Characters ▸
+  Retainers): B/X by the CHA table (4 to 10), Dolmenwood 7 + the CHA modifier, 7 for a creature
+  employer. Change it here or in the **Loyalty** column of the party sheet's Retainers tab: it's
+  the same score.
+- **Loyalty check:** 2d6, passed on Loyalty (plus the adjustment you type) or less. Call for one
+  when they face great danger, are given an order they don't like, or are treated badly.
+  On the party sheet's Retainers tab, the GM rolls them from there: 🎲 beside a retainer's Loyalty
+  checks them alone, **Roll for all** checks every retainer in the party at once (a card each), both
+  with the tab's **Adjust**. The status line names any who failed.
+- **GM notes:** wage, terms, temperament. Players never see them.
+- **Leaving their employer:** with **Retainers leave on reaching their employer's level**
+  (Dolmenwood), a character retainer at their employer's level is marked on the panel and the
+  party sheet (⚠). Nothing else happens by itself.
+
+**Players see loyalty** (Home Brew ▸ Characters ▸ Retainers, off by default): players see the
+score, read-only, in the party sheet's Loyalty column and on the retainer's sheet, and the
+Loyalty check is posted to chat. Off: only GMs see the score, and the check is rolled privately.
+The notes are the GM's either way.
+
+A retainer who leaves the party loses the button but keeps their score and notes, so hired again
+they come back as they were. Retainers made before the button existed get it the first time a GM
+opens the party sheet.
 
 ### Experience
 
@@ -421,8 +459,8 @@ The tab follows tokens as they move. Exploration painted with the Exploration to
 ## Activities: camping
 
 The party sheet's **Activities** tab runs things the party does by a game's procedure. **Home
-Brew ▸ Activities** lists them under the rules they come from (Dolmenwood ▸ Camping), each with
-an **On** switch and its settings. Camping is the first.
+Brew ▸ Activities** lists them under the rules they come from (General ▸ Recovery, Dolmenwood ▸
+Camping), each with an **On** switch and its settings.
 
 **Who takes part:** the party's members and their retainers (creatures too). A player moves the
 characters they can change, and the GM anyone. The GM can add a **helper** for one camp: a
@@ -477,6 +515,29 @@ the conditions at any stage, **Cancel camp** (top right) stops it at any stage, 
 **Hunger and Exhaustion** are abilities the GM makes, with core's effect editor: Exhaustion's
 effects are one night's worth (Dolmenwood: −1 to attack and damage), and each bad night adds a
 copy. Choose them in Home Brew ▸ Activities.
+
+## Activities: recovery
+
+**Recovery** is the GM's: players don't see its tab. It rests the party somewhere safe (a
+settlement, an inn) for days at a time.
+
+**Home Brew ▸ Activities ▸ Recovery** sets what rest heals, each a number or dice (rolled once a
+day): **a night's rest** (1) and **a full day's rest** (1d3), and
+where the panel's wake-up time starts.
+
+**Resting the party:** the panel lists the members and their retainers, with their HP. HP at 0 or
+less is boxed in red, though they heal like everyone else. Tick **Bedrest** for anyone taking full
+days of complete rest, set **Rest for** (days) and **Wake at**, and press **Rest**. Each heals a
+night's rest a night, or with Bedrest a full day's rest a day, never over max. The clock moves on
+in one move to the wake-up time on the last morning (from 02:00, the first morning is today's), so
+spells and uses come back once. Resting takes off Camping's **Exhaustion**, if one is set. A chat
+card shows what each healed.
+
+**Keeping someone on bedrest:** **Keep on bedrest** puts one person to bed without moving the
+clock, such as a wounded retainer left at the inn while the others go on. Each day the clock passes
+heals them a full day's rest (logged to the session), and their first day takes off Exhaustion. The
+party's Rest leaves them out. **Get up** ends it, with a card of the days and HP. Leaving the party
+ends it too.
 
 ## Riding on a map
 

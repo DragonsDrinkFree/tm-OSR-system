@@ -4,7 +4,8 @@
 //   or `spare` (their other mounts and vehicles). They aren't members, so the main party is the
 //   members alone. Roles are declared in tavern.json `party.roles`; travel in `movement.party`.
 // - What the party's companions mean to the game is kept in the party's own flags (`flags.osr`):
-//   `retainers` (each retainer's XP and loot share), `mounted` (On foot or Mounted), `aboard`
+//   `retainers` (each retainer's XP and loot share; their Loyalty is the actor's own, plan 011: the GM's
+//   `retainer` add-on data, and for players `flags.osr.loyalty` when Home Brew shows it), `mounted` (On foot or Mounted), `aboard`
 //   (rider → the vehicle they're seated in) and `teams` (draft animal → the vehicle it pulls).
 // - XP & Treasure: the GM awards XP to the party's pool (`award-xp`, `unaward-xp`; the pool is the
 //   package store's `xpPool`), then pays the pool and the members' treasure out at once
@@ -16,6 +17,7 @@
 import * as T from '../shared/travel.js'; // who rides what when Mounted
 import { shareCoins, coinTransfers, valueText } from '../shared/currency.js'; // loot shares, as the rules work them
 import { PARTY_BODY } from './party-body.js';
+import { RETAINER_ADDON, retainerDataOf, reachedEmployer, LOYALTY_MIN, LOYALTY_MAX, retainersOf as retainerRulesOf } from '../shared/retainers.js';
 
 document.querySelector('main').innerHTML = PARTY_BODY;
 /** The GM console's Party tab, rather than a party's sheet. */
@@ -38,6 +40,9 @@ const CONSOLE = document.body.hasAttribute('data-console');
   const mine = new Map(); // actor id → whether the viewer may spend their coins
   /** Member groups the viewer has folded (`retainers:<id>`, `mounts:<id>`); kept across renders. */
   const folded = new Set();
+  let retainerRules = retainerRulesOf(null); // Home Brew ▸ Characters ▸ Retainers
+  let synced = ''; // the party whose retainers a GM's visit has set up
+  let loyaltyAdjust = 0; // the GM's adjustment for the next Loyalty checks (Retainers tab), kept across renders
 
   const say = (text) => { $('status').textContent = text; };
   /** One of the party's actions; on the console it names the party, having no document of its own. */
@@ -206,7 +211,9 @@ const CONSOLE = document.body.hasAttribute('data-console');
       const summary = rs.length ? `${rs.length} retainer${rs.length === 1 ? '' : 's'}` : 'No retainers';
       if (!rs.length) return memberGroup(`retainers:${id}`, id, `retainer:${id}`, summary, [dropHint('Drag a character or creature here to make them a retainer.')]);
       const table = el('table');
-      table.append(el('thead', { innerHTML: '<tr><th>Name</th><th>XP share</th><th>Loot share</th><th></th></tr>' }));
+      // Loyalty: the GM's to change; players see it only when Home Brew shows it (the rules copy it then).
+      const loyaltyShown = isGm || rs.some((r) => typeof docs.get(r.actorId)?.flags?.osr?.loyalty === 'number');
+      table.append(el('thead', { innerHTML: `<tr><th>Name</th><th>XP share</th><th>Loot share</th>${loyaltyShown ? '<th title="2d6 at or under it to pass a Loyalty check">Loyalty</th>' : ''}<th></th></tr>` }));
       const body = el('tbody');
       for (const r of rs) {
         const sp = splits()[r.actorId] || {};
@@ -215,6 +222,7 @@ const CONSOLE = document.body.hasAttribute('data-console');
         tr.append(el('td', {}, openLink(r.actorId)),
           character ? el('td', {}, shareSelect(sp.xpShare ?? 'full', (v) => saveSplit(r.actorId, { xpShare: v }))) : cell('—', 'muted'),
           el('td', {}, shareSelect(sp.lootShare ?? 'full', (v) => saveSplit(r.actorId, { lootShare: v }))),
+          ...(loyaltyShown ? [loyaltyCell(r.actorId, id)] : []),
           el('td', {}, party.editable ? removeLink(() => tavern.parties.detach(party.id, r.actorId), 'Take them out of the party, with their mounts') : ''));
         if (!character) tr.title = 'Only characters earn experience.';
         body.append(tr);
@@ -224,6 +232,72 @@ const CONSOLE = document.body.hasAttribute('data-console');
     });
     $('retainers-groups').replaceChildren(...groups);
     if (!groups.length && !legacy.length) $('retainers-groups').innerHTML = '<p class="muted">No members yet.</p>';
+    renderLoyaltyBar();
+  }
+
+  /** Every retainer of the party's members, as the Retainers tab lists them. */
+  const allRetainerIds = () => memberIds().flatMap((id) => retainersOf(id).map((r) => r.actorId));
+
+  /** Loyalty checks, the GM's: one or several retainers, the bar's adjustment for all of them. */
+  function loyaltyCheck(actorIds) {
+    if (!actorIds.length) return Promise.resolve();
+    say('');
+    return guard(run('loyalty-check', { actorIds, adjust: loyaltyAdjust }).then((r) => {
+      if (r && r.error) return say(r.error);
+      const rs = (r && r.results) || [];
+      const failed = rs.filter((x) => x.passed === false).map((x) => x.name);
+      if (rs.length > 1) say(failed.length ? `Loyalty: ${failed.join(', ')} failed.` : `Loyalty: all ${rs.length} stayed loyal.`);
+    }));
+  }
+
+  /** The Retainers tab's Loyalty check bar (GM only): an adjustment, and a roll for every retainer. */
+  function renderLoyaltyBar() {
+    const bar = $('retainers-check');
+    const ids = isGm ? allRetainerIds() : [];
+    bar.hidden = !ids.length;
+    if (!ids.length) return bar.replaceChildren();
+    const adjust = el('input', { type: 'number', step: 1, value: loyaltyAdjust, className: 'loyalty-input', title: 'Added to each retainer\'s Loyalty for these checks' });
+    adjust.addEventListener('input', () => { loyaltyAdjust = Math.trunc(Number(adjust.value)) || 0; });
+    const all = el('button', { type: 'button', textContent: `Roll for all ${ids.length}`, title: 'A Loyalty check for every retainer in the party' });
+    all.addEventListener('click', () => loyaltyCheck(allRetainerIds()));
+    bar.replaceChildren(el('div', { className: 'row' },
+      el('strong', { textContent: 'Loyalty check' }),
+      el('label', {}, 'Adjust ', adjust),
+      all,
+      el('span', { className: 'muted', textContent: `2d6 at or under Loyalty (plus the adjustment). 🎲 by a score rolls for that retainer alone. ${retainerRules.visible ? 'Posted to chat.' : 'Rolled privately.'}` })));
+  }
+
+  /**
+   * A retainer's Loyalty: the GM's number (the same score as the Retainer panel on their sheet), or
+   * the players' read-only copy. Marked when Home Brew has retainers leave on reaching their
+   * employer's level and they have.
+   */
+  function loyaltyCell(actorId, employerId) {
+    const doc = docs.get(actorId);
+    const td = el('td');
+    if (isGm) {
+      const score = retainerDataOf(doc?.flags?.osr?.addons?.[RETAINER_ADDON]).loyalty;
+      const input = el('input', { type: 'number', min: LOYALTY_MIN, max: LOYALTY_MAX, step: 1, value: score, className: 'loyalty-input', title: 'Their Loyalty (also on the Retainer panel of their sheet)' });
+      input.addEventListener('change', () => guard(run('retainer-set', { actorId, loyalty: Number(input.value) }).then((r) => say(r && r.error ? r.error : ''))));
+      const roll = el('button', { type: 'button', className: 'link', textContent: ' 🎲', title: 'Roll a Loyalty check for them (with the adjustment above)' });
+      roll.addEventListener('click', () => loyaltyCheck([actorId]));
+      td.append(input, roll);
+    } else {
+      const v = doc?.flags?.osr?.loyalty;
+      td.textContent = typeof v === 'number' ? String(v) : '—';
+    }
+    const employer = docs.get(employerId);
+    if (retainerRules.leaves && doc?.type === 'osr.character' && employer?.type === 'osr.character' && reachedEmployer(doc.derived?.level, employer.derived?.level)) {
+      td.append(el('span', { className: 'muted', textContent: ' ⚠', title: `Has reached ${employer.name}'s level: they leave to make their own way` }));
+    }
+    return td;
+  }
+
+  /** A GM's first look at a party: retainers made before the Retainer button get it (rules: `retainer-sync`). */
+  function syncRetainers() {
+    if (!isGm || !party || synced === party.id) return;
+    synced = party.id;
+    if ((party.data.companions || []).some((c) => c.role === 'retainer')) guard(run('retainer-sync'));
   }
 
   function renderPool() {
@@ -647,6 +721,7 @@ const CONSOLE = document.body.hasAttribute('data-console');
     party = doc;
     watchMembers([...new Set([...(doc.data.members || []), ...((doc.data.companions || []).map((c) => c.actorId))])]);
     renderAll();
+    syncRetainers();
   }
 
   if (!CONSOLE) tavern.sheet.subscribe(showParty);
@@ -669,7 +744,8 @@ const CONSOLE = document.body.hasAttribute('data-console');
     open.addEventListener('click', () => party && tavern.sheet.open(party.id).catch(() => undefined));
     $('title').after(open);
   }
-  tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); }).catch(() => undefined);
+  tavern.viewer?.get?.().then((v) => { isGm = v && v.role === 'gm'; renderXp(); if (party) { renderRetainers(); syncRetainers(); } }).catch(() => undefined);
+  tavern.store.subscribe('homebrew', (v) => { retainerRules = retainerRulesOf(v && v.retainers); if (party) renderRetainers(); });
   // Core's coins (the GM's denominations), for the coin pickers and the previews.
   Promise.resolve(tavern.currency?.kinds?.()).then((kinds) => {
     const kind = (kinds || []).find((k) => k.id === 'coin');

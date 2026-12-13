@@ -8,7 +8,7 @@ export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 /** FontAwesome names used by the sheet templates, as glyphs (pages have no network for an icon font). */
 const ICONS = {
   'caret-down': '▾', 'caret-right': '▸', 'dice-d20': '⬢', 'toggle-on': '◉', 'toggle-off': '○', star: '★', 'star-o': '☆',
-  edit: '✎', pen: '✎', times: '✕', xmark: '✕', trash: '🗑', plus: '+', 'wand-sparkles': '✦', 'book-open': '📖',
+  edit: '✎', pen: '✎', split: '⇹', times: '✕', xmark: '✕', trash: '🗑', plus: '+', 'wand-sparkles': '✦', 'book-open': '📖',
   'book-open-reader': '📗', book: '📕', check: '✓', 'treasure-chest': '▣', sparkles: '✧', question: '?', 'weight-hanging': '⚖',
   'angles-up': '⇈', 'share-nodes': '⇶', 'circle-dot': '◉', 'wand-magic-sparkles': '✨', 'circle-info': 'ⓘ', 'box-open': '☐',
   coins: '◎', crosshairs: '⌖', 'arrow-down': '↓', search: '⌕', copy: '⧉', lock: '🔒', bullseye: '◎',

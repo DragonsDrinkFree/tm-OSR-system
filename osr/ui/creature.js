@@ -52,7 +52,8 @@ function header() {
             : `${stat('Level', lvl, ` title="Hit Dice ${esc(d().hpDice || '')}"`)}
                ${stat('AC', D().ac?.value ?? d().ac ?? 10)}
                <a class="stat cr-stat cr-roll" data-action="rollMorale" title="Roll morale (2d6)"><span class="stat-label">Morale</span><span class="stat-value">${d().morale ?? '—'}</span></a>
-               ${stat('XP', d().xpAward ?? 0)}`}
+               ${stat('XP', d().xpAward ?? 0)}
+               ${typeof S.doc.flags?.osr?.loyalty === 'number' ? stat('Loyalty', S.doc.flags.osr.loyalty, ' title="A retainer\'s Loyalty: 2d6 at or under it to pass a Loyalty check"') : ''}`}
           ${ed() ? `<span class="cr-stat-controls"><a data-action="toggleEdit" data-edit="stats" title="${editing('stats') ? 'Done' : 'Edit level, hit dice, AC, morale and XP'}">${icon(editing('stats') ? 'check' : 'edit')}</a>
             <a data-action="rollHp" title="Roll hit points from ${esc(d().hpDice || '1d8')}">${icon('dice-d20')}</a></span>` : ''}
         </div>

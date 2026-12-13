@@ -11,6 +11,7 @@ import { activitiesOf } from './activities.js';
 import { treasureLogOf, TREASURE_LOG_DEFAULTS } from './currency.js';
 import { exploredMultiplierOf } from './movement.js';
 import { surpriseOf, surpriseByOf, SURPRISE_DEFAULT } from './surprise.js';
+import { retainersOf, RETAINER_DEFAULTS } from './retainers.js';
 
 export const HOMEBREW_DEFAULTS = {
   sources: [
@@ -85,6 +86,8 @@ export const HOMEBREW_DEFAULTS = {
   // Ways to roll ability scores (Home Brew ▸ Characters), for the character builder; the GM switches
   // on which may be used now on the builder itself.
   abilityMethods: ABILITY_METHOD_DEFAULTS,
+  /** Retainers (Home Brew ▸ Characters; shared/retainers.js): how Loyalty starts, whether players see it, leaving at the employer's level. */
+  retainers: { ...RETAINER_DEFAULTS },
   // What's written to the session log when coins or treasure change on a character (Home Brew ▸ Currency).
   treasureLog: TREASURE_LOG_DEFAULTS,
   // Denominations (the Home Brew Currency menu) with a value in gp, so treasure can be totalled for XP.
@@ -123,6 +126,7 @@ export function homebrewOf(stored) {
     treasureLoad: nonNegative(s.treasureLoad, HOMEBREW_DEFAULTS.treasureLoad),
     creatureSaves: creatureSaveTable(s.creatureSaves),
     abilityMethods: abilityMethodsOf(s.abilityMethods),
+    retainers: retainersOf(s.retainers),
     activities: activitiesOf(s.activities),
     treasureLog: treasureLogOf(s.treasureLog),
     saves: savesOf(s.saves),

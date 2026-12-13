@@ -8,6 +8,7 @@
 import { homebrewOf } from '../shared/magic.js';
 import {
   ACTIVITIES, CAMP_STAGES, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, SEASONS, DIFFICULTIES, BEDDING_KINDS, firewoodOf, beddingOf, sleepDifficulty, sleepCheck, bedRoom,
+  restHealing, REST_DAYS_MAX,
 } from '../shared/activities.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,9 @@ const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
 const opts = (src, value) => Object.entries(src).map(([k, l]) => `<option value="${esc(k)}"${k === value ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
 // `offers`: wood counts typed but not yet confirmed (✓), by item, so a redraw keeps them.
-const S = { hb: homebrewOf(null), all: {}, viewer: null, sub: 'camping', mine: {}, minesFor: '', busy: false, offers: {} };
+// `rest`: Recovery's panel as the GM fills it in (days, wake-up time, who's on bedrest), kept across redraws.
+// `bedrest`: the store's `recovery` area (GM only): those kept on bedrest, by party.
+const S = { hb: homebrewOf(null), all: {}, viewer: null, sub: 'camping', mine: {}, minesFor: '', busy: false, offers: {}, rest: { days: 1, wake: '', bed: new Set() }, bedrest: {} };
 const party = () => window.osrParty?.party ?? null;
 const camp = () => (party() ? S.all?.[party().id] ?? null : null);
 const isGm = () => S.viewer?.role === 'gm';
@@ -287,12 +290,79 @@ function campingView() {
 function render() {
   const root = $('activities');
   if (!root || !party()) return;
-  const on = ACTIVITIES.filter((a) => S.hb.activities[a.key]?.enabled);
+  const on = ACTIVITIES.filter((a) => S.hb.activities[a.key]?.enabled && (!a.gm || isGm()));
   if (!on.length) { root.innerHTML = '<p class="muted">No activities are switched on (Home Brew ▸ Activities).</p>'; return; }
   if (!on.some((a) => a.key === S.sub)) S.sub = on[0].key;
-  const views = { camping: campingView };
+  const views = { camping: campingView, recovery: recoveryView };
   root.innerHTML = `<nav class="act-tabs">${on.map((a) => `<button type="button" data-sub="${a.key}" aria-selected="${a.key === S.sub}">${esc(a.label)}</button>`).join('')}</nav>${views[S.sub]()}`;
 }
+
+// ---- recovery (the GM's; the rules' `recover` action)
+async function runRecover(op, args = {}) {
+  if (S.busy) return null;
+  S.busy = true;
+  try {
+    const r = await tavern.actions.run('recover', { op, ...args, ...(party() ? { partyId: party().id } : {}) });
+    say(r?.error ?? '');
+    return r;
+  } catch (e) { say(String(e?.message ?? e)); return null; } finally { S.busy = false; }
+}
+/** The party's members and retainers, as party.js has them. */
+function restPeople() {
+  const p = party();
+  const docs = window.osrParty?.docs ?? new Map();
+  const ids = [...new Set([...(p?.data?.members ?? []), ...(p?.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)])];
+  return ids.map((id) => docs.get(id)).filter((d) => d && ['osr.character', 'osr.creature'].includes(d.type));
+}
+const healText = (h, unit, days) => (h.rolls.length ? `+${h.formula} a ${unit} × ${days}` : `+${h.fixed}`);
+
+function recoveryView() {
+  const rc = S.hb.activities.recovery;
+  if (!S.rest.wake) S.rest.wake = rc.wakeAt;
+  const days = S.rest.days;
+  const kept = S.bedrest[party()?.id] ?? {};
+  const people = restPeople();
+  const rows = people.map((d) => {
+    const hp = d.data?.hp ?? { value: 0, max: 0 };
+    const down = (Number(hp.value) || 0) <= 0;
+    const k = kept[d.id];
+    const bed = S.rest.bed.has(d.id);
+    const h = restHealing(rc, { bedrest: bed, days });
+    const what = k
+      ? `<td colspan="2" class="rec-kept">On bedrest since ${esc(k.sinceText || 'today')}: ${k.days} day${k.days === 1 ? '' : 's'}, +${k.healed} HP</td><td><button type="button" data-rop="getup" data-person="${esc(d.id)}">Get up</button></td>`
+      : `<td><label><input type="checkbox" data-rbed="${esc(d.id)}"${bed ? ' checked' : ''} /> Bedrest</label></td><td class="muted">${esc(healText(h, bed ? 'day' : 'night', days))}</td>
+        <td><button type="button" data-rop="keep" data-person="${esc(d.id)}" title="On bedrest from now, without moving the clock: they heal a full rest each day the clock passes, until they get up">Keep on bedrest</button></td>`;
+    return `<tr><td>${esc(d.name)}${d.type === 'osr.creature' ? ' <span class="muted">(creature)</span>' : ''}</td><td class="num"><span class="rec-hp${down ? ' is-down' : ''}"${down ? ' title="At 0 HP or less"' : ''}>${esc(hp.value)} / ${esc(hp.max)}</span></td>${what}</tr>`;
+  }).join('');
+  return `<div class="act-panel"><h2>Recovery</h2>
+    <p class="note">Rest the party somewhere safe. Each night heals ${esc(rc.nightHeal)}; a full day of <b>Bedrest</b> heals ${esc(rc.restHeal)} in its place (Home Brew ▸ Activities ▸ Recovery). The clock moves on to the wake-up time on the last morning.</p>
+    <table class="act-results rec-table"><thead><tr><th>Who</th><th>HP</th><th></th><th>Heals</th><th></th></tr></thead><tbody>${rows || '<tr><td class="muted">The party has no members.</td></tr>'}</tbody></table>
+    <div class="row"><label>Rest for <input type="number" id="rec-days" min="1" max="${REST_DAYS_MAX}" step="1" value="${days}" /> day${days === 1 ? '' : 's'}</label>
+      <label>Wake at <input type="time" id="rec-wake" value="${esc(S.rest.wake)}" /></label>
+      <button type="button" class="primary" data-rop="rest"${people.length ? '' : ' disabled'}>Rest</button></div>
+    ${Object.keys(kept).length ? '<p class="note">Those kept on bedrest are left out of the party\'s rest: the clock it moves heals them.</p>' : ''}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-rop]');
+  if (!t || !t.closest('#activities') || t.disabled) return;
+  const op = t.dataset.rop;
+  if (op === 'rest') {
+    const n = S.rest.days;
+    const text = `Rest ${party()?.name ?? 'the party'} for ${n} day${n === 1 ? '' : 's'}, waking at ${S.rest.wake}? The clock moves on, and everyone heals.`;
+    return Promise.resolve(tavern.ui.confirm(text, { ok: 'Rest' }))
+      .then((ok) => ok && runRecover('rest', { days: n, wake: S.rest.wake, bedrest: [...S.rest.bed] }))
+      .then((r) => { if (r && !r.error) { S.rest.bed.clear(); render(); } })
+      .catch((err) => say(String(err?.message ?? err)));
+  }
+  return runRecover(op, { person: t.dataset.person });
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el.closest?.('#activities')) return;
+  if (el.dataset.rbed) { if (el.checked) S.rest.bed.add(el.dataset.rbed); else S.rest.bed.delete(el.dataset.rbed); render(); return; }
+  if (el.id === 'rec-days') { S.rest.days = Math.min(REST_DAYS_MAX, Math.max(1, Math.trunc(Number(el.value)) || 1)); render(); return; }
+  if (el.id === 'rec-wake' && el.value) S.rest.wake = el.value;
+});
 
 // ---- events
 document.addEventListener('click', (e) => {
@@ -394,5 +464,9 @@ document.addEventListener('dragend', () => { drag = null; });
 window.addEventListener('osr-party', render);
 tavern.store.subscribe('homebrew', (v) => { S.hb = homebrewOf(v); render(); });
 tavern.store.subscribe('activities', (v) => { S.all = v && typeof v === 'object' ? v : {}; render(); });
-tavern.viewer?.get?.().then((v) => { S.viewer = v; render(); }).catch(() => undefined);
+tavern.viewer?.get?.().then((v) => {
+  S.viewer = v;
+  if (v?.role === 'gm') tavern.store.subscribe('recovery', (r) => { S.bedrest = r && typeof r === 'object' ? r : {}; render(); });
+  render();
+}).catch(() => undefined);
 render();

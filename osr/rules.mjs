@@ -26,6 +26,7 @@ import { COIN_TYPE, COIN_KIND, currencyKindOf, sameKind, mintedData, mergeableCo
 import { checkSpec, checkPassed } from './shared/checks.js';
 import { RULESETS } from './shared/rulesets.js';
 import { surpriseOf, rollKey, isSurprised, everySideSurprised, distanceRoll, liveRecord, skipChanges, SURPRISED } from './shared/surprise.js';
+import { RETAINER_ADDON, retainerDataOf, startingLoyalty, loyaltyOf, loyaltyPassed, retainerChanges } from './shared/retainers.js';
 import { settleTimers, timerSeconds, timerKey, TIMER_PRESETS } from './shared/console.js';
 import {
   ATTACK_MODES, formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf,
@@ -39,7 +40,7 @@ import {
 } from './shared/builder.js';
 import {
   newCamp, SEASONS, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, DIFFICULTIES, splitWood, choiceFits, burnPlan, firewoodOf, beddingOf, matchesRef,
-  sleepDifficulty, sleepCheck, bedRoom,
+  sleepDifficulty, sleepCheck, bedRoom, restHealing, healedBy, wakeOf, REST_DAYS_MAX,
 } from './shared/activities.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
@@ -436,8 +437,13 @@ function changedBy(actor) {
 }
 function logTreasure(kind, { actor, doc, previous }) {
   if (coinQuiet || !doc || (doc.type !== COIN_TYPE && doc.type !== 'osr.treasure')) return;
-  const quiet = quietTreasure.get(doc.id);
-  if (quiet !== undefined && (quiet === 'deleted' ? kind === 'deleted' : Number(doc.data?.quantity) === quiet)) { quietTreasure.delete(doc.id); return; }
+  // A list: changes expected in turn (a split's new stack is made whole, then cut down).
+  const queued = quietTreasure.get(doc.id);
+  const quiet = Array.isArray(queued) ? queued[0] : queued;
+  if (quiet !== undefined && (quiet === 'deleted' ? kind === 'deleted' : Number(doc.data?.quantity) === quiet)) {
+    if (Array.isArray(queued) && queued.length > 1) queued.shift(); else quietTreasure.delete(doc.id);
+    return;
+  }
   const hb = homebrew();
   if (!hb.treasureLog.enabled) return;
   const who = changedBy(actor);
@@ -1883,6 +1889,35 @@ tavern.actions.register('distribute-xp', (ctx) => {
 });
 
 // Any of a party's people shares coins out (their own: a GM, anyone's).
+// ---- splitting a stack (an inventory item's card ▸ Split): `amount` of it becomes a stack of its own ----
+/** The actor at the top of what holds a document (the character whose pack holds the pouch), or null. */
+function topHolder(doc) {
+  let d = doc;
+  for (let n = 0; d?.parentId && n < 12; n++) d = tavern.documents.get(d.parentId);
+  return d && d.id !== doc.id ? d : null;
+}
+tavern.actions.register('split-stack', (ctx) => {
+  const item = tavern.documents.get(String(ctx.args.itemId ?? ''));
+  if (!item?.parentId) return { error: 'That item is gone.' };
+  if (item.type === 'osr.container') return { error: 'A container can’t be split.' };
+  const quantity = Math.trunc(Number(item.data?.quantity) || 0);
+  const amount = Math.trunc(Number(ctx.args.amount) || 0);
+  if (quantity < 2) return { error: `There is only one ${item.name}.` };
+  if (amount < 1 || amount >= quantity) return { error: `Split off between 1 and ${quantity - 1}.` };
+  const holder = topHolder(item);
+  if (!holder || !maySpend(ctx, holder.id)) return { error: 'You can’t change what they carry.' };
+  const [copyId] = tavern.documents.copy([item.id], { into: item.parentId });
+  if (!copyId) return { error: 'The new stack couldn’t be made.' };
+  // The same coins or treasure, in two stacks: not news for the treasure log.
+  if (item.type === COIN_TYPE || item.type === 'osr.treasure') {
+    quietTreasure.set(copyId, [quantity, amount]);
+    quietTreasure.set(item.id, quantity - amount);
+  }
+  tavern.documents.update(copyId, [{ op: 'set', path: 'quantity', value: amount }]);
+  tavern.documents.update(item.id, [{ op: 'set', path: 'quantity', value: quantity - amount }]);
+  return { ok: true, id: copyId };
+});
+
 tavern.actions.register('share-coins', (ctx) => {
   const party = partyFrom(ctx);
   if (!party) return { error: 'Open this from a party.' };
@@ -4099,7 +4134,7 @@ const CAMP_OPS = {
       const gone = [];
       const tired = [];
       for (const n of nights.filter((x) => x.actor)) {
-        const have = carried(n.p).filter((i) => matchesRef(camping.exhaustion, i));
+        const have = exhaustionOn(n.p, camping);
         if (n.ok) gone.push(...have.map((i) => [i.id]));
         else if (have.length < camping.exhaustionMax) tired.push(n.p);
       }
@@ -4141,4 +4176,326 @@ tavern.actions.register('camp', (ctx) => {
   if (r.error) return r;
   saveCamp(party.id, r.camp);
   return { ok: true };
+});
+
+// ---- recovery (plan 012, roadmap G3; shared/activities.js) ----
+// The GM's rest somewhere safe, on the party sheet's Activities tab. `recover` with `op`:
+// - `rest`: the party rests `days` and wakes at `wake` (HH:MM): each person heals a night's rest a
+//   night, or with bedrest a full rest a day; the clock moves on to the wake-up time in one move.
+// - `keep` / `getup`: one person kept on bedrest while the clock goes on without the party resting.
+//   The store's `recovery` area (by party, then actor) holds `{ since, sinceText, day, days, healed }`;
+//   the clock.changed hook below heals them a full rest for each day the clock passes.
+// Exhaustion (Camping's ability, when one is set) comes off whoever rests.
+
+/** The copies of Camping's Exhaustion ability someone holds (two calls; none without one set). */
+function exhaustionOn(person, camping) {
+  return camping.exhaustion ? carried(person).filter((i) => matchesRef(camping.exhaustion, i)) : [];
+}
+/** Take every Exhaustion copy off these people: the ids of those who had some. */
+function clearExhaustion(people, camping) {
+  if (!camping.exhaustion) return new Set();
+  const gone = [];
+  const had = new Set();
+  for (const p of people) {
+    const have = exhaustionOn(p, camping);
+    if (have.length) { had.add(p.id); gone.push(...have.map((i) => [i.id])); }
+  }
+  if (gone.length) tavern.calls.many('documents.delete', gone);
+  return had;
+}
+
+const allBedrest = () => { const v = tavern.store.get('recovery'); return v && typeof v === 'object' ? v : {}; };
+function saveBedrest(partyId, list) {
+  const { [partyId]: _old, ...rest } = allBedrest();
+  tavern.store.set('recovery', Object.keys(list).length ? { ...rest, [partyId]: list } : rest);
+}
+/** The party's members and retainers (characters and creatures), as documents. One call. */
+function recoveryPeople(party) {
+  const ids = [...new Set([...(party.data.members ?? []), ...(party.data.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)])];
+  return ids.length ? tavern.documents.getMany(ids.slice(0, 100)).filter((d) => d && ACTOR_TYPES.has(d.type)) : [];
+}
+/** Roll the healing for each `[doc, { formula, fixed, rolls }]` in one call: the amount for each. */
+function rollHealing(plans) {
+  const formulas = plans.flatMap(([, h]) => h.rolls);
+  let totals = [];
+  if (formulas.length) { try { totals = tavern.rolls.evaluateMany(formulas).map((r) => Math.max(0, Math.trunc(r?.total ?? 0))); } catch { totals = []; } }
+  let i = 0;
+  return plans.map(([, h]) => h.rolls.reduce((n) => n + (totals[i++] ?? 0), h.fixed));
+}
+
+const RECOVER_OPS = {
+  rest(ctx, party, recovery, camping) {
+    const days = Math.trunc(Number(ctx.args.days));
+    if (!(days >= 1 && days <= REST_DAYS_MAX)) return { error: `Rest for 1 to ${REST_DAYS_MAX} days.` };
+    const wake = wakeOf(ctx.args.wake ?? recovery.wakeAt);
+    if (!wake) return { error: 'Wake at a time of day (07:00).' };
+    const bedrest = new Set(Array.isArray(ctx.args.bedrest) ? ctx.args.bedrest : []);
+    const held = new Set(tavern.clock.get()?.held ?? []);
+    const kept = allBedrest()[party.id] ?? {};
+    const docs = recoveryPeople(party);
+    const resting = docs.filter((d) => !held.has(d.id) && !kept[d.id]);
+    const plans = resting.map((d) => [d, restHealing(recovery, { bedrest: bedrest.has(d.id), days })]);
+    const amounts = rollHealing(plans);
+    const rows = plans.map(([d, h], i) => ({ d, h, bed: bedrest.has(d.id), healed: healedBy(d.data?.hp, amounts[i]) }));
+    const healing = rows.filter((r) => r.healed);
+    if (healing.length) tavern.documents.updateMany(healing.map((r) => ({ id: r.d.id, change: [{ op: 'inc', path: 'hp.value', by: r.healed }] })));
+    const rested = clearExhaustion(resting.map((d) => ({ id: d.id, name: d.name })), camping);
+    // Last, so everything above is saved whatever the clock's hooks do: the next wake-up time, then
+    // whole days to the last morning (F93).
+    let woke;
+    try { woke = tavern.clock.advance({ until: { hour: wake.hour, minute: wake.minute }, days: days - 1 }); } catch (e) { woke = null; tavern.chat.post(`The clock couldn't move on: ${e?.message ?? e}`); }
+    const left = docs.filter((d) => held.has(d.id) || kept[d.id]);
+    tavern.chat.card({
+      title: 'Recovery',
+      subtitle: `${party.name} · ${days} day${days === 1 ? '' : 's'} of rest${woke?.date?.text ? ` · woke ${woke.date.text}` : ''}`,
+      rows: [
+        ...rows.map((r) => {
+          const hp = r.d.data?.hp ?? {};
+          const full = (Number(hp.value) || 0) + r.healed >= (Number(hp.max) || 0);
+          return { label: r.d.name, value: `${r.bed ? 'Bedrest' : `${days} night${days === 1 ? '' : 's'}`}: ${r.healed ? `+${r.healed} HP` : 'no HP'}${full ? ' (full)' : ''}${rested.has(r.d.id) ? ', no longer exhausted' : ''}`, tone: r.healed ? 'success' : undefined };
+        }),
+        ...left.map((d) => ({ label: d.name, value: kept[d.id] ? 'Kept on bedrest (healed as the days pass)' : 'Held by the clock: none of this time', tone: 'warning' })),
+      ],
+    });
+    return { ok: true };
+  },
+  keep(ctx, party) {
+    const id = String(ctx.args.person ?? '');
+    const doc = recoveryPeople(party).find((d) => d.id === id);
+    if (!doc) return { error: 'Not one of the party.' };
+    const list = { ...(allBedrest()[party.id] ?? {}) };
+    if (list[id]) return { error: `${doc.name} is already on bedrest.` };
+    const now = tavern.clock.get();
+    list[id] = { since: now?.dayIndex ?? 0, sinceText: now?.date?.text ?? '', day: now?.dayIndex ?? 0, days: 0, healed: 0, name: doc.name };
+    saveBedrest(party.id, list);
+    return { ok: true };
+  },
+  getup(ctx, party) {
+    const id = String(ctx.args.person ?? '');
+    const list = { ...(allBedrest()[party.id] ?? {}) };
+    const e = list[id];
+    if (!e) return { error: 'Not on bedrest.' };
+    delete list[id];
+    saveBedrest(party.id, list);
+    tavern.chat.card({ title: 'Up from bedrest', subtitle: party.name, rows: [{ label: e.name ?? 'Someone', value: `${e.days} day${e.days === 1 ? '' : 's'}, +${e.healed} HP` }] });
+    return { ok: true };
+  },
+};
+
+tavern.actions.register('recover', (ctx) => {
+  if (ctx.user.role !== 'gm') return { error: 'Only the GM rests the party.' };
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  const hb = homebrew();
+  if (!hb.activities.recovery.enabled) return { error: 'Recovery is switched off (Home Brew ▸ Activities).' };
+  const op = RECOVER_OPS[ctx.args.op];
+  if (!op) return { error: 'No such step.' };
+  return op(ctx, party, hb.activities.recovery, hb.activities.camping);
+});
+
+// Those kept on bedrest heal a full rest for each day the clock passes (not for a party's own time
+// being loaded, nor for time the clock holds them through). Going back heals nothing.
+const BEDREST_ROLLS_MAX = 100;
+tavern.hooks.on('clock.changed', ({ partyId, reason, held }) => {
+  if (reason === 'party') return;
+  const all = allBedrest();
+  const keys = partyId ? (all[partyId] ? [partyId] : []) : Object.keys(all);
+  if (!keys.length) return;
+  const today = tavern.clock.get()?.dayIndex ?? 0;
+  const heldIds = new Set(Array.isArray(held) ? held : []);
+  const hb = homebrew();
+  const recovery = hb.activities.recovery;
+  const due = [];
+  const next = {};
+  let moved = false;
+  for (const k of keys) {
+    next[k] = { ...all[k] };
+    for (const [id, e] of Object.entries(all[k])) {
+      if (today === e.day) continue;
+      moved = true;
+      next[k][id] = { ...e, day: today };
+      if (today > e.day && !heldIds.has(id) && recovery.enabled) due.push({ k, id, n: Math.min(today - e.day, BEDREST_ROLLS_MAX), first: !e.days });
+    }
+  }
+  if (due.length) {
+    const docs = new Map(tavern.documents.getMany(due.map((x) => x.id).slice(0, 100)).filter(Boolean).map((d) => [d.id, d]));
+    const live = due.filter((x) => docs.has(x.id));
+    const amounts = rollHealing(live.map((x) => [docs.get(x.id), restHealing(recovery, { bedrest: true, days: x.n })]));
+    const changes = [];
+    live.forEach((x, i) => {
+      const d = docs.get(x.id);
+      const healed = healedBy(d.data?.hp, amounts[i]);
+      const e = next[x.k][x.id];
+      next[x.k][x.id] = { ...e, days: e.days + x.n, healed: e.healed + healed };
+      if (healed) changes.push({ id: d.id, change: [{ op: 'inc', path: 'hp.value', by: healed }] });
+    });
+    if (changes.length) tavern.documents.updateMany(changes);
+    const first = live.filter((x) => x.first).map((x) => ({ id: x.id, name: docs.get(x.id).name }));
+    if (first.length) clearExhaustion(first, hb.activities.camping);
+    for (const k of keys) {
+      const lines = live.filter((x) => x.k === k).map((x) => `${next[k][x.id].name ?? 'Someone'} ${next[k][x.id].days} days, +${next[k][x.id].healed} HP`);
+      if (lines.length) logToSession(`**Bedrest:** ${lines.join('; ')}.`, ['recovery'], k);
+    }
+  }
+  if (moved) tavern.store.set('recovery', { ...all, ...next });
+});
+
+// Leaving the party ends bedrest.
+tavern.hooks.on('document.updated', ({ doc }) => {
+  if (doc?.type !== 'core.party') return;
+  const list = allBedrest()[doc.id];
+  if (!list) return;
+  const ids = new Set([...(doc.data?.members ?? []), ...(doc.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)]);
+  const keep = Object.fromEntries(Object.entries(list).filter(([id]) => ids.has(id)));
+  if (Object.keys(keep).length !== Object.keys(list).length) saveBedrest(doc.id, keep);
+});
+
+// ---- retainers (plan 011, roadmap G2; shared/retainers.js) ----
+// A character or creature made a member's retainer (a party companion in the `retainer` role, however
+// it got there) gets the `retainer` add-on: the GM's button on its sheet, with Loyalty, a Loyalty check
+// and notes as the add-on's data, which core keeps from players. Leaving the party takes the button
+// off and keeps the data, so a retainer hired again comes back as they were. When Home Brew lets
+// players see loyalty, the bare score is copied to the actor's `flags.osr.loyalty` (null otherwise),
+// which players' party sheets and the retainer's sheet read. Every change goes through these rules.
+
+const retainerHb = () => homebrew().retainers;
+/** The add-on's data on a document as the rules see it (all of it), or null. */
+const retainerData = (doc) => doc?.flags?.osr?.addons?.[RETAINER_ADDON] ?? null;
+const retainerAttached = (doc) => (doc?.flags?.core?.addons ?? []).some((a) => a === RETAINER_ADDON || a === `osr.${RETAINER_ADDON}`);
+
+/**
+ * Bring the players' copy of the score in line: the score when they may see it, else null. One call
+ * at most. It rewrites `flags.osr` as `doc` has it, so it goes before any `addons.set` on the same
+ * document (which writes the add-on's own path), never after.
+ */
+function mirrorLoyalty(doc, data, visible) {
+  const want = visible && data ? loyaltyOf(data.loyalty) : null;
+  const osr = doc.flags?.osr ?? {};
+  if ((osr.loyalty ?? null) === want) return false;
+  tavern.documents.update(doc.id, { flags: { osr: { ...osr, loyalty: want } } });
+  return true;
+}
+
+/**
+ * Make an actor a retainer of `employerId`: attach the button and, the first time, set their Loyalty
+ * from the employer's CHA. Hired again, or moved to another member, they keep their score and notes.
+ * `docs` holds the documents already fetched. Three calls at most.
+ */
+function hireRetainer(actorId, employerId, docs, hb = retainerHb()) {
+  const doc = docs.get(actorId);
+  if (!doc || !ACTOR_TYPES.has(doc.type)) return false;
+  const old = retainerData(doc);
+  let data;
+  if (old) data = { ...retainerDataOf(old), employerId };
+  else {
+    const cha = docs.get(employerId)?.derived?.abilities?.cha;
+    data = { loyalty: startingLoyalty(cha ? { score: cha.effective, mod: cha.mod } : null, hb.start), notes: '', employerId };
+  }
+  let changed = mirrorLoyalty(doc, data, hb.visible);
+  if (!retainerAttached(doc)) { tavern.addons.attach(actorId, RETAINER_ADDON); changed = true; }
+  if (!old || old.employerId !== employerId) { tavern.addons.set(actorId, RETAINER_ADDON, data); changed = true; }
+  return changed;
+}
+
+/** No longer a retainer: the button goes, the players' copy of the score with it; the data stays. */
+function releaseRetainer(doc) {
+  if (!doc || !ACTOR_TYPES.has(doc.type)) return;
+  if (retainerAttached(doc)) tavern.addons.detach(doc.id, RETAINER_ADDON);
+  mirrorLoyalty(doc, null, false);
+}
+
+/** The documents for some ids, by id (one call). */
+const docsById = (ids) => new Map((ids.length ? tavern.documents.getMany([...new Set(ids)].slice(0, 100)) : []).filter(Boolean).map((d) => [d.id, d]));
+
+// However a retainer joins or leaves a party (the party sheet's drop, a member taken out with
+// theirs, core's own tools), the button follows.
+tavern.hooks.on('document.updated', ({ doc, previous }) => {
+  if (doc?.type !== 'core.party' || !previous) return;
+  const after = doc.data?.companions ?? [];
+  const { hired, released, moved } = retainerChanges(previous.data?.companions, after);
+  if (!hired.length && !released.length && !moved.length) return;
+  try {
+    const joining = [...hired, ...moved].slice(0, 12);
+    const employers = joining.map((id) => after.find((c) => c.role === 'retainer' && c.actorId === id)?.with ?? '');
+    const docs = docsById([...joining, ...employers.filter(Boolean), ...released.slice(0, 12)]);
+    const hb = retainerHb();
+    joining.forEach((id, i) => hireRetainer(id, employers[i], docs, hb));
+    for (const id of released.slice(0, 12)) releaseRetainer(docs.get(id));
+  } catch (e) { console.warn(`osr: couldn't update ${doc.name}'s retainers: ${e?.message ?? e}`); }
+});
+
+/**
+ * Every retainer of a party set up as above: those made retainers before the button existed get it,
+ * and the players' copies of the scores follow Home Brew. Run by the party sheet when a GM opens it.
+ */
+tavern.actions.register('retainer-sync', (ctx) => {
+  if (ctx.user?.role !== 'gm') return { changed: 0 };
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  const retainers = (party.data.companions ?? []).filter((c) => c.role === 'retainer' && c.actorId).slice(0, 15);
+  if (!retainers.length) return { changed: 0 };
+  const docs = docsById([...retainers.map((c) => c.actorId), ...retainers.map((c) => c.with).filter(Boolean)]);
+  const hb = retainerHb();
+  return { changed: retainers.filter((c) => hireRetainer(c.actorId, c.with ?? '', docs, hb)).length };
+});
+
+/** A GM changes a retainer's Loyalty or notes: from the Retainer panel or the party sheet. */
+tavern.actions.register('retainer-set', (ctx) => {
+  if (ctx.user?.role !== 'gm') return { error: "Only a GM changes a retainer's loyalty and notes." };
+  const id = String(ctx.args.actorId ?? '');
+  const doc = id ? tavern.documents.get(id) : null;
+  if (!doc || !ACTOR_TYPES.has(doc.type)) return { error: 'No such character or creature.' };
+  const data = retainerDataOf(retainerData(doc));
+  if (ctx.args.loyalty !== undefined) data.loyalty = loyaltyOf(ctx.args.loyalty);
+  if (typeof ctx.args.notes === 'string') data.notes = ctx.args.notes.slice(0, 20000);
+  mirrorLoyalty(doc, retainerAttached(doc) ? data : null, retainerHb().visible);
+  tavern.addons.set(id, RETAINER_ADDON, data);
+  return { data };
+});
+
+/**
+ * A Loyalty check (the Referee's call: danger, a hard order, ill treatment): 2d6, passed on Loyalty
+ * or less, with the GM's adjustment for the moment. Rolled privately unless players see loyalty.
+ * `actorId` for one retainer, or `actorIds` for several at once (the party sheet's Roll for all):
+ * a card each, the same adjustment for all.
+ */
+tavern.actions.register('loyalty-check', (ctx) => {
+  if (ctx.user?.role !== 'gm') return { error: 'The Referee calls for loyalty checks.' };
+  const ids = [...new Set((Array.isArray(ctx.args.actorIds) ? ctx.args.actorIds : [ctx.args.actorId]).map((v) => String(v ?? '')).filter(Boolean))].slice(0, 20);
+  const docs = ids.length > 1 ? docsById(ids) : new Map(ids.map((id) => [id, tavern.documents.get(id)]));
+  const found = ids.map((id) => docs.get(id)).filter((d) => d && ACTOR_TYPES.has(d.type));
+  if (!found.length) return { error: 'No such character or creature.' };
+  const adjust = Math.trunc(asNumber(ctx.args.adjust)) || 0;
+  const visible = retainerHb().visible;
+  const results = found.map((doc) => {
+    const { loyalty } = retainerDataOf(retainerData(doc));
+    const target = loyalty + adjust;
+    const r = tavern.rolls.roll('2d6', {
+      label: 'Loyalty',
+      card: { title: 'Loyalty check', subtitle: `${doc.name} · Loyalty ${loyalty}${adjust ? ` ${signed(adjust)}` : ''}`, rows: footerRows([`Passed on ${target} or less`]) },
+      ...(visible ? {} : { visibility: 'private' }),
+    });
+    const total = Number(r.roll?.total);
+    if (!Number.isFinite(total)) return { actorId: doc.id, messageId: r.messageId };
+    const ok = loyaltyPassed(total, loyalty, adjust);
+    tavern.chat.updateCard(r.messageId, { tone: ok ? 'success' : 'danger', rows: [{ label: `≤ ${target}`, value: ok ? 'Stays loyal' : 'Refuses or flees', tone: ok ? 'success' : 'danger' }] });
+    return { actorId: doc.id, name: doc.name, passed: ok, total };
+  });
+  return results.length === 1 && !Array.isArray(ctx.args.actorIds) ? results[0] : { results };
+});
+
+// Home Brew changed: players' copies of the scores follow "Players see loyalty", across the parties.
+tavern.hooks.on('store.changed', ({ paths }) => {
+  if (!(paths ?? []).some((p) => p === 'homebrew' || String(p).startsWith('homebrew.'))) return;
+  try {
+    const visible = retainerHb().visible;
+    const parties = tavern.documents.list({ type: 'core.party', data: true }) ?? [];
+    const ids = parties.flatMap((p) => (p.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)).slice(0, 40);
+    const docs = docsById(ids);
+    let writes = 0;
+    for (const d of docs.values()) {
+      if (writes >= 20) break;
+      if (mirrorLoyalty(d, retainerAttached(d) ? retainerData(d) : null, visible)) writes++;
+    }
+  } catch (e) { console.warn(`osr: couldn't update what players see of loyalty: ${e?.message ?? e}`); }
 });
