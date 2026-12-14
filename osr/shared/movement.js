@@ -53,8 +53,8 @@ export const SPEED_BONUS_KEYS = ['encounter', 'running', 'exploration', 'explore
 /**
  * Speeds with effects' bonuses added (`bonus`: `{ travelPoints: -2 }`), none below 0. Core applies
  * an effect to a whole derived value only (`derived.speeds`, not `derived.speeds.travelPoints`), so
- * prepare adds these itself. A forced march follows a changed Travel Points or miles (half as many
- * again), before its own bonus.
+ * prepare adds these itself. A Travel Points (or miles) bonus is added to the forced march too, after
+ * its half again: 2 TP, forced 3, Impeded (−2) gives 0 and 1, not 0 and 0. Then its own bonus.
  */
 export function withSpeedBonuses(speeds, bonus = {}) {
   const n = (k) => Number(bonus?.[k]) || 0;
@@ -62,7 +62,7 @@ export function withSpeedBonuses(speeds, bonus = {}) {
   const out = { ...speeds };
   for (const k of SPEED_BONUS_KEYS) if (k !== 'forcedMarch' && n(k)) out[k] = Math.max(0, (Number(out[k]) || 0) + n(k));
   const pace = out.rules === 'dolmenwood' ? 'travelPoints' : 'miles';
-  if (n(pace)) out.forcedMarch = Math.floor(out[pace] * 1.5);
+  if (n(pace)) out.forcedMarch = Math.max(0, (Number(speeds.forcedMarch) || 0) + n(pace));
   if (n('forcedMarch')) out.forcedMarch = Math.max(0, (Number(out.forcedMarch) || 0) + n('forcedMarch'));
   return out;
 }

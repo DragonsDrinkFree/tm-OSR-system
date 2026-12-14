@@ -436,6 +436,14 @@ const CONSOLE = document.body.hasAttribute('data-console');
     return s.rules === 'dolmenwood' ? `${s.travelPoints} TP` : `${s.miles} mi`;
   }
 
+  /** A member's own pace on a scale (exploring, or overland miles / Travel Points); null if unknown. */
+  function paceOf(scale, doc) {
+    const s = doc && doc.derived && doc.derived.speeds;
+    if (!s) return null;
+    const n = scale === 'exploration' ? s.exploration : s.rules === 'dolmenwood' ? s.travelPoints : s.miles;
+    return typeof n === 'number' ? n : null;
+  }
+
   /** A party mode's speed, in its scale's terms. */
   function modeSpeed(scale, m) {
     if (scale === 'exploration') return `${m.speed}' a turn`;
@@ -653,10 +661,15 @@ const CONSOLE = document.body.hasAttribute('data-console');
     for (const [scale, label] of [['overland', 'Overland'], ['exploration', 'Exploration']]) {
       // As the server works them out, the rules' party.modes hook included (TM F61).
       const modes = (movement[scale] && movement[scale].modes) || [];
-      if (!modes.length) rows.push([label, 'Not counted', '—', 'No one in the party has a speed here']);
+      // A member at 0 holds the party at 0, so core doesn't offer the way on foot (TM F102): say who.
+      // (Its forced march may still be offered: the penalty comes off after the half again.)
+      const paces = scale === 'exploration' ? ['walk'] : ['miles', 'travel-points'];
+      const stuck = modes.some((m) => paces.includes(m.id)) ? [] : ids.filter((id) => paceOf(scale, docs.get(id)) === 0);
+      if (stuck.length) rows.push([label, modes.length ? 'On foot (forced march only)' : 'On foot (can\'t go)', modeSpeed(scale, { speed: 0, id: docs.get(stuck[0])?.derived?.speeds?.rules === 'dolmenwood' ? 'travel-points' : 'miles' }), stuck.map(nameOf).join(', ')]);
+      else if (!modes.length) rows.push([label, 'Not counted', '—', 'No one in the party has a speed here']);
       // The way the party goes: overland, the first mounted way if it's Mounted; else the first offered.
       const goes = scale === 'overland' && isMounted() ? modes.find((m) => m.id.startsWith('mounted')) ?? modes[0] : modes[0];
-      modes.forEach((m, i) => rows.push([i ? '' : label, `${m.label}${m === goes ? ' (the party\'s)' : ''}`, modeSpeed(scale, m), limitingText(m)]));
+      modes.forEach((m, i) => rows.push([i || stuck.length ? '' : label, `${m.label}${m === goes ? ' (the party\'s)' : ''}`, modeSpeed(scale, m), limitingText(m)]));
     }
     rows.push(['Encounter', 'Members move one by one', '—', '—']);
     $('modes-body').replaceChildren(...rows.map(([a, b, c, d]) => el('tr', {}, cell(a), cell(b), cell(c, 'num'), cell(d))));

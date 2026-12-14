@@ -353,11 +353,13 @@ eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 
 {
   const dw = speedsOf({ base: 120 }, 'dolmenwood');
   eq('speed bonus: none leaves them', withSpeedBonuses(dw, {}), dw);
-  eq('speed bonus: TP −2, forced march follows', [withSpeedBonuses(dw, { travelPoints: -2 }).travelPoints, withSpeedBonuses(dw, { travelPoints: -2 }).forcedMarch], [6, 9]);
+  eq('speed bonus: TP −2, forced march follows', [withSpeedBonuses(dw, { travelPoints: -2 }).travelPoints, withSpeedBonuses(dw, { travelPoints: -2 }).forcedMarch], [6, 10]);
+  const slow = speedsOf({ base: 30 }, 'dolmenwood'); // 2 TP, forced 3
+  eq('speed bonus: TP to 0 leaves a forced march', [withSpeedBonuses(slow, { travelPoints: -2 }).travelPoints, withSpeedBonuses(slow, { travelPoints: -2 }).forcedMarch], [0, 1]);
   eq('speed bonus: never below 0', withSpeedBonuses(dw, { travelPoints: -50, encounter: -100 }).travelPoints + withSpeedBonuses(dw, { encounter: -100 }).encounter, 0);
-  eq('speed bonus: forced march\'s own after', withSpeedBonuses(dw, { travelPoints: -2, forcedMarch: 1 }).forcedMarch, 10);
+  eq('speed bonus: forced march\'s own after', withSpeedBonuses(dw, { travelPoints: -2, forcedMarch: 1 }).forcedMarch, 11);
   const bx = speedsOf({ base: 120 }, 'bx');
-  eq('speed bonus: B/X miles, forced march follows', [withSpeedBonuses(bx, { miles: -6 }).miles, withSpeedBonuses(bx, { miles: -6 }).forcedMarch], [18, 27]);
+  eq('speed bonus: B/X miles, forced march follows', [withSpeedBonuses(bx, { miles: -6 }).miles, withSpeedBonuses(bx, { miles: -6 }).forcedMarch], [18, 30]);
 }
 
 // ---- weather effects ----

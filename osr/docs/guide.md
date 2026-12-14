@@ -223,6 +223,10 @@ modes its rules give it: Miles per day under B/X, Travel Points under Dolmenwood
 (in miles or Travel Points) under both. Dolmenwood by Speed: 40 is 8 TP (forced 12), 30 is 6 (9),
 20 is 4 (6), 10 is 2 (3).
 
+**Effects on the overland pace.** An effect on Travel Points (or miles) changes the forced march by
+the same amount, after its half again: Impeded weather (−2 TP) takes 8 (12) to 6 (10), and 2 (3) to
+0 (1). A member at 0 holds the party at 0 on foot, but it can still force-march. Neither goes below 0.
+
 **A pace of its own overland.** A creature or vehicle can have its own pace a day, for one that can't
 keep its top speed all day. Dolmenwood's riding horses are Speed 80 in a chase but carry a party only
 8 Travel Points a day (a mounted party has Speed 40; a wagon party 30). The field on its sheet

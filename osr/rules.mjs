@@ -507,6 +507,11 @@ tavern.hooks.before('party.modes', (p) => {
     const worked = mountedSpeed(plan, MOUNTED_MODES[m.id], getDoc);
     return worked ? [{ ...m, ...worked }] : [];
   });
+  // On foot with no on-foot way left (a member slowed to 0, so core doesn't offer it, TM F102): the
+  // party can't go. Offer nothing, or the token's default would be a mounted way at the mounts' pace.
+  // Going Mounted brings the mounted ways back.
+  const walks = p.modes.some((m) => !(m.id in MOUNTED_MODES));
+  if (!partyMounted(p.party) && !walks && modes.length) return { ...p, modes: [] };
   return { ...p, modes };
 });
 const isMountedWay = (id) => String(id ?? '').startsWith('mounted');
