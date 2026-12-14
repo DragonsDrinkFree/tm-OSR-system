@@ -16,7 +16,7 @@ import {
 } from './shared/magic.js';
 import { carriedWeight, coinWeightOf, unitWeight } from './shared/containers.js';
 import { travelPlan, mountedSpeed, MOUNTED_MODES } from './shared/travel.js';
-import { speedsOf, meleePairs, engagedIds, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID } from './shared/movement.js';
+import { speedsOf, withSpeedBonuses, SPEED_BONUS_KEYS, meleePairs, engagedIds, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID } from './shared/movement.js';
 import { encumbranceOf } from './shared/encumbrance.js';
 import {
   routinesOf, usesOf as attackUsesOf, usesLabel as attackUsesLabel, useRows, refreshCreatureData, spellCasts, spellPeriodOf, SPELL_PERIODS,
@@ -45,6 +45,9 @@ import {
 } from './shared/activities.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
+
+/** Effects' bonuses to speeds (`bonuses.speeds.<key>`), by key. */
+const speedBonusesOf = (effects) => Object.fromEntries(SPEED_BONUS_KEYS.map((k) => [k, effectSources(effects, `bonuses.speeds.${k}`).reduce((n, r) => n + r.value, 0)]));
 
 /** Per-effect attributions for a bonus path (`bonuses.ac`), from the effects that apply. */
 function effectSources(effects, path) {
@@ -199,7 +202,7 @@ tavern.documents.prepare('osr.character', (doc) => {
   // rules (the tokens' modes read these).
   out.encumbrance = encumbranceOf(doc.id, held, d.movement?.base, hb);
   // In melee (Dolmenwood combat movement), its marker effect caps Encounter and Running.
-  out.speeds = meleeSpeeds(speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules, hb.exploredMultiplier), meleeMarkOf(doc.effects));
+  out.speeds = meleeSpeeds(withSpeedBonuses(speedsOf({ ...d.movement, base: out.encumbrance.base }, hb.movementRules, hb.exploredMultiplier), speedBonusesOf(doc.effects)), meleeMarkOf(doc.effects));
   out.melee = out.speeds.melee ?? '';
 
   // Treasure: its total worth (gp) and what is still owed as XP.
@@ -1949,7 +1952,7 @@ tavern.documents.prepare('osr.creature', (doc) => {
     level: Number(doc.data.level) || 0,
     ac: { value: Number(doc.data.ac) || 0 },
     saves: creatureSaves(doc.data.saves, creatureSaveRow(homebrew().creatureSaves, doc.data.level)),
-    speeds: meleeSpeeds(speedsOf(doc.data.movement, homebrew().movementRules, homebrew().exploredMultiplier), meleeMarkOf(doc.effects)),
+    speeds: meleeSpeeds(withSpeedBonuses(speedsOf(doc.data.movement, homebrew().movementRules, homebrew().exploredMultiplier), speedBonusesOf(doc.effects)), meleeMarkOf(doc.effects)),
     melee: meleeMarkOf(doc.effects) ?? '',
     carriedWeight: Math.round(carriedWeight(doc.id, held, coinWeightOf(homebrew())) * 100) / 100,
     nested: held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data })),
@@ -4453,6 +4456,13 @@ tavern.hooks.on('token.deleted', ({ mapId }) => { if (onActiveMap(mapId)) syncWe
 tavern.hooks.on('document.updated', ({ doc, previous }) => {
   if (doc?.type !== 'core.map') return;
   if (hasWeatherLayer(doc) !== hasWeatherLayer(previous) && onActiveMap(doc.id)) syncWeatherQuietly('layer');
+});
+// A party's members or retainers changed: those it now stands for on the map get the weather (or lose it).
+const weatherPartyKey = (p) => JSON.stringify([p?.data?.members ?? [], (p?.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)]);
+tavern.hooks.on('document.updated', ({ doc, previous }) => {
+  if (doc?.type !== 'core.party' || weatherPartyKey(doc) === weatherPartyKey(previous)) return;
+  const map = tavern.maps.active();
+  if (hasWeatherLayer(map) && (map.data?.tokens ?? []).some((t) => t?.actorId === doc.id)) syncWeatherQuietly('party changed');
 });
 tavern.hooks.on('store.changed', ({ paths }) => {
   if ((paths ?? []).some((p) => p === 'homebrew' || String(p).startsWith('homebrew.'))) syncWeatherQuietly('homebrew');

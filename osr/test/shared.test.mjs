@@ -12,7 +12,7 @@ import {
   formulaVars, resolveVars, cardSource, saveKey, creatureSaves, attackBonus, armorClassOf, saveNumberOf, reactionBand, moraleResult,
   usesMaxOf, usesMaxText, usesFormulaOk,
 } from '../shared/embeds.js';
-import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID, exploredMultiplierOf } from '../shared/movement.js';
+import { speedsOf, speedsLine, opposed, meleePairs, engagedIds, meleeAllowance, meleeEffect, meleeMarkOf, meleeSpeeds, MELEE_EFFECT_ID, exploredMultiplierOf, withSpeedBonuses } from '../shared/movement.js';
 import { RULESETS, rulesetOf, applyRuleset } from '../shared/rulesets.js';
 import { surpriseOf, surpriseByOf, rollKey, isSurprised, surprisedIds, everySideSurprised, distanceRoll, liveRecord, skipChanges } from '../shared/surprise.js';
 import { travelPlan, mountedSpeed, vehicleNeeds, vehicleKindOf } from '../shared/travel.js';
@@ -348,6 +348,17 @@ const giftSum = computeCasting({}, gift({ levelFrom: 'fixed', fixedLevel: 2, lev
 eq('ability: casting level and slots', [giftSum.castingLevel, giftSum.slotsMax.slice(0, 2)], [3, [2, 1]]);
 eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderType], [castingKey('ab', 'g'), 'ab', 'osr.ability']);
 eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
+
+// ---- speed bonuses (effects on data.bonuses.speeds.*) ----
+{
+  const dw = speedsOf({ base: 120 }, 'dolmenwood');
+  eq('speed bonus: none leaves them', withSpeedBonuses(dw, {}), dw);
+  eq('speed bonus: TP −2, forced march follows', [withSpeedBonuses(dw, { travelPoints: -2 }).travelPoints, withSpeedBonuses(dw, { travelPoints: -2 }).forcedMarch], [6, 9]);
+  eq('speed bonus: never below 0', withSpeedBonuses(dw, { travelPoints: -50, encounter: -100 }).travelPoints + withSpeedBonuses(dw, { encounter: -100 }).encounter, 0);
+  eq('speed bonus: forced march\'s own after', withSpeedBonuses(dw, { travelPoints: -2, forcedMarch: 1 }).forcedMarch, 10);
+  const bx = speedsOf({ base: 120 }, 'bx');
+  eq('speed bonus: B/X miles, forced march follows', [withSpeedBonuses(bx, { miles: -6 }).miles, withSpeedBonuses(bx, { miles: -6 }).forcedMarch], [18, 27]);
+}
 
 // ---- weather effects ----
 eq('weather: defaults', weatherOf(null), { enabled: true, effects: [{ tag: 'wet', effect: null }, { tag: 'impeded', effect: null }, { tag: 'poor-visibility', effect: null }] });

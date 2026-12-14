@@ -47,6 +47,26 @@ export function speedsOf(movement, rules, exploredX = 3) {
   return { rules: 'bx', speed: base, encounter: Math.floor(base / 3), running: base, exploration: base, explored: explored(base), miles, forcedMarch: Math.floor(miles * 1.5), travelPoints: 0 };
 }
 
+/** The speeds effects may change (`data.bonuses.speeds.<key>`, "Movement" in the effect editor). */
+export const SPEED_BONUS_KEYS = ['encounter', 'running', 'exploration', 'explored', 'miles', 'travelPoints', 'forcedMarch'];
+
+/**
+ * Speeds with effects' bonuses added (`bonus`: `{ travelPoints: -2 }`), none below 0. Core applies
+ * an effect to a whole derived value only (`derived.speeds`, not `derived.speeds.travelPoints`), so
+ * prepare adds these itself. A forced march follows a changed Travel Points or miles (half as many
+ * again), before its own bonus.
+ */
+export function withSpeedBonuses(speeds, bonus = {}) {
+  const n = (k) => Number(bonus?.[k]) || 0;
+  if (!SPEED_BONUS_KEYS.some((k) => n(k))) return speeds;
+  const out = { ...speeds };
+  for (const k of SPEED_BONUS_KEYS) if (k !== 'forcedMarch' && n(k)) out[k] = Math.max(0, (Number(out[k]) || 0) + n(k));
+  const pace = out.rules === 'dolmenwood' ? 'travelPoints' : 'miles';
+  if (n(pace)) out.forcedMarch = Math.floor(out[pace] * 1.5);
+  if (n('forcedMarch')) out.forcedMarch = Math.max(0, (Number(out.forcedMarch) || 0) + n('forcedMarch'));
+  return out;
+}
+
 /** One line for a sheet: "40' a round (running 120') · 120' a turn · 24 miles a day". */
 export function speedsLine(s) {
   const overland = s.rules === 'dolmenwood' ? `${s.travelPoints} Travel Points a day (forced march ${s.forcedMarch})` : `${s.miles} miles a day (forced march ${s.forcedMarch})`;

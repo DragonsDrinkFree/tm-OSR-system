@@ -1346,6 +1346,62 @@
                   ]
                 }
               ]
+            },
+            {
+              "key": "speeds",
+              "type": "group",
+              "label": "Speeds",
+              "fields": [
+                {
+                  "key": "encounter",
+                  "type": "number",
+                  "label": "Encounter speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "running",
+                  "type": "number",
+                  "label": "Running speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "exploration",
+                  "type": "number",
+                  "label": "Exploration speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "explored",
+                  "type": "number",
+                  "label": "Previously explored",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "miles",
+                  "type": "number",
+                  "label": "Miles per day",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "travelPoints",
+                  "type": "number",
+                  "label": "Travel Points",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "forcedMarch",
+                  "type": "number",
+                  "label": "Forced march",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
             }
           ]
         },
@@ -1697,32 +1753,32 @@
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.encounter",
+          "key": "data.bonuses.speeds.encounter",
           "label": "Encounter speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.running",
+          "key": "data.bonuses.speeds.running",
           "label": "Running speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.exploration",
+          "key": "data.bonuses.speeds.exploration",
           "label": "Exploration speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.miles",
+          "key": "data.bonuses.speeds.miles",
           "label": "Miles per day",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.forcedMarch",
+          "key": "data.bonuses.speeds.forcedMarch",
           "label": "Forced march",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.travelPoints",
+          "key": "data.bonuses.speeds.travelPoints",
           "label": "Travel Points",
           "group": "Movement"
         }
@@ -2187,6 +2243,69 @@
           "hint": "Base movement: feet per exploration turn (B/X; Dolmenwood Speed x3). Each scale's speed is worked from it by Home Brew's movement rules"
         },
         {
+          "key": "bonuses",
+          "type": "group",
+          "label": "Bonuses",
+          "fields": [
+            {
+              "key": "speeds",
+              "type": "group",
+              "label": "Speeds",
+              "fields": [
+                {
+                  "key": "encounter",
+                  "type": "number",
+                  "label": "Encounter speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "running",
+                  "type": "number",
+                  "label": "Running speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "exploration",
+                  "type": "number",
+                  "label": "Exploration speed",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "explored",
+                  "type": "number",
+                  "label": "Previously explored",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "miles",
+                  "type": "number",
+                  "label": "Miles per day",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "travelPoints",
+                  "type": "number",
+                  "label": "Travel Points",
+                  "integer": true,
+                  "default": 0
+                },
+                {
+                  "key": "forcedMarch",
+                  "type": "number",
+                  "label": "Forced march",
+                  "integer": true,
+                  "default": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
           "key": "notes",
           "type": "markdown",
           "label": "Notes"
@@ -2493,32 +2612,32 @@
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.encounter",
+          "key": "data.bonuses.speeds.encounter",
           "label": "Encounter speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.running",
+          "key": "data.bonuses.speeds.running",
           "label": "Running speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.exploration",
+          "key": "data.bonuses.speeds.exploration",
           "label": "Exploration speed",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.miles",
+          "key": "data.bonuses.speeds.miles",
           "label": "Miles per day",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.forcedMarch",
+          "key": "data.bonuses.speeds.forcedMarch",
           "label": "Forced march",
           "group": "Movement"
         },
         {
-          "key": "derived.speeds.travelPoints",
+          "key": "data.bonuses.speeds.travelPoints",
           "label": "Travel Points",
           "group": "Movement"
         }
