@@ -936,8 +936,11 @@ function effectsTab() {
   const toggleRow = (t) => `<li class="effect-row effect-toggle-row${t.available ? '' : ' is-waiting'}" data-effect-id="${esc(t.effectId)}" data-parent-id="${esc(t.documentId)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(t.name)}</span>
     <span class="effect-source">${esc(t.documentName)}</span><span class="effect-duration">${esc(t.on ? 'On' : t.available ? 'Off' : (t.why ?? 'Off'))}</span>
     <span class="effect-controls">${toggleSwitch(t)}${ed() ? editOn(t.documentName) : ''}</span></li>`;
-  const toggles = S.toggles.length ? `<div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Switchable</h3></div>
-    <ul class="effects-list">${S.toggles.map(toggleRow).join('')}</ul></div>` : '';
+  // Not those on a class's or ancestry's ability templates: the granted copy's is the character's.
+  const granters = new Set(allItems().filter((i) => i.type === 'osr.class' || i.type === 'osr.ancestry').map((i) => i.id));
+  const shown = S.toggles.filter((t) => !granters.has(itemById(t.documentId)?.parentId));
+  const toggles = shown.length ? `<div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Switchable</h3></div>
+    <ul class="effects-list">${shown.map(toggleRow).join('')}</ul></div>` : '';
   return tab('effects', `<div class="effects-manager">${activeSection(S.doc, opts, "An item's effects apply while its holder has it equipped or carried, as each says. Editing one here changes the item.")}${toggles}${inactiveSection(S.doc, opts)}</div>`);
 }
 

@@ -468,11 +468,19 @@ tavern.hooks.before('currency.mint', (p) => (p.kind === COIN_KIND ? { ...p, data
 tavern.hooks.before('currency.stacks', (p) => (p.stack?.data?.state === 'dropped' ? { ...p, merge: false } : p));
 // Gear is equipped while Readied (the manifest's `equipped: { field: "state", values: ["readied"] }`)
 // and carried while held. A Dropped item is still on the sheet but in nobody's hands, so it gives
-// nothing, not even what applies while carried. No host calls: core runs this whenever effects are read.
+// nothing, not even what applies while carried; nor does anything inside it (a ring in a dropped
+// sack). And core passes effects on through the items holding an item (TM ADR 0186), so the
+// ability templates a class or ancestry holds would apply beside the copies the character was
+// granted of them (and before their level): what comes through a class or ancestry is left out.
+// No host calls: core runs this whenever effects are read.
+const NO_EFFECTS_THROUGH = new Set(['osr.class', 'osr.ancestry']);
 tavern.hooks.before('effects.apply', (p) => {
-  const dropped = new Set((p.held ?? []).filter((i) => i?.data?.state === 'dropped').map((i) => i.id));
-  if (!dropped.size) return p;
-  return { ...p, effects: (p.effects ?? []).filter((e) => !(e?.source?.kind === 'item' && dropped.has(e.source.id))) };
+  const blocked = new Set((p.held ?? []).filter((i) => i?.data?.state === 'dropped').map((i) => i.id));
+  const closed = new Set((p.held ?? []).filter((i) => NO_EFFECTS_THROUGH.has(i?.type)).map((i) => i.id));
+  if (!blocked.size && !closed.size) return p;
+  const out = (e) => e?.source?.kind === 'item'
+    && (blocked.has(e.source.id) || (e.source.via ?? []).some((h) => blocked.has(h.id) || closed.has(h.id)));
+  return { ...p, effects: (p.effects ?? []).filter((e) => !out(e)) };
 });
 
 tavern.hooks.before('token.create', (p) => {
@@ -1150,8 +1158,8 @@ tavern.actions.register('distribute', (ctx) => {
 
 // ---- abilities a class or ancestry grants, by level ----
 // A Class or Ancestry holds its abilities as templates, each with the level that grants it
-// (`grantLevel`). On a character the class keeps its templates (nested, so their effects don't
-// apply), and each one reached is copied onto the character beside it: marked `grantedBy` the
+// (`grantLevel`). On a character the class keeps its templates (their effects are left out
+// by the `effects.apply` hook above), and each one reached is copied onto the character beside it: marked `grantedBy` the
 // class and `grantedFrom` the template. A class's level counts for its abilities; for an
 // ancestry's, the character's level (their highest active class; a creature's own level).
 // Copies come and go as the level does, and go with their template or their class.
