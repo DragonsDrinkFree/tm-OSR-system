@@ -312,7 +312,7 @@ document.addEventListener('click', (e) => {
   if (!t) return;
   if (t.dataset.action?.startsWith('wx') && isGM) {
     e.preventDefault();
-    weatherAction(hb, t.dataset.action, t).then((changed) => { if (changed) save(true); });
+    weatherAction(hb, t.dataset.action, t, e).then((changed) => { if (changed) save(true); });
     return;
   }
   if (t.dataset.action?.startsWith('act') && isGM) {

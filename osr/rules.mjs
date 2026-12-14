@@ -4353,46 +4353,42 @@ tavern.hooks.on('document.updated', ({ doc }) => {
 
 // ---- weather effects (plan 013, roadmap G7; shared/weather.js) ----
 // When the active map has OSR's Weather effects layer, everyone with a token on it gets the effects
-// Home Brew ▸ Weather links to today's weather tags, as one own effect a tag ("Weather: Soaked").
+// Home Brew ▸ Weather keeps for today's weather tags, as one own effect a tag ("Weather: Soaked").
 // `syncWeather` works out who should have what and changes only what differs; the store's
 // `weatherEffects` area remembers what it put on whom (`{ applied: { [actorId]: { [effectId]: sig } } }`).
-// About ten calls a run, so it can run inside the hooks that call it.
+// The hook works out the changes (about eight calls); a job makes them, an actor a run.
 
 const weatherState = () => { const v = tavern.store.get('weatherEffects'); return v && typeof v === 'object' ? v : {}; };
 
-/** The effects each linked ability gives, for today's tags. */
-function weatherEffectsToday(w, tags, text) {
-  const rows = w.effects.filter((r) => r.ability && tags.includes(r.tag));
-  if (!rows.length) return [];
-  const own = new Map();
-  const local = rows.filter((r) => !archiveLink(r.ability.ref));
-  // A campaign ability's own effects (those it passes to whoever holds it).
-  for (const r of local) { try { own.set(r.ability.ref, tavern.effects.list(r.ability.ref, { own: true }) ?? []); } catch { own.set(r.ability.ref, []); } }
-  const archived = rows.filter((r) => archiveLink(r.ability.ref));
-  if (archived.length) {
-    let entries = [];
-    try { entries = tavern.archives.getMany(archived.map((r) => archiveLink(r.ability.ref))); } catch { entries = []; }
-    archived.forEach((r, i) => own.set(r.ability.ref, entries[i]?.ownEffects ?? entries[i]?.effects ?? []));
-  }
-  return rows.map((r) => weatherEffect(r.tag, { name: r.ability.name, effects: own.get(r.ability.ref) }, text)).filter(Boolean);
-}
+/** The kept effects for today's tags. */
+const weatherEffectsToday = (w, tags, text) =>
+  w.effects.filter((r) => r.effect && tags.includes(r.tag)).map((r) => weatherEffect(r.tag, r.effect, text)).filter(Boolean);
 
-/** The actors with a token on a map: a party's token stands for its members and retainers. */
+/**
+ * The actors with a token on a map: a party's token stands for its members and retainers. Read with
+ * `documents.list`, which gives ids and types without preparing anyone (a `getMany` would prepare
+ * each actor inside this run, and a run has 50 ms).
+ */
 function actorsOnMap(map) {
-  const ids = [...new Set((map?.data?.tokens ?? []).map((t) => t?.actorId).filter(Boolean))].slice(0, 100);
-  if (!ids.length) return [];
-  const docs = tavern.documents.getMany(ids).filter(Boolean);
-  const out = new Set(docs.filter((d) => ACTOR_TYPES.has(d.type)).map((d) => d.id));
-  const inParties = docs.filter((d) => d.type === 'core.party').flatMap((p) => [
-    ...(p.data?.members ?? []), ...(p.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId),
-  ]).filter((id) => !out.has(id));
-  if (inParties.length) {
-    for (const d of tavern.documents.getMany([...new Set(inParties)].slice(0, 100))) if (d && ACTOR_TYPES.has(d.type)) out.add(d.id);
+  const onMap = new Set((map?.data?.tokens ?? []).map((t) => t?.actorId).filter(Boolean));
+  if (!onMap.size) return [];
+  const actors = new Set();
+  for (const type of ACTOR_TYPES) for (const d of tavern.documents.list({ type })) actors.add(d.id);
+  const out = new Set([...onMap].filter((id) => actors.has(id)));
+  for (const p of tavern.documents.list({ type: 'core.party', data: true })) {
+    if (!onMap.has(p.id)) continue;
+    for (const id of [...(p.data?.members ?? []), ...(p.data?.companions ?? []).filter((c) => c.role === 'retainer').map((c) => c.actorId)]) {
+      if (actors.has(id)) out.add(id);
+    }
   }
-  return [...out];
+  return [...out].slice(0, 200);
 }
 
-function syncWeather() {
+// Putting effects on or taking them off sends each actor out prepared again, inside the run that
+// changed it, so the changes go to a job: an actor a run, each with its own time (`job.batch`).
+const WEATHER_JOB = 'weather-effects';
+
+function syncWeather(why = '') {
   const w = homebrew().weather;
   const map = tavern.maps.active();
   const on = w.enabled && hasWeatherLayer(map);
@@ -4406,33 +4402,60 @@ function syncWeather() {
   }
   const state = weatherState();
   const { add, remove, applied } = weatherDiff(state.applied ?? {}, actors, effects);
+  // TEMP (2026-12-13): what each sync saw and decided, in the package log, while weather is tried.
+  console.info(`weather sync (${why}): map ${map?.id ?? 'none'}, layer ${hasWeatherLayer(map)}, tags [${(tavern.weather.get()?.weather?.tags ?? []).join(', ')}], effects ${effects.map((e) => e.id).join(', ') || 'none'}, actors ${actors.length}, +${add.length} −${remove.length}`);
   if (!add.length && !remove.length) return;
-  // One call each; one that fails (an actor deleted since) is tried alone so the rest still go.
-  const many = (name, list) => {
-    if (!list.length) return;
-    try { tavern.calls.many(name, list); } catch { for (const args of list) { try { tavern.calls.many(name, [args]); } catch { /* gone */ } } }
-  };
-  many('effects.remove', remove);
-  many('effects.add', add);
+  // By actor: the effect ids to take off and to put on (the effects themselves once, by id).
+  const plan = {};
+  const byId = {};
+  for (const [actor, effectId] of remove) (plan[actor] ??= { remove: [], add: [] }).remove.push(effectId);
+  for (const [actor, e] of add) { (plan[actor] ??= { remove: [], add: [] }).add.push(e.id); byId[e.id] = e; }
+  // Started first: if core refuses the job (ten already running), nothing is counted as done.
+  tavern.jobs.start(WEATHER_JOB, Object.keys(plan), { batch: 1, data: { plan, effects: byId } });
   tavern.store.set('weatherEffects', { ...state, applied });
 }
-const syncWeatherQuietly = () => { try { syncWeather(); } catch (e) { tavern.chat.post?.(`Weather effects couldn't be updated: ${e?.message ?? e}`); } };
+tavern.hooks.on('job.batch', (e) => {
+  if (e.name !== WEATHER_JOB) return;
+  const failed = [];
+  for (const actor of e.items) {
+    const p = e.data?.plan?.[actor];
+    if (!p) continue;
+    for (const id of p.remove) { try { tavern.effects.remove(actor, id); } catch (err) { console.warn(`weather: couldn't take ${id} off ${actor}: ${err?.message ?? err}`); } }
+    for (const id of p.add) {
+      const effect = e.data.effects?.[id];
+      try { if (effect) tavern.effects.add(actor, effect); } catch (err) { console.warn(`weather: couldn't put ${id} on ${actor}: ${err?.message ?? err}`); failed.push([actor, id]); }
+    }
+  }
+  // One that didn't go on isn't counted as on, so the next sync tries again.
+  if (failed.length) {
+    const state = weatherState();
+    const applied = { ...(state.applied ?? {}) };
+    for (const [actor, id] of failed) {
+      if (!applied[actor]) continue;
+      const { [id]: _gone, ...rest } = applied[actor];
+      if (Object.keys(rest).length) applied[actor] = rest; else delete applied[actor];
+    }
+    tavern.store.set('weatherEffects', { ...state, applied });
+  }
+});
+const syncWeatherQuietly = (why) => { try { syncWeather(why); } catch (e) { console.error(`weather sync (${why}) failed: ${e?.message ?? e}`); tavern.chat.post?.(`Weather effects couldn't be updated: ${e?.message ?? e}`); } };
 const onActiveMap = (mapId) => !!mapId && tavern.maps.active()?.id === mapId;
 
-tavern.hooks.on('weather.changed', ({ today }) => { if (today) syncWeatherQuietly(); });
+// Any day's weather: today's is read afresh, so another day's change simply changes nothing.
+tavern.hooks.on('weather.changed', ({ day, today, reason }) => syncWeatherQuietly(`weather.changed ${reason} day ${day}${today ? ' (today)' : ''}`));
 tavern.hooks.on('clock.changed', ({ crossed, reason }) => {
-  if (reason !== 'party' && (crossed ?? []).some((c) => c.unit === 'day' && c.count > 0)) syncWeatherQuietly();
+  if (reason !== 'party' && (crossed ?? []).some((c) => c.unit === 'day' && c.count > 0)) syncWeatherQuietly('clock.changed');
 });
-tavern.hooks.on('map.activated', () => syncWeatherQuietly());
-tavern.hooks.on('token.created', ({ mapId }) => { if (onActiveMap(mapId)) syncWeatherQuietly(); });
-tavern.hooks.on('token.deleted', ({ mapId }) => { if (onActiveMap(mapId)) syncWeatherQuietly(); });
+tavern.hooks.on('map.activated', () => syncWeatherQuietly('map.activated'));
+tavern.hooks.on('token.created', ({ mapId }) => { if (onActiveMap(mapId)) syncWeatherQuietly('token.created'); });
+tavern.hooks.on('token.deleted', ({ mapId }) => { if (onActiveMap(mapId)) syncWeatherQuietly('token.deleted'); });
 // The Weather effects layer added to or taken off a map (the active one, or the next to be).
 tavern.hooks.on('document.updated', ({ doc, previous }) => {
   if (doc?.type !== 'core.map') return;
-  if (hasWeatherLayer(doc) !== hasWeatherLayer(previous) && onActiveMap(doc.id)) syncWeatherQuietly();
+  if (hasWeatherLayer(doc) !== hasWeatherLayer(previous) && onActiveMap(doc.id)) syncWeatherQuietly('layer');
 });
 tavern.hooks.on('store.changed', ({ paths }) => {
-  if ((paths ?? []).some((p) => p === 'homebrew' || String(p).startsWith('homebrew.'))) syncWeatherQuietly();
+  if ((paths ?? []).some((p) => p === 'homebrew' || String(p).startsWith('homebrew.'))) syncWeatherQuietly('homebrew');
 });
 
 // ---- retainers (plan 011, roadmap G2; shared/retainers.js) ----

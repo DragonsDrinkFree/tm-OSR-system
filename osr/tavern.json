@@ -992,7 +992,10 @@
       "id": "retainer",
       "label": "Retainer",
       "glyph": "⚜",
-      "types": ["osr.character", "osr.creature"],
+      "types": [
+        "osr.character",
+        "osr.creature"
+      ],
       "attach": "onDemand",
       "open": "flyaway",
       "who": "gm",
@@ -1687,6 +1690,41 @@
           "key": "data.bonuses.saves.spell.optional",
           "label": "Spell save (optional)",
           "group": "Saves"
+        },
+        {
+          "key": "data.movement.base",
+          "label": "Movement rate",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.encounter",
+          "label": "Encounter speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.running",
+          "label": "Running speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.exploration",
+          "label": "Exploration speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.miles",
+          "label": "Miles per day",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.forcedMarch",
+          "label": "Forced march",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.travelPoints",
+          "label": "Travel Points",
+          "group": "Movement"
         }
       ]
     },
@@ -2452,6 +2490,36 @@
         {
           "key": "data.movement.base",
           "label": "Movement rate",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.encounter",
+          "label": "Encounter speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.running",
+          "label": "Running speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.exploration",
+          "label": "Exploration speed",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.miles",
+          "label": "Miles per day",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.forcedMarch",
+          "label": "Forced march",
+          "group": "Movement"
+        },
+        {
+          "key": "derived.speeds.travelPoints",
+          "label": "Travel Points",
           "group": "Movement"
         }
       ]

@@ -350,13 +350,16 @@ eq('ability: keyed by holder', [giftSum.key, giftSum.holderId, giftSum.holderTyp
 eq('entry: rows kept in range', [castingEntry({}).rows, castingEntry({ rows: 99 }).rows, castingEntry({ levelFrom: 'nope' }).levelFrom], [1, 40, 'character']);
 
 // ---- weather effects ----
-eq('weather: defaults', weatherOf(null), { enabled: true, effects: [{ tag: 'wet', ability: null }, { tag: 'impeded', ability: null }, { tag: 'poor-visibility', ability: null }] });
-eq('weather: tags cleaned, first kept', weatherOf({ effects: [{ tag: ' Poor Visibility ' }, { tag: 'poor-visibility', ability: { ref: 'x', name: 'X' } }, { tag: '' }] }).effects, [{ tag: 'poor-visibility', ability: null }]);
+eq('weather: defaults', weatherOf(null), { enabled: true, effects: [{ tag: 'wet', effect: null }, { tag: 'impeded', effect: null }, { tag: 'poor-visibility', effect: null }] });
+eq('weather: tags cleaned, first kept', weatherOf({ effects: [{ tag: ' Poor Visibility ' }, { tag: 'poor-visibility', effect: { name: 'X', changes: [] } }, { tag: '' }] }).effects, [{ tag: 'poor-visibility', effect: null }]);
+eq('weather: a kept effect stays', weatherOf({ effects: [{ tag: 'wet', effect: { id: 'e1', name: 'Soaked', changes: [{ path: 'a', mode: 'add', value: -1 }, null] } }] }).effects[0].effect, { id: 'e1', name: 'Soaked', changes: [{ path: 'a', mode: 'add', value: -1 }] });
+eq('weather: a list is no effect', weatherOf({ effects: [{ tag: 'wet', effect: [] }] }).effects[0].effect, null);
 eq('weather: in homebrew', homebrewOf(null).weather.effects.length, 3);
 eq('weather: layer', [hasWeatherLayer({ data: { layers: [{ type: 'core.terrain' }, { type: 'osr.weather' }] } }), hasWeatherLayer({ data: { layers: [] } }), hasWeatherLayer(null)], [true, false, false]);
-const soaked = weatherEffect('wet', { name: 'Soaked', effects: [{ changes: [{ path: 'a', mode: 'add', value: -1 }] }, { disabled: true, changes: [{ path: 'b' }] }] }, 'Rain');
-eq('weather: effect from an ability', [soaked.id, soaked.name, soaked.changes.length, soaked.description], ['osr-weather-wet', 'Weather: Soaked', 1, "Today's weather: Rain."]);
-eq('weather: an ability that changes nothing', weatherEffect('wet', { name: 'Nothing', effects: [] }), null);
+const soaked = weatherEffect('wet', { id: 'e1', name: 'Weather: Soaked', icon: '💧', changes: [{ path: 'a', mode: 'add', value: -1 }] }, 'Rain');
+eq('weather: the kept effect, under the tag\'s id', [soaked.id, soaked.name, soaked.icon, soaked.changes.length, soaked.description], ['osr-weather-wet', 'Weather: Soaked', '💧', 1, "Today's weather: Rain."]);
+eq('weather: the GM\'s description kept, a missing name made', [weatherEffect('poor-visibility', { description: 'Fog.', changes: [{ path: 'a' }] }).name, weatherEffect('wet', { description: 'Fog.', changes: [{ path: 'a' }] }).description], ['Weather: Poor visibility', 'Fog.']);
+eq('weather: an effect that changes nothing, or is off', [weatherEffect('wet', { name: 'Nothing', changes: [] }), weatherEffect('wet', { disabled: true, changes: [{ path: 'a' }] }), weatherEffect('wet', null)], [null, null, null]);
 const wd1 = weatherDiff({}, ['a', 'b'], [soaked]);
 eq('weather diff: first time adds', [wd1.add.map(([a, e]) => `${a}:${e.id}`), wd1.remove], [['a:osr-weather-wet', 'b:osr-weather-wet'], []]);
 const wd2 = weatherDiff(wd1.applied, ['a', 'b'], [soaked]);
