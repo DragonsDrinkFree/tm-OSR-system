@@ -20,7 +20,7 @@ import { readTableInfo } from './table-info.js';
 
 const S = {
   viewer: null, isGM: false, tab: 'build', hb: homebrewOf(null), stored: {}, config: builderConfigOf(null), drafts: {},
-  archives: [], members: [], loadingLists: false, shut: {},
+  archives: [], archivesLoaded: false, members: [], loadingLists: false, shut: {},
   method: null, pick: null, assignment: null, name: '', prime: null, // prime: the % being typed, not yet set
   // Starting choices: tables read for the page (by ref), the player's picks before keeping them,
   // and (GM) the tables to choose from, the recipe being edited and options' own recipes.
@@ -327,6 +327,8 @@ function settingsView() {
     : '<p class="hint">Home Brew ▸ Characters has none.</p>';
   const archiveRows = S.archives.length ? S.archives.map((a) => `<label class="bld-check"><input type="checkbox" data-archive="${esc(a.id)}"${c.archives.includes(a.id) ? ' checked' : ''} /><b>${esc(a.name)}</b><span class="hint">${a.source === 'campaign' ? 'campaign' : esc(a.source.replace(/^package:/, ''))} · ${a.count} entries</span></label>${shutWarning(a.id)}`).join('')
     : '<p class="hint">No archives.</p>';
+  // Linked ids the campaign no longer has (deleted, or replaced by a new import): shown so they can be unlinked.
+  const missingRows = missingArchives().map((id) => `<label class="bld-check"><input type="checkbox" data-archive="${esc(id)}" checked /><b>Missing archive</b><span class="hint">${esc(id)} · deleted or replaced; uncheck to unlink</span></label>`).join('');
   const optionRows = (type) => {
     const list = Object.entries(c.options).filter(([, o]) => o.type === type && c.archives.includes(o.archive)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
     if (!list.length) return `<p class="hint">None in the linked archives.</p>`;
@@ -347,7 +349,7 @@ function settingsView() {
   }).join('') : '<tr><td colspan="7"><p class="hint">No players.</p></td></tr>';
   return `<div class="bld-settings">
     <section class="bld-panel"><h3>Ways to roll</h3><p class="hint">Switch on the ways players may roll ability scores now. Home Brew ▸ Characters lists them.</p>${methodRows}</section>
-    <section class="bld-panel"><h3>Archives</h3><p class="hint">Where classes and ancestries come from. The builder offers players only the ones you tick below. Players need to be able to browse a linked archive (its <b>Permissions…</b> in the Archives list) for the chosen class and ancestry to come onto their new character.</p>${archiveRows}
+    <section class="bld-panel"><h3>Archives</h3><p class="hint">Where classes and ancestries come from. The builder offers players only the ones you tick below. Players need to be able to browse a linked archive (its <b>Permissions…</b> in the Archives list) for the chosen class and ancestry to come onto their new character.</p>${archiveRows}${missingRows}
       <p class="bld-actions"><button type="button" data-action="refreshLists"${S.loadingLists ? ' disabled' : ''}>${S.loadingLists ? 'Reading the archives…' : '↻ Read the archives and permissions again'}</button></p></section>
     <section class="bld-panel bld-two"><div><h3>Ancestries offered</h3>${optionRows('osr.ancestry')}</div><div><h3>Classes offered</h3>${optionRows('osr.class')}</div></section>
     ${recipePanel()}
@@ -367,11 +369,20 @@ function shutWarning(archive) {
   if (!shut?.length) return '';
   return `<p class="bld-warn">⚠ ${esc(names(shut))} can't browse this archive, so can't take its classes or ancestries. Open it to them with <b>Permissions…</b> in the Archives list (Observer or more).</p>`;
 }
-/** A line for the top of the GM's view when any linked archive is shut to a player. */
+/** Linked archive ids the campaign no longer has (known only once the archive list has loaded). */
+function missingArchives() {
+  if (!S.archivesLoaded) return [];
+  return S.config.archives.filter((id) => !S.archives.some((a) => a.id === id));
+}
+/** A line for the top of the GM's view when any linked archive is shut to a player, or gone. */
 function shutBanner() {
-  const archives = S.config.archives.filter((a) => S.shut[a]?.length);
-  if (!S.isGM || !archives.length) return '';
-  return `<p class="bld-warn">⚠ Some players can't browse ${esc(names(archives.map(archiveName)))}, so can't take ${archives.length > 1 ? 'their' : 'its'} classes and ancestries.${S.tab === 'settings' ? '' : ' See <a data-action="tab" data-tab="settings">Settings</a>.'}</p>`;
+  if (!S.isGM) return '';
+  const missing = missingArchives();
+  const archives = S.config.archives.filter((a) => S.shut[a]?.length && !missing.includes(a));
+  const see = S.tab === 'settings' ? '' : ' See <a data-action="tab" data-tab="settings">Settings</a>.';
+  const gone = missing.length ? `<p class="bld-warn">⚠ ${missing.length > 1 ? `${missing.length} linked archives no longer exist` : 'A linked archive no longer exists'} (deleted, or replaced by a new import). Unlink ${missing.length > 1 ? 'them' : 'it'} and link the current one.${see}</p>` : '';
+  const shut = archives.length ? `<p class="bld-warn">⚠ Some players can't browse ${esc(names(archives.map(archiveName)))}, so can't take ${archives.length > 1 ? 'their' : 'its'} classes and ancestries.${see}</p>` : '';
+  return gone + shut;
 }
 function draftLabel(d) {
   const step = draftStep(d, S.config);
@@ -393,7 +404,7 @@ const write = (part, value) => guard(tavern.store.set(`builder.${part}`, JSON.pa
 
 async function loadArchives() {
   if (!S.isGM) return;
-  try { S.archives = await tavern.archives.list(); } catch { S.archives = []; }
+  try { S.archives = await tavern.archives.list(); S.archivesLoaded = true; } catch { S.archives = []; }
   render();
 }
 async function loadMembers() {
