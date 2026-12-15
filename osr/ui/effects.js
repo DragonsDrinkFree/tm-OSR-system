@@ -62,10 +62,8 @@ export function activeSection(doc, opts, hint = '') {
  * sheet that lists `effects.toggles` on their own leaves those out here.
  */
 export function inactiveSection(doc, opts) {
-  // A class's or ancestry's ability templates aren't the holder's: the copies it was granted are
-  // (the rules leave the templates' effects out, so core would list them here as not applying).
-  const granters = new Set((doc.children ?? []).filter((c) => c.type === 'osr.class' || c.type === 'osr.ancestry').map((c) => c.id));
-  const list = (doc.inactiveEffects ?? []).filter((e) => !(opts.skipToggleable && e.toggleable) && !(e.source?.via ?? []).some((h) => granters.has(h.id)));
+  // A class's or ancestry's ability templates aren't listed (core: `passesEffects: false`, TM F103).
+  const list = (doc.inactiveEffects ?? []).filter((e) => !(opts.skipToggleable && e.toggleable));
   if (!list.length) return '';
   return `<div class="effects-section effects-inactive"><div class="effects-section-header"><h3 class="block-title">Inactive</h3></div>
     <ul class="effects-list">${list.map((e) => effectRow(doc, e, opts, true)).join('')}</ul></div>`;

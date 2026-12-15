@@ -1016,6 +1016,7 @@
     {
       "name": "character",
       "category": "actor",
+      "sheetHolds": "all",
       "label": "Character",
       "labelPlural": "Characters",
       "icon": "⚔",
@@ -1531,11 +1532,6 @@
           "code": true
         },
         {
-          "key": "nested",
-          "label": "Nested items",
-          "code": true
-        },
-        {
           "key": "classNames",
           "label": "Classes",
           "code": true
@@ -1787,6 +1783,7 @@
     {
       "name": "creature",
       "category": "actor",
+      "sheetHolds": "all",
       "label": "Creature",
       "labelPlural": "Creatures",
       "icon": "🐺",
@@ -2346,11 +2343,6 @@
         {
           "key": "carriedWeight",
           "label": "Carried weight",
-          "code": true
-        },
-        {
-          "key": "nested",
-          "label": "Nested items",
           "code": true
         }
       ],
@@ -2917,6 +2909,7 @@
     {
       "name": "class",
       "category": "item",
+      "passesEffects": false,
       "label": "Class",
       "labelPlural": "Classes",
       "icon": "📜",
@@ -3164,6 +3157,7 @@
     {
       "name": "ancestry",
       "category": "item",
+      "passesEffects": false,
       "label": "Ancestry",
       "labelPlural": "Ancestries",
       "icon": "🌳",

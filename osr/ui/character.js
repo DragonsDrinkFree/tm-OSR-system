@@ -30,10 +30,11 @@ const isGM = () => S.doc.viewer?.role === 'gm';
 const unknownItem = 'Unknown Item';
 const unknownSpell = 'Unknown Spell';
 
-/** Every document the character holds: its children plus what sits inside containers. */
+/** Every document the character holds: its children plus what sits inside containers (`held`: the manifest's `sheetHolds: "all"`, TM F106). */
 function allItems() {
   const direct = (S.doc.children ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, parentId: S.doc.id, data: c.data ?? {} }));
-  return [...direct, ...(D().nested ?? [])];
+  const inside = (S.doc.held ?? []).map((h) => ({ id: h.id, type: h.type, name: h.name, parentId: h.parentId, data: h.data ?? {} }));
+  return [...direct, ...inside];
 }
 const itemById = (id) => allItems().find((i) => i.id === id);
 const revealed = (i) => isGM() || i.data.identified !== false;
@@ -404,10 +405,12 @@ const TABS = [['core', 'Core'], ['abilities', 'Abilities'], ['skills', 'Skills']
 const skillSystems = () => D().skills ?? [];
 function tabsNav(ctx) {
   const tabs = TABS.filter(([id]) => (id !== 'magic' || ctx.magicSections.length) && (id !== 'skills' || skillSystems().length));
-  if (!tabs.some(([id]) => id === S.tab)) S.tab = 'core';
-  return `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, label]) => `<a class="item ${id === S.tab ? 'active' : ''}" data-action="tab" data-tab="${id}">${label}</a>`).join('')}</nav>`;
+  // A tab that isn't there now (Magic while the worked-out values are missing, say) shows Core
+  // for this render only: the tab the player chose is kept for when it's back.
+  S.shown = tabs.some(([id]) => id === S.tab) ? S.tab : 'core';
+  return `<nav class="sheet-tabs tabs" data-group="primary">${tabs.map(([id, label]) => `<a class="item ${id === S.shown ? 'active' : ''}" data-action="tab" data-tab="${id}">${label}</a>`).join('')}</nav>`;
 }
-const tab = (id, inner, extra = '') => `<section class="tab ${id === S.tab ? 'active' : ''} ${extra}" data-group="primary" data-tab="${id}">${inner}</section>`;
+const tab = (id, inner, extra = '') => `<section class="tab ${id === (S.shown ?? S.tab) ? 'active' : ''} ${extra}" data-group="primary" data-tab="${id}">${inner}</section>`;
 
 function abilityRow(a, compact) {
   const icn = picture(a.img, 'osr.ability', 'ability-icon', 24, a.name);
@@ -940,9 +943,8 @@ function effectsTab() {
   const toggleRow = (t) => `<li class="effect-row effect-toggle-row${t.available ? '' : ' is-waiting'}" data-effect-id="${esc(t.effectId)}" data-parent-id="${esc(t.documentId)}"><span class="effect-img">${icon('sparkles')}</span><span class="effect-name">${esc(t.name)}</span>
     <span class="effect-source">${esc(t.documentName)}</span><span class="effect-duration">${esc(t.on ? 'On' : t.available ? 'Off' : (t.why ?? 'Off'))}</span>
     <span class="effect-controls">${toggleSwitch(t)}${ed() ? editOn(t.documentName) : ''}</span></li>`;
-  // Not those on a class's or ancestry's ability templates: the granted copy's is the character's.
-  const granters = new Set(allItems().filter((i) => i.type === 'osr.class' || i.type === 'osr.ancestry').map((i) => i.id));
-  const shown = S.toggles.filter((t) => !granters.has(itemById(t.documentId)?.parentId));
+  // A class's or ancestry's ability templates aren't offered (core: `passesEffects: false`, TM F103).
+  const shown = S.toggles;
   const toggles = shown.length ? `<div class="effects-section"><div class="effects-section-header"><h3 class="block-title">Switchable</h3></div>
     <ul class="effects-list">${shown.map(toggleRow).join('')}</ul></div>` : '';
   return tab('effects', `<div class="effects-manager">${activeSection(S.doc, opts, "An item's effects apply while its holder has it equipped or carried, as each says. Editing one here changes the item.")}${toggles}${inactiveSection(S.doc, opts)}</div>`);

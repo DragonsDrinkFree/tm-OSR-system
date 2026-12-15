@@ -305,10 +305,11 @@ function loadBar() {
     <div class="enc-ticks"><span class="enc-tick" style="left:0"><span>0</span></span><span class="enc-tick" style="left:100%"><span>${fmt(max)}</span></span></div></div></div>`;
 }
 
-/** Everything it holds: its children plus what sits inside containers (from its rules). */
+/** Everything it holds: its children plus what sits inside containers (`held`: the manifest's `sheetHolds: "all"`, TM F106). */
 function allItems() {
   const direct = (S.doc.children ?? []).map((c) => ({ id: c.id, type: c.type, name: c.name, parentId: S.doc.id, data: c.data ?? {} }));
-  return [...direct, ...(D().nested ?? [])];
+  const inside = (S.doc.held ?? []).map((h) => ({ id: h.id, type: h.type, name: h.name, parentId: h.parentId, data: h.data ?? {} }));
+  return [...direct, ...inside];
 }
 
 /** One carried row and, for an open container, its contents beneath it. `column`: its top-level section. */

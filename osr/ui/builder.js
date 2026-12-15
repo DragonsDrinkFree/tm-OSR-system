@@ -105,7 +105,8 @@ function scoresSection(draft) {
 function optionList(type, chosen, locked) {
   const list = optionsOnOffer(S.config, type);
   if (!list.length) return `<p class="hint">The GM hasn't offered any ${type === 'osr.class' ? 'classes' : 'ancestries'} yet.</p>`;
-  return `<div class="bld-options">${list.map((o) => `<button type="button" class="bld-option${o.key === chosen ? ' is-chosen' : ''}" data-action="pick" data-kind="${type === 'osr.class' ? 'class' : 'ancestry'}" data-key="${esc(o.key)}"${locked ? ' disabled' : ''}><span class="bld-option-name">${esc(o.name)}</span>${type === 'osr.class' ? `<span class="bld-option-meta">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}${o.raceAsClass ? ' · race as class' : ''}</span>` : ''}</button>`).join('')}</div>`;
+  // Each with a link to read it: its archived sheet (the player can browse the archive, or couldn't pick it).
+  return `<div class="bld-options">${list.map((o) => `<div class="bld-option-wrap"><button type="button" class="bld-option${o.key === chosen ? ' is-chosen' : ''}" data-action="pick" data-kind="${type === 'osr.class' ? 'class' : 'ancestry'}" data-key="${esc(o.key)}"${locked ? ' disabled' : ''}><span class="bld-option-name">${esc(o.name)}</span>${type === 'osr.class' ? `<span class="bld-option-meta">Hit Die ${esc(hitDieFormula(o.hitDice).replace(/^1/, ''))}${o.raceAsClass ? ' · race as class' : ''}</span>` : ''}</button><a class="bld-about" data-action="about" data-key="${esc(o.key)}" title="Read about ${esc(o.name)}">About ${esc(o.name)}</a></div>`).join('')}</div>`;
 }
 
 function section(n, title, meta, body, done, disabled = false) {
@@ -476,6 +477,10 @@ const ACTIONS = {
   reroll: (el) => { const args = { kind: el.dataset.kind }; if (el.dataset.kind === 'single') args.index = S.pick; S.pick = null; S.assignment = null; return runAction('builder-reroll', args); },
   pickScore: (el) => { const i = Number(el.dataset.index); S.pick = S.pick === i ? null : i; render(); },
   keep: (el) => { S.assignment = null; return runAction('builder-keep', { set: Number(el.dataset.set) }); },
+  about: (el) => {
+    const o = S.config.options[el.dataset.key];
+    if (o) Promise.resolve(tavern.sheet.openLink(`archive:${o.archive}/${o.entry}`)).catch(() => tavern.ui?.notify?.(`Couldn't open ${o.name}.`));
+  },
   pick: (el) => { if (el.dataset.kind === 'class') S.prime = null; return runAction('builder-pick', { kind: el.dataset.kind, key: el.dataset.key }); },
   prime: async () => {
     const typed = document.querySelector('[data-prime]')?.value ?? S.prime ?? '';

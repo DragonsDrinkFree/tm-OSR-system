@@ -306,6 +306,9 @@
 .wr-builder .bld-option { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.4rem 0.5rem; text-align: left; border-color: color-mix(in srgb, var(--wr-bronze) 70%, transparent); background: var(--wr-bg); }
 .wr-builder .bld-option.is-chosen { border-color: var(--wr-gold-bright); background: color-mix(in srgb, var(--wr-gold) 16%, var(--wr-bg)); }
 .wr-builder .bld-option-name { font-weight: bold; }
+.wr-builder .bld-option-wrap { display: flex; flex-direction: column; gap: 0.15rem; }
+.wr-builder .bld-option-wrap .bld-option { width: 100%; flex: 1; }
+.wr-builder .bld-about { font-size: 0.75rem; cursor: pointer; text-decoration: underline; color: var(--wr-text-dim); align-self: flex-start; }
 .wr-builder .bld-option-meta { font-size: 0.75rem; color: var(--wr-text-dim); }
 /* Prime requisite: the class's abilities with their scores, then the % the player types. */
 .wr-builder .bld-prime { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }

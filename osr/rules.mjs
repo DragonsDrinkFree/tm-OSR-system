@@ -224,24 +224,29 @@ tavern.documents.prepare('osr.character', (doc) => {
     if (coin && coinOwesXp(t.data)) owedCoins[den] = (owedCoins[den] ?? 0) + (Number(t.data.quantity) || 0);
   }
   out.treasure = { worth: Math.round(worth * 100) / 100, unawardedXp: Math.floor(unawardedXp), coins, owedCoins };
-
-  // What the sheet can't see as children: documents nested in containers.
-  const direct = new Set(held.filter((i) => i.parentId === doc.id).map((i) => i.id));
-  out.nested = held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data }));
   return out;
 });
 
 // ---- helpers for actions ----
 const die = () => homebrew().baseAttackDie;
+/**
+ * A sheet's action now comes with its document for anyone who can see the sheet (TM F109), with
+ * how far the presser's access goes (`ctx.access`). Rolling for, spending from and changing a
+ * character or creature is for those who can change it: one who can only look is refused.
+ */
+const mustEdit = (ctx) => {
+  if (ctx.doc && ctx.access === 'view') tavern.actions.refuse(`You can only look at ${ctx.doc.name ?? 'this'}.`);
+};
 const charOf = (ctx) => {
-  if (!ctx.doc || ctx.doc.type !== 'osr.character') throw new Error('Run this from a character sheet.');
+  if (!ctx.doc || ctx.doc.type !== 'osr.character') tavern.actions.refuse('Run this from a character sheet.');
+  mustEdit(ctx);
   const actor = ctx.doc.derived ? ctx.doc : tavern.documents.get(ctx.doc.id);
-  if (!actor?.derived?.abilities) throw new Error('This character has no worked-out values yet (its derived data is missing).');
+  if (!actor?.derived?.abilities) tavern.actions.refuse('This character has no worked-out values yet (its derived data is missing).');
   return actor;
 };
 const heldDoc = (id) => {
   const it = id ? tavern.documents.get(id) : null;
-  if (!it) throw new Error('That item is gone.');
+  if (!it) tavern.actions.refuse('That item is gone.');
   return it;
 };
 /** Post a card, roll on it, then mark it with a success/failure badge. */
@@ -256,29 +261,29 @@ function rolledCard(card, rolls, judge, opts) {
 }
 const footerRows = (parts) => (parts.length ? [{ label: '', value: parts.join(' · ') }] : []);
 /**
- * The documents of a type a document holds, in full: directly (`held`) or anywhere inside it
- * (`all`: the dagger in the backpack). Listed by holder, so a big campaign's other documents
- * don't crowd them out of the list's limit; fetched 100 at a time.
- */
-/**
- * Everything a character (or creature) holds, at every depth, with data, in one call: its classes,
- * their templates, the copies, its gear. No flags (fetch those for the few that need them). An
- * action may make 50 calls, so the grant and skill syncs read this once rather than type by type.
+ * Everything a character (or creature) holds, at every depth, with data: its classes, their
+ * templates, the copies, its gear. No flags (fetch those for the few that need them). An action may
+ * make 50 calls, so the grant and skill syncs read this once rather than type by type. A list with
+ * data comes 100 rows a page; a full page may have more after it (TM F105), so none goes unseen (a
+ * granted copy not seen would be granted again; treasure not seen, paid as XP twice).
  */
 const LIST_DATA_MAX = 100;
 function heldAll(holderId) {
   if (!holderId) return [];
-  const rows = tavern.documents.list({ parentId: holderId, depth: 'all', data: true }) ?? [];
-  if (rows.length < LIST_DATA_MAX) return rows.map((d) => ({ ...d, data: d.data ?? {} }));
-  // Core gives at most 100 with their data and says nothing of the rest: a holder of that many is
-  // read by id instead, 100 a call (a list without data gives up to 500), so none goes unseen (a
-  // granted copy not seen would be granted again; treasure not seen, paid as XP twice).
-  const ids = (tavern.documents.list({ parentId: holderId, depth: 'all' }) ?? []).map((x) => x.id);
-  const out = [];
-  for (let i = 0; i < ids.length; i += 100) out.push(...tavern.documents.getMany(ids.slice(i, i + 100)));
-  return out.filter(Boolean).map((d) => ({ id: d.id, type: d.type, name: d.name, parentId: d.parentId, data: d.data ?? {} }));
+  const rows = [];
+  for (;;) {
+    const page = tavern.documents.list({ parentId: holderId, depth: 'all', data: true, offset: rows.length }) ?? [];
+    rows.push(...page);
+    if (page.length < LIST_DATA_MAX) break;
+  }
+  return rows.map((d) => ({ ...d, data: d.data ?? {} }));
 }
 
+/**
+ * The documents of a type a document holds, in full: directly (`held`) or anywhere inside it
+ * (`all`: the dagger in the backpack). Listed by holder, so a big campaign's other documents
+ * don't crowd them out of the list's limit; fetched 100 at a time.
+ */
 function heldDocs(holderId, type, depth = 'all') {
   if (!holderId) return [];
   const ids = tavern.documents.list({ type, parentId: holderId, depth }).map((x) => x.id);
@@ -489,18 +494,17 @@ tavern.hooks.before('currency.stacks', (p) => (p.stack?.data?.state === 'dropped
 // Gear is equipped while Readied (the manifest's `equipped: { field: "state", values: ["readied"] }`)
 // and carried while held. A Dropped item is still on the sheet but in nobody's hands, so it gives
 // nothing, not even what applies while carried; nor does anything inside it (a ring in a dropped
-// sack). And core passes effects on through the items holding an item (TM ADR 0186), so the
-// ability templates a class or ancestry holds would apply beside the copies the character was
-// granted of them (and before their level): what comes through a class or ancestry is left out.
-// No host calls: core runs this whenever effects are read.
-const NO_EFFECTS_THROUGH = new Set(['osr.class', 'osr.ancestry']);
+// sack). (The ability templates a class or ancestry holds don't reach the character either: the
+// manifest's `passesEffects: false`, TM F103.) No host calls: core runs this whenever effects are read.
 tavern.hooks.before('effects.apply', (p) => {
   const blocked = new Set((p.held ?? []).filter((i) => i?.data?.state === 'dropped').map((i) => i.id));
-  const closed = new Set((p.held ?? []).filter((i) => NO_EFFECTS_THROUGH.has(i?.type)).map((i) => i.id));
-  if (!blocked.size && !closed.size) return p;
+  if (!blocked.size) return undefined;
   const out = (e) => e?.source?.kind === 'item'
-    && (blocked.has(e.source.id) || (e.source.via ?? []).some((h) => blocked.has(h.id) || closed.has(h.id)));
-  return { ...p, effects: (p.effects ?? []).filter((e) => !out(e)) };
+    && (blocked.has(e.source.id) || (e.source.via ?? []).some((h) => blocked.has(h.id)));
+  const effects = (p.effects ?? []).filter((e) => !out(e));
+  // Nothing dropped gives anything: nothing to send back. Else what core needs back and no more
+  // (`held` goes back empty, not as it came).
+  return effects.length === (p.effects ?? []).length ? undefined : { doc: p.doc, held: [], effects };
 });
 
 tavern.hooks.before('token.create', (p) => {
@@ -605,6 +609,8 @@ tavern.hooks.on('token.created', ({ mapId, token }) => {
 // Not in a dungeon (exploration scale): the horses wait outside. Core picks the way (Ride a
 // creature, Drive a vehicle); one that doesn't allow it leaves the rider standing beside it. On
 // foot, everyone is placed on foot with their mounts beside them.
+// Who may split and gather is core's campaign permission (Members ▸ Split and gather their party
+// on the map, TM F110): a GM who wants it for themselves alone takes it from the players there.
 tavern.hooks.before('party.split', (p) => {
   if (p.scale === 'exploration' || !partyMounted(p.party)) return undefined;
   const placed = new Set(p.placing.map((x) => x.actorId));
@@ -621,6 +627,7 @@ tavern.hooks.before('party.split', (p) => {
 // A creature has no ability scores, class attack or bonus pools: its Weapon attack bonus stands in
 // for them, and missile weapons fire the first ammunition it holds that fits, unless one is chosen.
 const weaponActorOf = (ctx) => {
+  mustEdit(ctx);
   const doc = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
   return doc?.type === 'osr.creature' ? doc : charOf(ctx);
 };
@@ -793,7 +800,7 @@ function skillSourceOf(sysDoc, classes, charLevel) {
 function skillContext(ctx) {
   const actor = charOf(ctx);
   const doc = heldDoc(ctx.args.itemId);
-  if (doc.type !== 'osr.skills' || doc.parentId !== actor.id) throw new Error("That skill system isn't this character's.");
+  if (doc.type !== 'osr.skills' || doc.parentId !== actor.id) tavern.actions.refuse("That skill system isn't this character's.");
   const src = skillSourceOf(doc, heldBy('osr.class', actor.id), Number(actor.derived.level) || 1);
   return { actor, doc, sys: withTable(skillSystemOf(doc.data), src.table, src.advancement), st: skillStateOf(doc.data), level: src.level, boosts: skillBoostsOf(actor.effects) };
 }
@@ -938,7 +945,7 @@ function castingContext(ctx) {
   const actor = charOf(ctx);
   const spell = heldDoc(ctx.args.itemId);
   const summary = actor.derived.casting?.[ctx.args.castingId];
-  if (spell.type !== 'osr.spell' || !summary) throw new Error('That spell or casting system is gone.');
+  if (spell.type !== 'osr.spell' || !summary) tavern.actions.refuse('That spell or casting system is gone.');
   const holder = heldDoc(summary.holderId);
   const castings = castingsOf(holder);
   const entry = castings[summary.id];
@@ -1053,6 +1060,10 @@ const choicesLeft = (rec) => (rec?.steps ?? []).filter((s) => !rec.results?.[s.k
 /** What a character's numbers are, to show before and after. */
 const levelSnapshot = (a) => ({ hp: Number(a.data.hp?.max) || 0, attack: Number(a.derived?.attack?.value) || 0, saves: { ...(a.derived?.saves ?? {}) } });
 
+// ---- a level-up's work after the roll, a step a run (core's jobs)
+const LEVELUP_JOB = 'levelup-steps';
+/** `<actor>|<class>` whose level-up job is under way: no second level until its record is in. */
+const levellingUp = new Set();
 tavern.actions.register('levelup', (ctx) => {
   const actor = charOf(ctx);
   const cls = heldDoc(ctx.args.itemId);
@@ -1060,6 +1071,7 @@ tavern.actions.register('levelup', (ctx) => {
   const c = cls.data;
   const next = (c.levels ?? [])[Number(c.level) || 0];
   if (!next || (Number(c.xp) || 0) < next.xp) return { error: 'Not enough XP to level up.' };
+  if (levellingUp.has(`${actor.id}|${cls.id}`)) return { error: 'The last level is still being worked out.' };
   const waiting = levelUpOf(actor.id, cls.id);
   if (choicesLeft(waiting).length) return { error: `Make level ${waiting.level}'s choices first.` };
   const unspent = pointsToSpend(actor.id, waiting);
@@ -1072,37 +1084,61 @@ tavern.actions.register('levelup', (ctx) => {
   const { messageId } = tavern.chat.card({ title: `${cls.name}: Level ${newLevel}`, subtitle: `${actor.name} · Hit Dice ${c.hitDice}` });
   const roll = tavern.rolls.onCard(messageId, { formula: hd, label: 'Hit points' });
   const gained = Math.max(1, Math.floor((roll.total + conMod) / divisor));
-  quietly(() => tavern.documents.update(cls.id, [{ op: 'set', path: 'level', value: newLevel }])); // synced just below
+  quietly(() => tavern.documents.update(cls.id, [{ op: 'set', path: 'level', value: newLevel }])); // synced by the job's first step
   tavern.documents.update(actor.id, [{ op: 'inc', path: 'hp.max', by: gained }, { op: 'inc', path: 'hp.value', by: gained }]);
   tavern.chat.updateCard(messageId, { tone: 'success', rows: [{ label: 'HP gained', value: `+${gained}` }, { label: '', value: `CON ${signed(conMod)}${divisor > 1 ? ` · ÷${divisor} classes` : ''}` }] });
-  syncGrants(actor.id); // the level was set quietly: this is its one sync
-  const party = partyOf(actor.id); // not in one: no session of theirs to log to
-  if (party) logToSession(`**${actor.name}** reached level ${newLevel} as a ${cls.name} (+${gained} HP).`, ['level-up', characterTag(actor.name)], party.id);
-  // For the panel: before and after, and this level's Progression Choices (the class's own steps).
-  // Items it gives outright go onto the character now, with a card saying so.
-  const steps = levelSteps(c.creation, newLevel);
-  const given = givenResults(steps);
-  const givenLines = Object.values(given).flatMap((r) => r.lines);
-  if (givenLines.length) {
-    const { got, byHand } = applyLines(actor.id, givenLines);
-    for (const r of Object.values(given)) r.applied = true;
-    tavern.chat.card({ title: `${actor.name}: ${cls.name} level ${newLevel}`, subtitle: 'Given',
-      rows: [{ label: 'Gained', value: got.join(', ') || 'Nothing' }, ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : [])] });
-  }
-  const now = tavern.documents.get(actor.id);
-  const after = now ? levelSnapshot(now) : { ...before, hp: before.hp + gained };
-  saveLevelUp(actor.id, cls.id, {
-    classId: cls.id, className: cls.name, level: newLevel, at: Date.now(),
-    hp: { roll: roll.total, conMod, divisor, gained, before: before.hp, after: after.hp },
-    attack: { before: before.attack, after: after.attack },
-    saves: { before: before.saves, after: after.saves },
-    steps, results: given, partials: {},
-    // Skill points the level gave (syncGrants paid them in): spent in the panel.
-    skills: skillGainsAt(actor, tavern.documents.get(cls.id) ?? cls, newLevel),
-    // What the class's values by level changed in its Automatic skill systems.
-    skillChanges: skillChangesAt(actor, cls, newLevel),
-  });
+  // The rest is a job, a step a run (TM F108: each write to the character has core work its
+  // values out again on this run's clock, and with the grants and the record one run went over
+  // its 50 ms): the abilities the level reaches, what the level gives outright, then the record
+  // the sheet's panel draws (before and after, and this level's Progression Choices).
+  levellingUp.add(`${actor.id}|${cls.id}`);
+  tavern.jobs.start(LEVELUP_JOB, ['grants', 'given', 'record'], { batch: 1, data: {
+    actorId: actor.id, actorName: actor.name, classId: cls.id, className: cls.name, level: newLevel, before,
+    hp: { roll: roll.total, conMod, divisor, gained },
+  } });
   return { gained, level: newLevel };
+});
+
+tavern.hooks.on('job.batch', (e) => {
+  if (e.name !== LEVELUP_JOB) return;
+  const d = e.data ?? {};
+  for (const step of e.items ?? []) {
+    if (step === 'grants') {
+      syncGrants(d.actorId); // the level was set quietly: this is its one sync
+      const party = partyOf(d.actorId); // not in one: no session of theirs to log to
+      if (party) logToSession(`**${d.actorName}** reached level ${d.level} as a ${d.className} (+${d.hp.gained} HP).`, ['level-up', characterTag(d.actorName)], party.id);
+    } else if (step === 'given') {
+      // Items the level gives outright go onto the character now, with a card saying so.
+      const cls = tavern.documents.get(d.classId);
+      const givenLines = Object.values(givenResults(levelSteps(cls?.data?.creation, d.level))).flatMap((r) => r.lines);
+      if (!givenLines.length) continue;
+      const { got, byHand } = applyLines(d.actorId, givenLines);
+      tavern.chat.card({ title: `${d.actorName}: ${d.className} level ${d.level}`, subtitle: 'Given',
+        rows: [{ label: 'Gained', value: got.join(', ') || 'Nothing' }, ...(byHand.length ? [{ label: 'For the GM to add', value: byHand.join('; '), tone: 'warning' }] : [])] });
+    } else if (step === 'record') {
+      const now = tavern.documents.get(d.actorId);
+      const cls = tavern.documents.get(d.classId);
+      if (!now || !cls) continue;
+      const steps = levelSteps(cls.data.creation, d.level);
+      const given = givenResults(steps);
+      for (const r of Object.values(given)) r.applied = true;
+      const after = levelSnapshot(now);
+      saveLevelUp(d.actorId, d.classId, {
+        classId: d.classId, className: d.className, level: d.level, at: Date.now(),
+        hp: { ...d.hp, before: d.before.hp, after: after.hp },
+        attack: { before: d.before.attack, after: after.attack },
+        saves: { before: d.before.saves, after: after.saves },
+        steps, results: given, partials: {},
+        // Skill points the level gave (syncGrants paid them in): spent in the panel.
+        skills: skillGainsAt(now, cls, d.level),
+        // What the class's values by level changed in its Automatic skill systems.
+        skillChanges: skillChangesAt(now, cls, d.level),
+      });
+    }
+  }
+});
+tavern.hooks.on('job.done', (e) => {
+  if (e.name === LEVELUP_JOB) levellingUp.delete(`${e.data?.actorId}|${e.data?.classId}`);
 });
 
 /**
@@ -1183,8 +1219,8 @@ tavern.actions.register('distribute', (ctx) => {
 
 // ---- abilities a class or ancestry grants, by level ----
 // A Class or Ancestry holds its abilities as templates, each with the level that grants it
-// (`grantLevel`). On a character the class keeps its templates (their effects are left out
-// by the `effects.apply` hook above), and each one reached is copied onto the character beside it: marked `grantedBy` the
+// (`grantLevel`). On a character the class keeps its templates (their effects don't reach the
+// character: `passesEffects: false`, TM F103), and each one reached is copied onto the character beside it: marked `grantedBy` the
 // class and `grantedFrom` the template. A class's level counts for its abilities; for an
 // ancestry's, the character's level (their highest active class; a creature's own level).
 // Copies come and go as the level does, and go with their template or their class.
@@ -1193,7 +1229,7 @@ const GRANTER_TYPES = ['osr.class', 'osr.ancestry'];
 const GRANTED_TYPES = ['osr.ability', 'osr.skills'];
 const heldBy = (type, parentId) => heldDocs(parentId, type, 'held');
 
-function syncGrants(actorId) {
+function syncGrants(actorId, most = Infinity) {
   const actor = actorId ? tavern.documents.get(actorId) : null;
   if (!actor || !['osr.character', 'osr.creature'].includes(actor.type)) return 0;
   const all = heldAll(actorId);
@@ -1233,6 +1269,10 @@ function syncGrants(actorId) {
   for (const a of owned) {
     if (a.data.grantedFrom && granterIds.has(a.data.grantedBy) && !templates.has(a.data.grantedFrom)) gone.add(a.id);
   }
+  // `most`: no more copies than this in one run (a new character's come a few a run, each copy
+  // being a write to the character that core works its values out for on the run's clock; TM
+  // F108). The next sync makes the rest.
+  if (add.length > most) add.length = Math.max(0, most);
   if (add.length) {
     // The templates' flags (their effects) come with them: read for these alone. All in one go.
     const full = new Map(tavern.documents.getMany(add.map(([t]) => t.id)).filter(Boolean).map((d) => [d.id, d]));
@@ -1347,7 +1387,10 @@ tavern.actions.register('offer-calendar', (ctx) => {
   return id ? { result: tavern.calendar.offer(id) } : { result: null };
 });
 
-tavern.actions.register('grants-sync', (ctx) => ({ changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) }));
+tavern.actions.register('grants-sync', (ctx) => {
+  mustEdit(ctx);
+  return { changed: syncGrants(String(ctx.args.actorId || ctx.doc?.id || '')) };
+});
 
 /** The character (or creature) holding this class or ancestry, if one does. */
 function granterActor(granterId) {
@@ -1691,6 +1734,7 @@ tavern.actions.register('timer', (ctx) => {
 
 // A sheet's own Refresh buttons: restore one period now, without the clock moving.
 tavern.actions.register('refresh', (ctx) => {
+  if (ctx.doc?.type !== 'core.party') mustEdit(ctx);
   const period = String(ctx.args.period ?? 'day');
   const target = ctx.doc ?? tavern.parties.active();
   const ids = target?.type === 'core.party' ? target.data.members ?? [] : target ? [target.id] : [];
@@ -1944,8 +1988,9 @@ function shareOut(party, ctx) {
 }
 
 /**
- * The party an action is for: the party sheet's own, or (the GM's console in the Sessions window,
- * whose pages have no document) the party its args name, for a GM only.
+ * The party an action is for: the party sheet's own (core gives it to anyone who can see the
+ * party, with `ctx.access`: TM F109), or (the GM's console in the Sessions window, whose pages have
+ * no document) the party its args name, for a GM only.
  */
 const partyFrom = (ctx) => {
   if (ctx.doc?.type === 'core.party') return ctx.doc;
@@ -2032,10 +2077,9 @@ tavern.documents.prepare('osr.vehicle', (doc) => {
 // A creature's worked-out values in the character's shape (level, AC, saves by key), so embeds,
 // attacks and saves read every actor the same way. What it carries weighs in the campaign's weight
 // unit (containers' Weight Reduction applied, as for characters); its sheet sees container contents
-// through `nested`, as the character sheet does.
+// as `held` (the manifest's `sheetHolds: "all"`, TM F106), as the character sheet does.
 tavern.documents.prepare('osr.creature', (doc) => {
   const held = doc.held ?? [];
-  const direct = new Set(held.filter((i) => i.parentId === doc.id).map((i) => i.id));
   return {
     level: Number(doc.data.level) || 0,
     ac: { value: Number(doc.data.ac) || 0 },
@@ -2043,7 +2087,6 @@ tavern.documents.prepare('osr.creature', (doc) => {
     speeds: meleeSpeeds(withSpeedBonuses(speedsOf(doc.data.movement, homebrew().movementRules, homebrew().exploredMultiplier), speedBonusesOf(doc.effects)), meleeMarkOf(doc.effects)),
     melee: meleeMarkOf(doc.effects) ?? '',
     carriedWeight: Math.round(carriedWeight(doc.id, held, coinWeightOf(homebrew())) * 100) / 100,
-    nested: held.filter((i) => !direct.has(i.id)).map((i) => ({ id: i.id, type: i.type, name: i.name, parentId: i.parentId, data: i.data })),
   };
 });
 
@@ -2061,7 +2104,7 @@ function embedContext(ctx) {
   for (let hops = 0; doc && !ACTOR_TYPES.has(doc.type) && hops < 6; hops++) doc = doc.parentId ? tavern.documents.get(doc.parentId) : null;
   return { actor: doc && ACTOR_TYPES.has(doc.type) ? doc : null, item };
 }
-const needActor = (actor) => { if (!actor) throw new Error('Speak as a character (or open its sheet) to use this.'); return actor; };
+const needActor = (actor) => { if (!actor) tavern.actions.refuse('Speak as a character (or open its sheet) to use this.'); return actor; };
 const embedLabel = (ctx, fallback) => (typeof ctx.args.label === 'string' && ctx.args.label.trim() ? ctx.args.label.trim() : fallback);
 const asNumber = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -2408,8 +2451,8 @@ function surpriseTarget(ctx) {
   const combatId = String(ctx.args.combatId ?? '');
   const data = combatId ? tavern.combat.get(combatId)?.data : null;
   const c = (data?.combatants ?? []).find((x) => x.id === ctx.args.combatantId);
-  if (!data || !c) throw new Error('That combatant is no longer in the combat.');
-  if (Number(data.round) !== 1) throw new Error('Surprise is only settled in the first round.');
+  if (!data || !c) tavern.actions.refuse('That combatant is no longer in the combat.');
+  if (Number(data.round) !== 1) tavern.actions.refuse('Surprise is only settled in the first round.');
   const by = surpriseByNow();
   return { combatId, data, c, by, rec: liveRecord(data, surpriseAll()[combatId], by) };
 }
@@ -2433,7 +2476,7 @@ const surpriseWho = (c, by) => (by === 'individual' ? (c.hidden ? 'A combatant' 
 tavern.actions.register('combat-surprise', (ctx) => {
   const { combatId, data, c, by, rec } = surpriseTarget(ctx);
   const key = rollKey(c, by);
-  if (rec.marks[key]) throw new Error(by === 'individual' ? 'Already settled for this combatant.' : 'Already settled for this side.');
+  if (rec.marks[key]) tavern.actions.refuse(by === 'individual' ? 'Already settled for this combatant.' : 'Already settled for this side.');
   const { chance, die } = surpriseOf(homebrew().surprise);
   const ambush = ctx.args.ambush === true;
   const { totals: [face] } = rolledCard(
@@ -2457,15 +2500,15 @@ tavern.actions.register('combat-surprise', (ctx) => {
 });
 
 tavern.actions.register('combat-surprise-aware', (ctx) => {
-  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a side aware.');
+  if (ctx.user?.role !== 'gm') tavern.actions.refuse('Only the GM marks a side aware.');
   const { combatId, data, c, by, rec } = surpriseTarget(ctx);
   const key = rollKey(c, by);
-  if (rec.marks[key]) throw new Error('Already settled.');
+  if (rec.marks[key]) tavern.actions.refuse('Already settled.');
   settleSurprise(combatId, data, { ...rec, marks: { ...rec.marks, [key]: { state: 'aware' } } }, by, c.id);
 });
 
 tavern.actions.register('combat-surprise-unaware', (ctx) => {
-  if (ctx.user?.role !== 'gm') throw new Error('Only the GM marks a combatant Unaware.');
+  if (ctx.user?.role !== 'gm') tavern.actions.refuse('Only the GM marks a combatant Unaware.');
   const { combatId, data, c, by, rec } = surpriseTarget(ctx);
   if (!rec.unaware.includes(c.id)) settleSurprise(combatId, data, { ...rec, unaware: [...rec.unaware, c.id].slice(-100) }, by, c.id);
 });
@@ -2906,9 +2949,9 @@ tavern.hooks.before('combat.use', (p) => {
   return undefined;
 });
 
-// The toolbar's buttons. Each throws rather than returning an error, so a refused attack or spell
-// isn't counted as the combatant's action.
-const orThrow = (r) => { if (r?.error) throw new Error(r.error); return r; };
+// The toolbar's buttons. Each refuses (TM F104) rather than returning an error, so a refused attack
+// or spell isn't counted as the combatant's action.
+const orRefuse = (r) => { if (r?.error) tavern.actions.refuse(r.error); return r; };
 const combatBeat = (ctx) => beatIdOf(tavern.combat.get(String(ctx.args.combatId ?? ''))?.data);
 
 // What the presser chose (TM ADR 0122 `inputs`): from the toolbar's weapon dialog (ui/combat-weapon.html)
@@ -2917,34 +2960,35 @@ const combatBeat = (ctx) => beatIdOf(tavern.combat.get(String(ctx.args.combatId 
 const PHASE_MODES = { missile: ['missile', 'thrown'], melee: ['melee'] };
 tavern.actions.register('combat-weapon', (ctx) => {
   const weapon = heldDoc(ctx.args.itemId);
-  if ((weapon.data.state ?? 'carried') !== 'readied') throw new Error(`${weapon.name} is stowed: ready it first.`);
+  if ((weapon.data.state ?? 'carried') !== 'readied') tavern.actions.refuse(`${weapon.name} is stowed: ready it first.`);
   const beat = combatBeat(ctx);
   const inputs = ctx.inputs ?? {};
   const chosen = typeof inputs.mode === 'string' && inputs.mode ? inputs.mode : null;
-  if (chosen && !(PHASE_MODES[beat] ?? []).includes(chosen)) throw new Error(`${WEAPON_QUALITIES[chosen] ?? chosen} attacks aren't made in this phase.`);
+  if (chosen && !(PHASE_MODES[beat] ?? []).includes(chosen)) tavern.actions.refuse(`${WEAPON_QUALITIES[chosen] ?? chosen} attacks aren't made in this phase.`);
   const mode = chosen && weapon.data.qualities?.[chosen] ? chosen : combatWeaponMode(weapon, beat);
-  if (!mode) throw new Error(`${weapon.name} can't attack in this phase.`);
+  if (!mode) tavern.actions.refuse(`${weapon.name} can't attack in this phase.`);
   const modifier = Math.max(-50, Math.min(50, Math.trunc(Number(inputs.modifier) || 0)));
-  return orThrow(weaponAction({
+  return orRefuse(weaponAction({
     ...ctx,
     args: { itemId: weapon.id, mode, modifier, quick: inputs.quick === true, ...(typeof inputs.ammoId === 'string' && inputs.ammoId ? { ammoId: inputs.ammoId } : {}) },
   }));
 });
 
 tavern.actions.register('combat-cast', (ctx) => {
-  if (ctx.doc && tavern.documents.get(ctx.doc.id)?.type === 'osr.creature') return orThrow(creatureCastAction(ctx));
+  if (ctx.doc && tavern.documents.get(ctx.doc.id)?.type === 'osr.creature') return orRefuse(creatureCastAction(ctx));
   const actor = charOf(ctx);
   const pick = castOptions(actor, ctx.user?.role === 'gm').find((o) => o.spell.id === ctx.args.itemId);
-  if (!pick) throw new Error("That spell can't be cast now.");
-  if (pick.why) throw new Error(`${pick.spell.name}: ${pick.why}.`);
-  return orThrow(castAction({ ...ctx, args: { itemId: pick.spell.id, castingId: pick.castingId } }));
+  if (!pick) tavern.actions.refuse("That spell can't be cast now.");
+  if (pick.why) tavern.actions.refuse(`${pick.spell.name}: ${pick.why}.`);
+  return orRefuse(castAction({ ...ctx, args: { itemId: pick.spell.id, castingId: pick.castingId } }));
 });
 
 tavern.actions.register('combat-creature', (ctx) => {
+  mustEdit(ctx);
   const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
-  if (actor?.type !== 'osr.creature') throw new Error('Only creatures attack this way.');
+  if (actor?.type !== 'osr.creature') tavern.actions.refuse('Only creatures attack this way.');
   const data = tavern.combat.get(String(ctx.args.combatId ?? ''))?.data;
-  return orThrow(creatureAttack(actor, String(ctx.args.attack ?? ''), ctx, combatBeat(ctx), data ? { id: String(ctx.args.combatId), round: Number(data.round) || 0 } : null));
+  return orRefuse(creatureAttack(actor, String(ctx.args.attack ?? ''), ctx, combatBeat(ctx), data ? { id: String(ctx.args.combatId), round: Number(data.round) || 0 } : null));
 });
 
 /** The running combat an actor fights in, `{ id, round }`, or null. */
@@ -3011,8 +3055,9 @@ function rollCreatureRow(actor, row, ctx, nth = '') {
 
 // ---- the creature sheet's buttons (outside combat too) ----
 const creatureOf = (ctx) => {
+  mustEdit(ctx);
   const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
-  if (actor?.type !== 'osr.creature') throw new Error('This is for creatures.');
+  if (actor?.type !== 'osr.creature') tavern.actions.refuse('This is for creatures.');
   return actor;
 };
 
@@ -3035,7 +3080,7 @@ tavern.actions.register('creature-attack', (ctx) => {
  */
 function creatureSpellOf(actor, spellId) {
   const spell = heldDocs(actor.id, 'osr.spell').find((x) => x.id === spellId);
-  if (!spell) throw new Error(`${actor.name} doesn't have that spell.`);
+  if (!spell) tavern.actions.refuse(`${actor.name} doesn't have that spell.`);
   return spell;
 }
 function creatureCastAction(ctx) {
@@ -3095,8 +3140,9 @@ tavern.actions.register('creature-save', (ctx) => creatureSave(creatureOf(ctx), 
 
 /** Roll a creature's or vehicle's hit points from its HP dice, and set its current and maximum to them. */
 tavern.actions.register('creature-hp', (ctx) => {
+  mustEdit(ctx);
   const actor = ctx.doc ? tavern.documents.get(ctx.doc.id) : null;
-  if (actor?.type !== 'osr.creature' && actor?.type !== 'osr.vehicle') throw new Error('This is for creatures and vehicles.');
+  if (actor?.type !== 'osr.creature' && actor?.type !== 'osr.vehicle') tavern.actions.refuse('This is for creatures and vehicles.');
   const formula = String(actor.data.hpDice || '1d8').trim();
   const result = rolledCard({ title: 'Hit points', subtitle: `${actor.name} · ${formula}` }, [{ formula, label: 'Hit points' }]);
   const hp = Math.max(1, result.totals[0] || 1);
@@ -3685,26 +3731,24 @@ tavern.actions.register('builder-finish', (ctx) => {
   };
   const made = makeOwnedCharacter(user, name, data);
   if (made.error) return made;
-  // The ancestry and class, with their abilities (the grant hooks copy those reached at level 1).
-  // Quietly: each document the imports bring would set off a sync of its own, inside this run.
-  quietly(() => {
-    const imported = [];
-    for (const key of [draft.ancestry, draft.class].filter(Boolean)) {
-      const o = config.options[key];
-      try { imported.push(...tavern.archives.import({ archive: o.archive, entry: o.entry }, { into: made.id })); }
-      catch (e) { tavern.chat.post(`Couldn't bring in ${o.name}: ${e?.message ?? e}. The GM can add it to ${name}.`); }
-    }
-    const classIds = (imported.length ? tavern.documents.getMany(imported) : []).filter((d) => d?.type === 'osr.class').map((d) => d.id);
-    if (classIds.length) tavern.documents.updateMany(classIds.map((id) => ({ id, change: [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }] })));
-    syncGrants(made.id);
-    try { applyDraftSkills(made.id, draft); } catch { /* the ranks can be bought on the Skills tab */ }
-  });
-  // What the starting choices came up with: documents onto the character, text noted for the GM.
-  // Each line can take a dozen calls (a copy, a spell granted), so they go to a job, a line a run.
-  const mode = equipmentOf(config, draft);
-  const lines = (draft.steps ?? []).filter((step) => !(step.kit && mode === 'buy')).flatMap((step) => draft.results?.[step.key]?.lines ?? []);
+  // The character is made: the allowance is spent and the draft gone before anything else, so
+  // nothing that goes wrong later leaves a draft that would make a second character.
   if (user.role !== 'gm') spendAllowance(user.id);
   saveDraft(user.id, null);
+  // Everything else is a job, a step a run (core's jobs: each run has its own calls and its own
+  // time). The ancestry and the class each bring a dozen documents or more, and every one of them
+  // has core work the character's values out again on the clock of the run that brought it; in
+  // one run with the grants that was four times a run's 50 ms, and it stopped part-way whenever
+  // core's check caught it (the first live session, three players making characters at once).
+  // Then the grants and the level-1 skill ranks; then what the starting choices came up with, a
+  // line a run (each can take a dozen calls: a copy, a spell granted).
+  const mode = equipmentOf(config, draft);
+  const lines = (draft.steps ?? []).filter((step) => !(step.kit && mode === 'buy')).flatMap((step) => draft.results?.[step.key]?.lines ?? []);
+  const steps = [
+    ...[draft.ancestry, draft.class].filter(Boolean).map((key) => { const o = config.options[key]; return { step: 'import', archive: o.archive, entry: o.entry, name: o.name }; }),
+    // The level-1 abilities, a few a run; the last makes whatever is left, then the skill ranks.
+    { step: 'ready', most: 6 }, { step: 'ready', most: 6 }, { step: 'ready', most: 6 }, { step: 'ready' },
+  ];
   const anc = draft.raceAsClass ? '' : config.options[draft.ancestry]?.name ?? '';
   const cls = config.options[draft.class]?.name ?? '';
   const card = { title: `${name} joins the campaign`, subtitle: `${user.name} · ${[anc, cls].filter(Boolean).join(' ')}`,
@@ -3713,8 +3757,7 @@ tavern.actions.register('builder-finish', (ctx) => {
       ...(hasPrimeStep(draft) ? [{ label: 'Prime Requisite', value: `${draft.prime.abilities.map((k) => ABILITY_ABBR[k]).join(', ')} · ${signed(draft.prime.value)}% XP` }] : []),
       ...(mode === 'buy' ? [{ label: 'Equipment', value: 'Buys it with starting gold', tone: 'warning' }] : []),
     ] };
-  if (lines.length) tavern.jobs.start(STARTING_LINES, lines, { batch: 1, data: { charId: made.id, card } });
-  else tavern.chat.card(card);
+  tavern.jobs.start(STARTING_LINES, [...steps, ...lines], { batch: 1, data: { charId: made.id, card, skills: draft.skills ?? [], expect: [...steps.filter((x) => x.step === 'import').map((x) => x.name), STARTING_READY] } });
   return { ok: true, id: made.id };
 });
 
@@ -3723,14 +3766,45 @@ const STARTING_LINES = 'builder-lines';
 /** What the lines came up with so far, by job (the store, so each run adds to it). */
 const startingJobs = () => ({ ...(tavern.store.get('builderJobs') ?? {}) });
 const startingSoFar = (id) => startingJobs()[id] ?? { got: [], byHand: [] };
+const STARTING_READY = 'level 1 abilities and skill ranks';
+/**
+ * One of a new character's steps before its starting choices. `import`: the ancestry or the class
+ * (with its abilities), a class at level 1. `ready`: the abilities level 1 reaches, copied on (at
+ * most `most` of them; the last `ready` has none and makes the rest), and then the level-1 skill
+ * ranks. Quietly: each document brought would set off a sync of its own.
+ */
+function startingStep(data, item) {
+  const charId = data.charId;
+  if (item.step === 'import') {
+    quietly(() => {
+      const imported = tavern.archives.import({ archive: item.archive, entry: item.entry }, { into: charId });
+      const classIds = (imported.length ? tavern.documents.getMany(imported) : []).filter((d) => d?.type === 'osr.class').map((d) => d.id);
+      if (classIds.length) tavern.documents.updateMany(classIds.map((id) => ({ id, change: [{ op: 'set', path: 'level', value: 1 }, { op: 'set', path: 'active', value: true }, { op: 'set', path: 'xp', value: 0 }] })));
+    });
+  } else if (item.step === 'ready') {
+    quietly(() => {
+      syncGrants(charId, item.most ?? Infinity);
+      if (item.most) return;
+      try { applyDraftSkills(charId, { skills: data.skills ?? [] }); } catch { /* the ranks can be bought on the Skills tab */ }
+    });
+  }
+}
 tavern.hooks.on('job.batch', (e) => {
   if (e.name !== STARTING_LINES) return;
   const so = startingSoFar(e.id);
-  try {
-    const r = applyLines(e.data.charId, e.items);
-    so.got.push(...r.got);
-    so.byHand.push(...r.byHand);
-  } catch (err) { so.byHand.push(`a starting choice (${err?.message ?? err})`); }
+  for (const item of e.items.filter((i) => i?.step)) {
+    const what = item.step === 'import' ? item.name : STARTING_READY;
+    try { startingStep(e.data, item); so.done = [...(so.done ?? []), what]; }
+    catch (err) { so.done = [...(so.done ?? []), what]; so.byHand.push(`${what} (${err?.message ?? err})`); }
+  }
+  const lines = e.items.filter((i) => !i?.step);
+  if (lines.length) {
+    try {
+      const r = applyLines(e.data.charId, lines);
+      so.got.push(...r.got);
+      so.byHand.push(...r.byHand);
+    } catch (err) { so.byHand.push(`a starting choice (${err?.message ?? err})`); }
+  }
   tavern.store.set('builderJobs', { ...startingJobs(), [e.id]: so });
 });
 tavern.hooks.on('job.done', (e) => {
@@ -3739,6 +3813,9 @@ tavern.hooks.on('job.done', (e) => {
   const card = e.data?.card ?? { title: 'A new character', rows: [] };
   const rows = [...(card.rows ?? [])];
   if (so.got.length) rows.splice(Math.min(rows.length, 2), 0, { label: 'Starting with', value: so.got.join(', ') });
+  // A step whose run was stopped (out of time) says nothing itself: named here, for the GM.
+  const lost = (e.data?.expect ?? []).filter((w) => !(so.done ?? []).includes(w));
+  if (lost.length) so.byHand.push(...lost.map((w) => `${w} (didn't come in)`));
   if (so.byHand.length) rows.push({ label: 'For the GM to add', value: so.byHand.join('; '), tone: 'warning' });
   if (e.cancelled) rows.push({ label: 'Starting choices', value: 'Not all brought in: the GM adds the rest', tone: 'warning' });
   tavern.chat.card({ ...card, rows });
