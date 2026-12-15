@@ -50,8 +50,12 @@ const pct = (cur, req) => (req > 0 ? Math.max(0, Math.min(100, Math.round((cur /
 const PHASE_ACTION = { shoot: ['missile', 'thrown'], attack: ['melee'] };
 async function combatAttack(it, inputs) {
   try {
-    for (const ref of await tavern.documents.list({ type: 'core.combat' })) {
-      const data = (await tavern.combat.get(ref.id))?.data;
+    // Ended combats stay in the campaign: read 100 a call, not one a combat, to find the running one.
+    const refs = (await tavern.documents.list({ type: 'core.combat' })) ?? [];
+    const combats = [];
+    for (let i = 0; i < refs.length; i += 100) combats.push(...((await tavern.documents.getMany(refs.slice(i, i + 100).map((r) => r.id))) ?? []));
+    for (const ref of combats) {
+      const data = ref?.data;
       if (data?.state !== 'running') continue;
       const c = (data.combatants ?? []).find((x) => x.actorId === S.doc.id);
       if (!c) continue;

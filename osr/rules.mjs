@@ -265,7 +265,19 @@ const footerRows = (parts) => (parts.length ? [{ label: '', value: parts.join(' 
  * their templates, the copies, its gear. No flags (fetch those for the few that need them). An
  * action may make 50 calls, so the grant and skill syncs read this once rather than type by type.
  */
-const heldAll = (holderId) => (holderId ? (tavern.documents.list({ parentId: holderId, depth: 'all', data: true }) ?? []).map((d) => ({ ...d, data: d.data ?? {} })) : []);
+const LIST_DATA_MAX = 100;
+function heldAll(holderId) {
+  if (!holderId) return [];
+  const rows = tavern.documents.list({ parentId: holderId, depth: 'all', data: true }) ?? [];
+  if (rows.length < LIST_DATA_MAX) return rows.map((d) => ({ ...d, data: d.data ?? {} }));
+  // Core gives at most 100 with their data and says nothing of the rest: a holder of that many is
+  // read by id instead, 100 a call (a list without data gives up to 500), so none goes unseen (a
+  // granted copy not seen would be granted again; treasure not seen, paid as XP twice).
+  const ids = (tavern.documents.list({ parentId: holderId, depth: 'all' }) ?? []).map((x) => x.id);
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...tavern.documents.getMany(ids.slice(i, i + 100)));
+  return out.filter(Boolean).map((d) => ({ id: d.id, type: d.type, name: d.name, parentId: d.parentId, data: d.data ?? {} }));
+}
 
 function heldDocs(holderId, type, depth = 'all') {
   if (!holderId) return [];
@@ -396,18 +408,26 @@ tavern.hooks.on('store.changed', ({ paths }) => {
  * Coin stacks in one place that are now the same (gold whose XP was given beside gold that gives
  * none) become one: the oldest keeps the lot.
  */
-function mergeCoins(parentId) {
-  let stacks = tavern.documents.list({ type: COIN_TYPE, parentId, data: true }) ?? [];
-  if (stacks.some((x) => !x.data)) stacks = stacks.length ? tavern.documents.getMany(stacks.map((x) => x.id).slice(0, 100)) : [];
-  stacks = stacks.filter(Boolean);
-  for (const [keep, ...rest] of mergeableCoins(stacks)) {
-    const total = [keep, ...rest].reduce((n, s) => n + (Number(s.data.quantity) || 0), 0);
-    // Not news for the treasure log: the same gold, in one stack.
-    quietTreasure.set(keep.id, total);
-    for (const s of rest) quietTreasure.set(s.id, 'deleted');
-    tavern.documents.update(keep.id, [{ op: 'set', path: 'quantity', value: total }]);
-    for (const s of rest) tavern.documents.delete(s.id);
+function mergeCoins(parentId) { mergeCoinsIn([parentId]); }
+/** The same in several places (a party's purses): a read each, then every change in two calls. */
+function mergeCoinsIn(parentIds) {
+  const keeps = [];
+  const gone = [];
+  for (const parentId of parentIds) {
+    let stacks = tavern.documents.list({ type: COIN_TYPE, parentId, data: true }) ?? [];
+    if (stacks.some((x) => !x.data)) stacks = stacks.length ? tavern.documents.getMany(stacks.map((x) => x.id).slice(0, 100)) : [];
+    stacks = stacks.filter(Boolean);
+    for (const [keep, ...rest] of mergeableCoins(stacks)) {
+      const total = [keep, ...rest].reduce((n, s) => n + (Number(s.data.quantity) || 0), 0);
+      // Not news for the treasure log: the same gold, in one stack.
+      quietTreasure.set(keep.id, total);
+      for (const s of rest) quietTreasure.set(s.id, 'deleted');
+      keeps.push({ id: keep.id, change: [{ op: 'set', path: 'quantity', value: total }] });
+      gone.push(...rest.map((s) => [s.id]));
+    }
   }
+  for (let i = 0; i < keeps.length; i += 100) tavern.documents.updateMany(keeps.slice(i, i + 100));
+  for (let i = 0; i < gone.length; i += 100) tavern.calls.many('documents.delete', gone.slice(i, i + 100));
 }
 
 // ---- the treasure log (Home Brew ▸ Currency): coins and treasure changing on characters ----
@@ -545,10 +565,15 @@ function applyMounted(party, mapId, token) {
 /** Every map the party's token stands on. */
 function partyTokens(party) {
   const out = [];
-  for (const m of tavern.documents.list({ type: 'core.map' })) {
-    let token = null;
-    try { token = tavern.parties.tokenOn(m.id, party.id); } catch { token = null; }
-    if (token) out.push([m.id, token]);
+  const maps = tavern.documents.list({ type: 'core.map' }) ?? [];
+  // Asked in batches (a call each would run out of calls in a campaign of fifty maps).
+  for (let i = 0; i < maps.length; i += 100) {
+    const chunk = maps.slice(i, i + 100);
+    let tokens = null;
+    try { tokens = tavern.calls.many('parties.tokenOn', chunk.map((m) => [m.id, party.id])); } catch { tokens = null; }
+    // A map that can't be read fails its batch: those are asked one by one, while calls last.
+    if (!Array.isArray(tokens)) tokens = chunk.map((m) => { try { return tavern.parties.tokenOn(m.id, party.id); } catch { return null; } });
+    chunk.forEach((m, k) => { if (tokens[k]) out.push([m.id, tokens[k]]); });
   }
   return out;
 }
@@ -1426,77 +1451,102 @@ tavern.hooks.on('document.deleted', ({ doc }) => {
 // ---- refresh: casting, resources and ability uses on a period (the game clock, a sheet's Refresh) ----
 // Counts only what changed (something used, or prepared spells to clear), so time passing with
 // everything full says nothing.
-function refreshActor(actorId, period) {
-  const actor = tavern.documents.get(actorId);
-  if (actor?.type === 'osr.creature') return refreshCreature(actor, { periods: [period] });
-  if (!actor || actor.type !== 'osr.character') return 0;
+/**
+ * What these periods restore on one character, as changes to make (`[{ id, change }]`): one call,
+ * for everything it holds (its classes' castings, its resources, its abilities' uses).
+ */
+function characterRefresh(actor, periods) {
+  const on = new Set(periods);
   const derived = actor.derived ?? {};
-  let changed = 0;
-  // Casting systems on this period regain slots and pool; preparing methods also clear their prepared list.
+  const held = heldAll(actor.id);
+  const byId = new Map(held.map((d) => [d.id, d]));
+  const out = [];
+  // Casting systems on a passing period regain slots and pool; preparing methods also clear their prepared list.
   const byHolder = new Map();
   for (const s of Object.values(derived.casting ?? {})) {
+    if (s.method.resource === 'unlimited') continue;
+    const holder = byId.get(s.holderId);
+    if (!holder) continue;
+    const castings = byHolder.get(s.holderId) ?? castingsOf(holder);
+    const e = castingEntry(castings[s.id]);
     if (s.method.resource === 'perSpell') {
       // Each spell's uses come back on its own period (its level's allowance at the caster's level now).
-      const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
-      const e = castingEntry(castings[s.id]);
       let reset = false;
       for (const [slug, st] of Object.entries(e.spellUses)) {
-        if ((Number(st?.used) || 0) > 0 && s.usesMax?.[(Number(st.level) || 1) - 1]?.period === period) { e.spellUses[slug] = { ...st, used: 0 }; reset = true; }
+        if ((Number(st?.used) || 0) > 0 && on.has(s.usesMax?.[(Number(st.level) || 1) - 1]?.period)) { e.spellUses[slug] = { ...st, used: 0 }; reset = true; }
       }
-      if (reset) { castings[s.id] = e; byHolder.set(s.holderId, castings); }
-      continue;
-    }
-    if (s.method.resource === 'unlimited') continue;
-    if (s.method.period === 'perSpell') {
+      if (!reset) continue;
+    } else if (s.method.period === 'perSpell') {
       // The class's Refresh table: only the spell levels whose period is passing regain their slots (and clear what was prepared in them).
       if (s.method.resource !== 'slots') continue;
-      const levels = new Set((s.levelPeriods ?? []).map((p, i) => (p === period ? i + 1 : 0)).filter(Boolean));
+      const levels = new Set((s.levelPeriods ?? []).map((p, i) => (on.has(p) ? i + 1 : 0)).filter(Boolean));
       if (!levels.size) continue;
-      const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
-      const e = castingEntry(castings[s.id]);
       const spent = [...levels].some((l) => (Number(e.slotsUsed[l - 1]) || 0) > 0);
       const prepared = isPreparing(s.method) && e.prepared.some((x) => levels.has(x.slotLevel));
       if (!spent && !prepared) continue;
       e.slotsUsed = e.slotsUsed.map((n, i) => (levels.has(i + 1) ? 0 : n));
       if (isPreparing(s.method)) e.prepared = e.prepared.filter((x) => !levels.has(x.slotLevel));
-      castings[s.id] = e;
-      byHolder.set(s.holderId, castings);
-      continue;
+    } else {
+      if (!on.has(s.method.period)) continue;
+      if (!(e.slotsUsed?.some((n) => n > 0) || e.pool?.used > 0 || (isPreparing(s.method) && e.prepared?.length))) continue;
+      e.slotsUsed = [];
+      e.pool.used = 0;
+      if (isPreparing(s.method)) e.prepared = [];
     }
-    if (s.method.period !== period) continue;
-    const castings = byHolder.get(s.holderId) ?? castingsOf(tavern.documents.get(s.holderId));
-    const e = castingEntry(castings[s.id]);
-    if (!(e.slotsUsed?.some((n) => n > 0) || e.pool?.used > 0 || (isPreparing(s.method) && e.prepared?.length))) continue;
-    e.slotsUsed = [];
-    e.pool.used = 0;
-    if (isPreparing(s.method)) e.prepared = [];
     castings[s.id] = e;
     byHolder.set(s.holderId, castings);
   }
-  for (const [id, castings] of byHolder) { tavern.documents.update(id, { data: { castings } }); changed++; }
-  for (const doc of heldDocs(actorId, 'osr.resource')) {
-    if (doc.data.period !== period) continue;
-    const slug = normalizeSlug(doc.data.identifier || doc.name);
-    const max = (Number(doc.data.max) || 0) + (derived.resourceBonuses?.[slug]?.value ?? 0);
-    if (Number(doc.data.value) === max) continue;
-    tavern.documents.update(doc.id, [{ op: 'set', path: 'value', value: max }]);
-    changed++;
+  for (const [id, castings] of byHolder) out.push({ id, change: [{ op: 'set', path: 'castings', value: castings }] });
+  for (const doc of held) {
+    if (doc.type === 'osr.resource') {
+      if (!on.has(doc.data.period)) continue;
+      const slug = normalizeSlug(doc.data.identifier || doc.name);
+      const max = (Number(doc.data.max) || 0) + (derived.resourceBonuses?.[slug]?.value ?? 0);
+      if (Number(doc.data.value) !== max) out.push({ id: doc.id, change: [{ op: 'set', path: 'value', value: max }] });
+    } else if (doc.type === 'osr.ability') {
+      const max = derived.abilityUses?.[doc.id] ?? null;
+      if (max === null || !on.has(doc.data.uses?.period) || doc.data.uses.value === max) continue;
+      out.push({ id: doc.id, change: [{ op: 'set', path: 'uses.value', value: max }] });
+    }
   }
-  for (const doc of heldDocs(actorId, 'osr.ability')) {
-    const max = derived.abilityUses?.[doc.id] ?? null;
-    if (max === null || doc.data.uses?.period !== period || doc.data.uses.value === max) continue;
-    tavern.documents.update(doc.id, [{ op: 'set', path: 'uses.value', value: max }]);
-    changed++;
+  return out;
+}
+
+/** Make changes (`[{ id, change }]`) in one call; if core refuses the lot for one of them, one by one. How many were made. */
+function writeChanges(changes) {
+  if (!changes.length) return 0;
+  try { tavern.documents.updateMany(changes); return changes.length; } catch { /* one can't be changed: the rest still can */ }
+  let made = 0;
+  for (const c of changes) { try { tavern.documents.update(c.id, c.change); made++; } catch { /* left as it was */ } }
+  return made;
+}
+
+/**
+ * What these periods restore on some actors (characters, and creatures among a party's members).
+ * A run has 50 calls, and a day passing restores many things on each of a party: the actors are read
+ * together, each one's holdings in one call, and the changes written together, a few actors at a
+ * time (core works each changed actor out again inside the call). How many things changed.
+ */
+const REFRESH_CHUNK = 15;
+function refreshActors(actorIds, periods) {
+  const ids = [...new Set(actorIds)].filter(Boolean);
+  if (!ids.length || !periods.length) return 0;
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += REFRESH_CHUNK) {
+    const changes = [];
+    for (const actor of tavern.documents.getMany(ids.slice(i, i + REFRESH_CHUNK))) {
+      if (actor?.type === 'osr.creature') changes.push(...creatureRefresh(actor, { periods }));
+      else if (actor?.type === 'osr.character') changes.push(...characterRefresh(actor, periods));
+    }
+    for (let k = 0; k < changes.length; k += 100) changed += writeChanges(changes.slice(k, k + 100));
   }
   return changed;
 }
 
-/** A creature's special abilities' uses and spells' casts back for what passed (shared/creature-attacks.js): 1 if any came back. */
-function refreshCreature(actor, passed) {
+/** A creature's uses and casts back for what passed, as a change to make (none: nothing to bring back). */
+function creatureRefresh(actor, passed) {
   const changes = refreshCreatureData(actor?.data, passed);
-  if (!changes) return 0;
-  tavern.documents.update(actor.id, Object.entries(changes).map(([path, value]) => ({ op: 'set', path, value })));
-  return 1;
+  return changes ? [{ id: actor.id, change: Object.entries(changes).map(([path, value]) => ({ op: 'set', path, value })) }] : [];
 }
 
 // A creature's Round and Recharge uses come back as rounds start; Encounter ones (and any left
@@ -1505,7 +1555,8 @@ function refreshCreature(actor, passed) {
 function refreshCombatants(data, passed) {
   const ids = [...new Set((data?.combatants ?? []).map((c) => c.actorId).filter(Boolean))].slice(0, 100);
   if (!ids.length) return;
-  for (const a of tavern.documents.getMany(ids)) if (a?.type === 'osr.creature') refreshCreature(a, passed);
+  // Written together: a call each would run a big fight's round out of calls.
+  writeChanges(tavern.documents.getMany(ids).flatMap((a) => (a?.type === 'osr.creature' ? creatureRefresh(a, passed) : [])));
 }
 tavern.hooks.on('combat.roundStarted', ({ doc, data }) => {
   refreshCombatants(data, { round: Number(data?.round) || 0, combatId: doc?.id });
@@ -1535,20 +1586,45 @@ tavern.hooks.on('clock.changed', ({ crossed, partyId, reason, held }) => {
   const party = partyId ? tavern.parties.get(partyId) : null;
   const ids = (party ? party.data.members ?? [] : tavern.documents.list({ type: 'osr.character' }).map((c) => c.id)).filter((id) => !heldIds.has(id));
   let changed = 0;
-  for (const id of ids) for (const p of periods) changed += refreshActor(id, p);
-  // Every creature's (they belong to no party), read in batches.
+  if (periods.length && ids.length <= REFRESH_INLINE) changed += refreshActors(ids, periods);
+  else if (periods.length) {
+    // More actors than one run can read (the world's clock, in a campaign of many characters): a
+    // job, a batch a run; its card comes when it's done.
+    try { tavern.jobs.start(REFRESH_JOB, ids, { batch: REFRESH_CHUNK, data: { periods, party: party?.name ?? '' } }); }
+    catch (e) { console.warn(`osr: couldn't start the refresh for ${ids.length} characters: ${e?.message ?? e}`); }
+  }
+  // Every creature's (they belong to no party), read in batches and written together.
   if (creaturePeriods.length) {
     const cids = tavern.documents.list({ type: 'osr.creature' }).map((c) => c.id).filter((id) => !heldIds.has(id));
+    const changes = [];
     for (let i = 0; i < cids.length && i < 1000; i += 100) {
-      for (const a of tavern.documents.getMany(cids.slice(i, i + 100))) changed += a ? refreshCreature(a, { periods: creaturePeriods }) : 0;
+      for (const a of tavern.documents.getMany(cids.slice(i, i + 100))) if (a) changes.push(...creatureRefresh(a, { periods: creaturePeriods }));
     }
+    for (let k = 0; k < changes.length; k += 100) changed += writeChanges(changes.slice(k, k + 100));
   }
-  if (!changed) return;
+  if (changed) timePassesCard(changed, [...periods, ...creaturePeriods], party?.name ?? '');
+});
+
+const REFRESH_INLINE = 30;
+const REFRESH_JOB = 'clock-refresh';
+function timePassesCard(changed, periods, partyName) {
   const when = tavern.clock.get()?.date?.text ?? '';
   tavern.chat.card({
     title: 'Time passes',
-    subtitle: `${party ? `${party.name}: ` : ''}${changed} thing${changed === 1 ? '' : 's'} refreshed (${[...new Set([...periods, ...creaturePeriods])].map((p) => (REFRESH_PERIODS[p] ?? SPELL_PERIODS[p]).toLowerCase()).join(', ')})${when ? `. ${when}` : ''}`,
+    subtitle: `${partyName ? `${partyName}: ` : ''}${changed} thing${changed === 1 ? '' : 's'} refreshed (${[...new Set(periods)].map((p) => (REFRESH_PERIODS[p] ?? SPELL_PERIODS[p]).toLowerCase()).join(', ')})${when ? `. ${when}` : ''}`,
   });
+}
+/** What a refresh job's batches have restored so far, by job (kept here: each batch is a run of this same script). */
+const refreshTally = new Map();
+tavern.hooks.on('job.batch', (e) => {
+  if (e.name !== REFRESH_JOB) return;
+  refreshTally.set(e.id, (refreshTally.get(e.id) ?? 0) + refreshActors(e.items ?? [], e.data?.periods ?? []));
+});
+tavern.hooks.on('job.done', (e) => {
+  if (e.name !== REFRESH_JOB) return;
+  const changed = refreshTally.get(e.id) ?? 0;
+  refreshTally.delete(e.id);
+  if (changed) timePassesCard(changed, e.data?.periods ?? [], e.data?.party ?? '');
 });
 
 // ---- the Tracker's plain timers (the GM's console, ui/tracker.js; shared/console.js) ----
@@ -1618,8 +1694,7 @@ tavern.actions.register('refresh', (ctx) => {
   const period = String(ctx.args.period ?? 'day');
   const target = ctx.doc ?? tavern.parties.active();
   const ids = target?.type === 'core.party' ? target.data.members ?? [] : target ? [target.id] : [];
-  let changed = 0;
-  for (const id of ids) changed += refreshActor(id, period);
+  const changed = refreshActors(ids, [period]);
   if (target?.type === 'core.party' || !ctx.doc) tavern.chat.card({ title: `Refresh: ${period}`, subtitle: `${changed} things refreshed.` });
   return { changed };
 });
@@ -1807,7 +1882,7 @@ function distributeXp(party, opts = {}) {
     if (coins) failed = payMoves(coins.transfers, kind, nameOf);
   });
   // Marked coins join the No XP gold beside them.
-  for (const parentId of new Set(marks.filter((d) => d.type === COIN_TYPE).map((d) => d.parentId))) { try { mergeCoins(parentId); } catch { /* they stay two stacks */ } }
+  try { mergeCoinsIn([...new Set(marks.filter((d) => d.type === COIN_TYPE).map((d) => d.parentId))]); } catch { /* they stay two stacks */ }
   setXpPool(party.id, []);
   const coinSplit = coins ? people.filter((p) => coins.amounts[p.id] > 0).map((p) => ({ id: p.id, name: p.name, amount: coins.amounts[p.id] })) : [];
   const coinText = !coins ? '' : coins.found > 0
@@ -2006,7 +2081,17 @@ function posterTargets() {
   const refs = tavern.targets.get().map((t) => ({ mapId: t.mapId, tokenId: t.tokenId }));
   return refs.length ? { targets: refs } : {};
 }
-const targetDoc = (t) => (t.actorId ? tavern.documents.get(t.actorId) : null);
+/** The targets' actors, in the targets' order (null for a token with none): one call, not one a target. */
+function targetDocs(targets) {
+  const byId = docsById(targets.map((t) => t.actorId).filter(Boolean));
+  return targets.map((t) => (t.actorId ? byId.get(t.actorId) ?? null : null));
+}
+/** Mark several of a card's target rows (`[[messageId, index, change]]`) in one call; one by one if the batch is refused. */
+function updateTargets(rows) {
+  if (!rows.length) return;
+  try { tavern.calls.many('chat.updateTarget', rows); return; } catch { /* it stops at the first refused: the rest one by one */ }
+  for (const r of rows) { try { tavern.chat.updateTarget(...r); } catch { /* that row stays unmarked */ } }
+}
 
 /** A roll for one of a card's targets: on its row when the member may roll for it, else worked out on the server and shown as text. */
 function rollForTarget(messageId, index, formula, label) {
@@ -2073,10 +2158,11 @@ tavern.actions.register('embed-heal', (ctx) => amountCard(ctx, 'heal'));
 
 /** Mark each of a card's targets hit or missed by an attack total (against its own AC). */
 function markHits(messageId, targets, total, { melee = false } = {}) {
-  targets.forEach((t, i) => {
-    const doc = targetDoc(t);
+  const docs = targetDocs(targets);
+  updateTargets(targets.map((t, i) => {
+    const doc = docs[i];
     let ac = armorClassOf(doc);
-    if (ac === null) return tavern.chat.updateTarget(messageId, i, { result: 'No AC', tone: 'info' });
+    if (ac === null) return [messageId, i, { result: 'No AC', tone: 'info' }];
     let roll = total;
     let note = '';
     // Dolmenwood combat movement: a melee attack on one fleeing melee (its marker) gets +2 and ignores its shield.
@@ -2086,8 +2172,8 @@ function markHits(messageId, targets, total, { melee = false } = {}) {
       note = ', fleeing: +2, no shield';
     }
     const hit = roll >= ac;
-    tavern.chat.updateTarget(messageId, i, { result: `${hit ? 'Hit' : 'Miss'} (AC ${ac}${note})`, tone: hit ? 'success' : 'danger' });
-  });
+    return [messageId, i, { result: `${hit ? 'Hit' : 'Miss'} (AC ${ac}${note})`, tone: hit ? 'success' : 'danger' }];
+  }));
 }
 
 tavern.actions.register('embed-attack', (ctx) => {
@@ -2120,7 +2206,7 @@ tavern.actions.register('embed-save', (ctx) => {
   const { targets, refs } = currentTargets(ctx);
   // Each target saves with its own numbers (the bonus formula reads the target's level and scores, as
   // in the original). With no one targeted, the character the text is about saves.
-  const savers = targets.length ? targets.map((t) => targetDoc(t)) : self ? [self] : [];
+  const savers = targets.length ? targetDocs(targets) : self ? [self] : [];
   if (!savers.length) return { error: 'Target who must save (or speak as a character).' };
   const { messageId } = tavern.chat.card({
     title: embedLabel(ctx, label),
@@ -2129,10 +2215,12 @@ tavern.actions.register('embed-save', (ctx) => {
   });
   let saved = 0;
   const counts = { passed: 0, failed: 0 };
+  const base = die(); // read once: a call a saver would run a fireball's worth of targets out of calls
+  const marks = [];
   savers.forEach((doc, i) => {
     const always = Number(doc?.derived?.saveBonuses?.[key]?.always) || 0;
     const extra = bonusFormula ? resolveVars(bonusFormula, formulaVars(doc, null)) : '';
-    const formula = [die(), always ? String(always) : '', extra].filter(Boolean).join(' + ');
+    const formula = [base, always ? String(always) : '', extra].filter(Boolean).join(' + ');
     const need = saveNumberOf(doc, key);
     if (refs.length) {
       const r = rollForTarget(messageId, i, formula, label);
@@ -2141,10 +2229,10 @@ tavern.actions.register('embed-save', (ctx) => {
       if (need !== null) counts[ok ? 'passed' : 'failed']++;
       const verdict = need === null ? `No ${names.labels[key]} save` : `${ok ? 'Saved' : 'Failed'} (${need}+)`;
       // The outcome is kept on the target's row (`data`), for the Target passed / failed buttons.
-      tavern.chat.updateTarget(messageId, i, {
+      marks.push([messageId, i, {
         result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: need === null ? 'info' : ok ? 'success' : 'danger',
         ...(need !== null ? { data: { saved: ok } } : {}),
-      });
+      }]);
       return;
     }
     const r = tavern.rolls.onCard(messageId, { formula, label });
@@ -2153,6 +2241,7 @@ tavern.actions.register('embed-save', (ctx) => {
     tavern.chat.updateCard(messageId, need === null ? { rows: [{ label: 'Target', value: `No ${names.labels[key]} save` }] }
       : { tone: ok ? 'success' : 'danger', rows: [{ label: `Target ${need}`, value: ok ? 'Saved' : 'Failed', tone: ok ? 'success' : 'danger' }] });
   });
+  updateTargets(marks);
   // The original's Target Passed / Target Failed: re-target just that group (when there's one of each),
   // e.g. before a follow-up @damage's Apply or a status from the token menu.
   if (counts.passed && counts.failed) {
@@ -2189,16 +2278,17 @@ tavern.actions.register('embed-check', (ctx) => {
   }
   const rules = homebrew().checkRules;
   const { messageId } = tavern.chat.card({ title, subtitle: modifier ? `Modifier ${signed(modifier)}` : checkName(key), targets: refs });
-  targets.forEach((t, i) => {
-    const doc = targetDoc(t);
+  const docs = targetDocs(targets);
+  updateTargets(targets.map((t, i) => {
+    const doc = docs[i];
     const a = doc?.type === 'osr.character' ? doc.derived?.abilities?.[key] : null;
-    if (!a) return tavern.chat.updateTarget(messageId, i, { result: `No ${ABILITY_ABBR[key]} score`, tone: 'info' });
+    if (!a) return [messageId, i, { result: `No ${ABILITY_ABBR[key]} score`, tone: 'info' }];
     const spec = checkSpec(rules, { score: a.effective, mod: a.mod }, modifier);
     const r = rollForTarget(messageId, i, spec.formula, checkName(key));
     const ok = checkPassed(spec, r.total);
     const verdict = `${ok ? 'Success' : 'Failure'} (${spec.need})`;
-    tavern.chat.updateTarget(messageId, i, { result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: ok ? 'success' : 'danger' });
-  });
+    return [messageId, i, { result: r.shown ? verdict : `${r.total}: ${verdict}`, tone: ok ? 'success' : 'danger' }];
+  }));
   return { messageId };
 });
 
@@ -2227,14 +2317,15 @@ tavern.actions.register('embed-morale', (ctx) => {
   const { targets, refs } = currentTargets(ctx);
   if (!refs.length) return { error: 'Use this on a creature, or target the creatures that check morale.' };
   const { messageId } = tavern.chat.card({ title: embedLabel(ctx, 'Morale'), subtitle: 'Morale check', targets: refs });
-  targets.forEach((t, i) => {
-    const doc = targetDoc(t);
-    if (doc?.type !== 'osr.creature') return tavern.chat.updateTarget(messageId, i, { result: 'No morale', tone: 'info' });
+  const docs = targetDocs(targets);
+  updateTargets(targets.map((t, i) => {
+    const doc = docs[i];
+    if (doc?.type !== 'osr.creature') return [messageId, i, { result: 'No morale', tone: 'info' }];
     const score = Number(doc.data.morale) || 0;
     const r = rollForTarget(messageId, i, formula, 'Morale');
     const m = moraleResult(r.total, score);
-    tavern.chat.updateTarget(messageId, i, { result: `${r.shown ? '' : `${r.total}: `}${m.label} (${score})`, tone: m.tone });
-  });
+    return [messageId, i, { result: `${r.shown ? '' : `${r.total}: `}${m.label} (${score})`, tone: m.tone }];
+  }));
   return { messageId };
 });
 
@@ -2531,11 +2622,23 @@ function forgetMelee(combatId) {
   if (combatId && combatId in meleeAll()) keepMelee(combatId, null);
 }
 
+/**
+ * The campaign's running combats, `{ id, data }`. Ended combats stay in the campaign, so they're
+ * read 100 a call (a call each ran a long campaign's spells and creature attacks out of calls).
+ */
+function runningCombats() {
+  const ids = (tavern.documents.list({ type: 'core.combat' }) ?? []).map((x) => x.id);
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    for (const doc of tavern.documents.getMany(ids.slice(i, i + 100))) if (doc?.data?.state === 'running') out.push({ id: doc.id, data: doc.data });
+  }
+  return out;
+}
+
 /** A note for a spell's card when its caster is fighting and didn't declare a spell this round. */
 function undeclaredNote(actorId) {
-  for (const ref of tavern.documents.list({ type: 'core.combat' })) {
-    const data = tavern.combat.get(ref.id)?.data;
-    if (!data || data.state !== 'running' || !(data.round > 0)) continue;
+  for (const { data } of runningCombats()) {
+    if (!(data.round > 0)) continue;
     const c = (data.combatants ?? []).find((x) => x.actorId === actorId);
     if (!c) continue;
     const canDeclare = (data.rules?.phases ?? []).some((p) => (p.actions ?? []).some((a) => a.id === 'cast'));
@@ -2846,9 +2949,8 @@ tavern.actions.register('combat-creature', (ctx) => {
 
 /** The running combat an actor fights in, `{ id, round }`, or null. */
 function runningCombatOf(actorId) {
-  for (const ref of tavern.documents.list({ type: 'core.combat' })) {
-    const data = tavern.combat.get(ref.id)?.data;
-    if (data?.state === 'running' && (data.combatants ?? []).some((c) => c.actorId === actorId)) return { id: ref.id, round: Number(data.round) || 0 };
+  for (const { id, data } of runningCombats()) {
+    if ((data.combatants ?? []).some((c) => c.actorId === actorId)) return { id, round: Number(data.round) || 0 };
   }
   return null;
 }
@@ -3724,7 +3826,7 @@ const speakAs = (person) => (person && person.kind !== 'helper' ? { as: person.i
  * name): its formula and label, a line for the card, and how a total is judged (`ok`, `crit` for
  * a natural failure). A helper or a creature without scores counts as 10 (+0).
  */
-function checkPlan(person, actor, check, modifier) {
+function checkPlan(person, actor, check, modifier, checkRules = null) {
   const mod = (Number(modifier) || 0) + (Number(check.modifier) || 0);
   if (check.kind === 'ability') {
     const item = actor ? heldDocs(actor.id, 'osr.ability').find((a) => a.name.trim().toLowerCase() === check.ability.trim().toLowerCase()) : null;
@@ -3744,7 +3846,7 @@ function checkPlan(person, actor, check, modifier) {
     };
   }
   const a = actor?.derived?.abilities?.[check.score] ?? { effective: 10, mod: 0 };
-  const spec = checkSpec(homebrew().checkRules, { score: a.effective, mod: a.mod }, mod);
+  const spec = checkSpec(checkRules ?? homebrew().checkRules, { score: a.effective, mod: a.mod }, mod);
   const parts = [spec.rules === 'dolmenwood' ? `${ABILITY_ABBR[check.score]} ${signed(a.mod)}` : `${ABILITY_ABBR[check.score]} ${a.effective}`, mod ? `Modifier ${signed(mod)}` : ''].filter(Boolean);
   return {
     formula: spec.formula, label: check.label, detail: parts.join(' · '),
@@ -4127,13 +4229,14 @@ const CAMP_OPS = {
     const actors = new Map(tavern.documents.getMany(sleepers.map((p) => p.id)).filter(Boolean).map((a) => [a.id, a]));
     const { messageId } = tavern.chat.card({ title: 'Morning', subtitle: `${party.name} · ${fire ? 'a fire through the night' : 'no fire through the night'}` });
     const CON = { kind: 'score', score: 'con', label: 'Constitution', modifier: 0 };
+    const checkRules = homebrew().checkRules; // read once, not once a sleeper
     const nights = sleepers.map((p) => {
       const place = camp.sleep.places[p.id] ?? {};
       const difficulty = sleepDifficulty(camping, { fire, bedroll: !!place.bedroll, tent: !!place.tent, season: camp.season });
       const how = sleepCheck(camping, difficulty, camp.bonus.all + (camp.bonus.own[p.id] ?? 0));
       let ok = how.mode === 'pass';
       if (how.mode === 'check') {
-        const plan = checkPlan(p, actors.get(p.id), CON, how.modifier);
+        const plan = checkPlan(p, actors.get(p.id), CON, how.modifier, checkRules);
         ok = plan.judge(tavern.rolls.onCard(messageId, { formula: plan.formula, label: `${p.name}: ${DIFFICULTIES[difficulty]}${how.modifier ? ` ${signed(how.modifier)}` : ''}`, ...speakAs(p) }).total).ok;
       }
       return { p, actor: actors.get(p.id), difficulty, ok, healed: 0 };
