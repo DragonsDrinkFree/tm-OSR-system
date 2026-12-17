@@ -464,7 +464,7 @@ The tab follows tokens as they move. Exploration painted with the Exploration to
 
 The party sheet's **Activities** tab runs things the party does by a game's procedure. **Home
 Brew ▸ Activities** lists them under the rules they come from (General ▸ Recovery, Dolmenwood ▸
-Camping), each with an **On** switch and its settings.
+Camping and Wilderness), each with an **On** switch and its settings.
 
 **Who takes part:** the party's members and their retainers (creatures too). A player moves the
 characters they can change, and the GM anyone. The GM can add a **helper** for one camp: a
@@ -519,6 +519,60 @@ the conditions at any stage, **Cancel camp** (top right) stops it at any stage, 
 **Hunger and Exhaustion** are abilities the GM makes, with core's effect editor: Exhaustion's
 effects are one night's worth (Dolmenwood: −1 to attack and damage), and each bad night adds a
 copy. Choose them in Home Brew ▸ Activities.
+
+## Activities: wilderness
+
+**Wilderness** (Dolmenwood) is finding food in the wild: **fishing**, **foraging** and **hunting**,
+on the party sheet's Activities tab. A party does one activity at a time, so not while it camps.
+
+**Starting:** the GM picks one of the three, ticks **A whole day, without travelling** when the
+party does nothing else (+2 to the check), and for hunting picks the **terrain**. A player can
+**suggest** one instead: it waits on the tab for the GM, who takes it up or answers Not now.
+
+**The check:** everyone in the party (members and retainers) is listed with their check and their
+chance. Whoever has the best chance is starred, and makes the party's one roll: their player, or
+the GM (who may also roll with anyone else). If something that changes a chance is switched on
+after the start (a Friar's Foraging), press **Work the chances out again**. A failure finds
+nothing, and the GM finishes.
+
+**What was found:** on a success the GM rolls the table linked in Home Brew, or types what was
+found (a hex's own plants or game). The roll's chat card has the line, with its details.
+
+- **Fishing and foraging:** the panel shows the yield (Home Brew's, or the line's own) for the GM
+  to change if the line says so, then **Roll the yield**.
+- **Hunting,** or a fish that fights back: the line's creature and number become an **encounter**.
+  The GM drags its chip from the panel onto a map (it's in Encounters too) and runs the fight. A
+  hunt's card rolls how far off the quarry is, with a circle to place on the party, and says the
+  party has surprise. After the fight the GM types the **HP killed** (every animal's Hit Points
+  added together) and presses **Settle the yield**: each HP gives rations by the creature's size.
+  Finishing deletes the encounter document; tokens already placed stay.
+
+**Rations:** each character's player **takes** some of what was found, or the GM **shares the rest
+out evenly**. They arrive as the Fresh ration item linked in Home Brew, one stack each, named
+after what was found ("Rations (Fresh): Gaffer"). Rations not taken when the GM finishes are lost.
+
+**Home Brew ▸ Activities ▸ Wilderness:**
+
+- **How it runs:** the whole day's bonus, whether players may suggest, whether rations are named
+  after the find, rations for each HP by size (1, 2 and 4), and how far off a hunt starts
+  (1d4 × 30 feet).
+- **Each of the three** has its own switch and settings:
+  - **The check:** a skill by name (Survival), an ability score check, or an ability by name. A
+    skill is looked for in every skill system the character has, and the best counts, with its
+    effects. Someone without it rolls **Without the skill** (1d6 needing 6).
+  - **Tables:** none ship with the system. Link your own from the campaign or an archive. With
+    several, the GM picks one at the start (hunting: one a terrain).
+  - **Fresh rations found** (fishing 2d6, foraging 1d6) and the **Fresh ration** item.
+  - **Gear it needs** (a fishing rod and tackle): the tab says who carries one, or warns that no
+    one does. It doesn't stop the party.
+
+**What a table's lines can do:**
+
+- A line that links **another table** is rolled too: foraging's first roll picks fungi or plants.
+- A line that links a **creature**, with a **count** (`3d4`), is that many of them: an encounter.
+  For hunting, a text line such as `Boar (1d6)` works too: the creature is looked up by name, in
+  the archives first, then the campaign.
+- A line tagged **`yield:2d4`** gives that many rations in place of the usual roll.
 
 ## Activities: recovery
 

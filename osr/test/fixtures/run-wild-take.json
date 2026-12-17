@@ -1,0 +1,338 @@
+{
+ "action": "wild",
+ "doc": "p1",
+ "as": {
+  "role": "gm"
+ },
+ "args": {
+  "op": "take",
+  "person": "c1",
+  "count": 3
+ },
+ "world": [
+  {
+   "id": "p1",
+   "type": "core.party",
+   "name": "The Company",
+   "data": {
+    "members": [
+     "c1",
+     "c2"
+    ],
+    "companions": [
+     {
+      "actorId": "m1",
+      "role": "retainer"
+     }
+    ]
+   }
+  },
+  {
+   "id": "c1",
+   "type": "osr.character",
+   "name": "Ann",
+   "data": {
+    "abilities": {
+     "str": {
+      "value": 10
+     },
+     "dex": {
+      "value": 10
+     },
+     "con": {
+      "value": 10
+     },
+     "int": {
+      "value": 10
+     },
+     "wis": {
+      "value": 10
+     },
+     "cha": {
+      "value": 10
+     }
+    },
+    "hp": {
+     "value": 5,
+     "max": 9
+    }
+   }
+  },
+  {
+   "id": "c2",
+   "type": "osr.character",
+   "name": "Bob",
+   "data": {
+    "abilities": {
+     "str": {
+      "value": 10
+     },
+     "dex": {
+      "value": 10
+     },
+     "con": {
+      "value": 10
+     },
+     "int": {
+      "value": 10
+     },
+     "wis": {
+      "value": 10
+     },
+     "cha": {
+      "value": 10
+     }
+    },
+    "hp": {
+     "value": 5,
+     "max": 9
+    }
+   }
+  },
+  {
+   "id": "m1",
+   "type": "osr.creature",
+   "name": "Mule",
+   "data": {
+    "hp": {
+     "value": 5,
+     "max": 9
+    },
+    "size": "large"
+   }
+  },
+  {
+   "id": "s1",
+   "type": "osr.skills",
+   "name": "General",
+   "parentId": "c1",
+   "data": {
+    "dice": "1d6",
+    "compare": "gte",
+    "applyTo": "target",
+    "target": "dc",
+    "targetValue": 6,
+    "attributes": "none",
+    "firstRank": 1,
+    "perRank": 1,
+    "untrainedPenalty": 0,
+    "advancement": "auto",
+    "skills": [
+     {
+      "key": "skill-1",
+      "name": "Listen",
+      "attribute": "",
+      "locked": false,
+      "base": null
+     },
+     {
+      "key": "skill-3",
+      "name": "Survival",
+      "attribute": "",
+      "locked": false,
+      "base": null
+     }
+    ],
+    "points": 0,
+    "ranks": {}
+   }
+  },
+  {
+   "id": "s2",
+   "type": "osr.skills",
+   "name": "General",
+   "parentId": "c2",
+   "data": {
+    "dice": "1d6",
+    "compare": "gte",
+    "applyTo": "target",
+    "target": "dc",
+    "targetValue": 6,
+    "attributes": "none",
+    "firstRank": 1,
+    "perRank": 1,
+    "untrainedPenalty": 0,
+    "advancement": "auto",
+    "skills": [
+     {
+      "key": "skill-1",
+      "name": "Listen",
+      "attribute": "",
+      "locked": false,
+      "base": null
+     },
+     {
+      "key": "skill-3",
+      "name": "Survival",
+      "attribute": "",
+      "locked": false,
+      "base": null
+     }
+    ],
+    "points": 0,
+    "ranks": {}
+   }
+  },
+  {
+   "id": "s3",
+   "type": "osr.skills",
+   "name": "Hunter Skills",
+   "parentId": "c2",
+   "data": {
+    "dice": "1d6",
+    "compare": "gte",
+    "applyTo": "target",
+    "target": "dc",
+    "targetValue": 6,
+    "attributes": "none",
+    "firstRank": 1,
+    "perRank": 1,
+    "untrainedPenalty": 0,
+    "advancement": "auto",
+    "skills": [
+     {
+      "key": "h-1",
+      "name": "Survival",
+      "attribute": "",
+      "locked": false,
+      "base": 5
+     }
+    ],
+    "points": 0,
+    "ranks": {}
+   }
+  },
+  {
+   "id": "rod",
+   "type": "osr.item",
+   "name": "Fishing Rod and Tackle",
+   "parentId": "c2",
+   "data": {
+    "quantity": 1,
+    "state": "carried"
+   }
+  },
+  {
+   "id": "boar",
+   "type": "osr.creature",
+   "name": "Boar",
+   "data": {
+    "hp": {
+     "value": 13,
+     "max": 13
+    },
+    "hpDice": "3d8",
+    "size": "medium"
+   }
+  },
+  {
+   "id": "ration",
+   "type": "osr.item",
+   "name": "Rations (Fresh)",
+   "data": {
+    "quantity": 1,
+    "state": "carried"
+   }
+  }
+ ],
+ "store": {
+  "homebrew": {
+   "activities": {
+    "wilderness": {
+     "pursuits": {
+      "fishing": {
+       "ration": {
+        "ref": "ration",
+        "name": "Rations (Fresh)",
+        "type": "osr.item"
+       },
+       "gear": [
+        {
+         "ref": "x",
+         "name": "Fishing Rod and Tackle",
+         "type": "osr.item"
+        }
+       ]
+      },
+      "hunting": {
+       "ration": {
+        "ref": "ration",
+        "name": "Rations (Fresh)",
+        "type": "osr.item"
+       }
+      }
+     }
+    }
+   }
+  },
+  "activities": {
+   "p1": {
+    "kind": "wilderness",
+    "stage": "share",
+    "started": 1,
+    "pursuit": "fishing",
+    "day": false,
+    "table": 0,
+    "people": [
+     {
+      "id": "c1",
+      "name": "Ann",
+      "kind": "character",
+      "owners": [],
+      "check": {
+       "label": "Survival",
+       "show": "6+",
+       "chance": 0.166667
+      }
+     },
+     {
+      "id": "c2",
+      "name": "Bob",
+      "kind": "character",
+      "owners": [],
+      "check": {
+       "label": "Survival",
+       "show": "5+",
+       "chance": 0.333333
+      }
+     },
+     {
+      "id": "m1",
+      "name": "Mule",
+      "kind": "creature",
+      "owners": [],
+      "check": {
+       "label": "Survival",
+       "show": "6+",
+       "chance": 0.166667
+      }
+     }
+    ],
+    "gear": null,
+    "check": {
+     "by": "c2",
+     "ok": true,
+     "text": "Success"
+    },
+    "find": {
+     "text": "Gaffer",
+     "from": "",
+     "yield": "2d6"
+    },
+    "quarry": null,
+    "rations": {
+     "total": 7,
+     "left": 7,
+     "given": {},
+     "items": {},
+     "how": "2d6"
+    }
+   }
+  }
+ },
+ "expect": {
+  "result": {
+   "ok": true
+  }
+ }
+}

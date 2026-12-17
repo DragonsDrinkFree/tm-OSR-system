@@ -80,6 +80,20 @@ details.member-group > summary .mg-sub { font-size: var(--font-size-sm, 12px); }
 .rec-hp { display: inline-block; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 .rec-hp.is-down { border-color: var(--danger, #c0392b); color: var(--danger, #c0392b); font-weight: 600; }
 .rec-kept { font-style: italic; }
+/* Wilderness (wilderness.js): the pursuit's name by its stages, the best chance starred, the hunt's encounter to drag onto a map. */
+.act-pursuit { color: var(--accent); margin-right: 6px; }
+.act-pursuits { gap: 14px; }
+.act-pick-one { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.act-wild td, .act-wild th { vertical-align: middle; }
+.act-wild tr.is-best td:first-child { font-weight: 600; }
+.act-best { color: var(--accent); }
+.act-link { color: var(--accent); cursor: pointer; text-decoration: underline; }
+.act-found { margin: 4px 0; font-size: var(--font-size-md, 14px); }
+.act-drag { cursor: grab; border-color: var(--accent); font-weight: 600; padding: 3px 10px; }
+.act-formula { width: 6em; }
+.act-hp, .act-take input[type='number'] { width: 5em; }
+.act-take { display: inline-flex; gap: 4px; align-items: center; }
+.act-sum { color: var(--text-muted); }
 .act-good { color: var(--ok, #4caf6d); }
 .act-bad { color: var(--danger, #d9534f); }
 .act-list { margin: 4px 0; padding-left: 18px; font-size: var(--font-size-sm, 12px); }

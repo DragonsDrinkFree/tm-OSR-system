@@ -22,6 +22,7 @@ import { encumbranceOf, itemSlots, bulkOf, encumbranceLine } from '../shared/enc
 import { baseLevelOf, castingKey } from '../shared/magic.js';
 import { weatherOf, weatherDiff, weatherEffect, hasWeatherLayer, effectSignature } from '../shared/weather.js';
 import { campingOf, splitWood, choiceFits, burnPlan, sleepDifficulty, sleepCheck, matchesRef, newCamp, recoveryOf, restHealing, healedBy, wakeOf, activitiesOf } from '../shared/activities.js';
+import { wildernessOf, diceTotals, passChance, chanceText, bestChance, tagYield, quarryText, findOf, quarryRations, shareEvenly, newWild, newSuggestion, tableLabel, diceText } from '../shared/activities.js';
 import { currencyProblems, currencyKindOf, sameKind, mintedData, coinLabel, mergeableCoins, COIN_STATES, shareCoins, coinTransfers, valueText, stackValue } from '../shared/currency.js';
 import { placeRef, placeTag, placesOf, durationText, remainingText, nextUseText, dayTurns, turnEnd, timerSeconds, settleTimers, timerKey } from '../shared/console.js';
 import { routinesOf, groupNames, usesOf, usesLabel as attackUsesLabel, useRows, refreshRows, spellCasts, refreshCreatureData, attackKey, perRoundOf, attacksLeft, startedRoutine, routineLeft, weaponSettings } from '../shared/creature-attacks.js';
@@ -413,6 +414,33 @@ eq('sleep: the table', [sleepDifficulty(cg, { fire: true, bedroll: true, tent: t
 eq('sleep: what each asks', [sleepCheck(cg, 'easy'), sleepCheck(cg, 'impossible'), sleepCheck(cg, 'difficult', 1)], [{ mode: 'pass' }, { mode: 'fail' }, { mode: 'check', modifier: -1 }]);
 eq('items: matched by origin, else type and name', [matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'x', name: 'Other', flags: { core: { origin: 'o1' } } }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'y', type: 'osr.item', name: ' log ' }), matchesRef({ name: 'Log', type: 'osr.item', origin: 'o1' }, { id: 'z', type: 'osr.weapon', name: 'Log' })], [true, true, false]);
 eq('camp: a new one', (({ stage, season, wood, fireChance }) => [stage, season, wood, fireChance])(newCamp({ people: [], season: 'nope', wood: 'damp', fireChance: 9 }, cg)), ['setup', 'autumn', 'damp', 6]);
+
+// ---- activities: wilderness (fishing, foraging, hunting) ----
+const wl = wildernessOf({ dayBonus: 99, pursuits: { fishing: { yield: ' 2D4 ', tables: [{ ref: 't1', name: 'Fishing: Edible Fish' }, { name: 'no ref' }], check: { kind: 'nope', dice: 'junk', target: 0 } }, hunting: { enabled: false, tables: [{ ref: 'b', name: 'Hunting: Game Animals — Bog' }, { ref: 'f', name: 'Hunting: Game Animals — Forest, Boggy', label: 'Wet woods' }] } } });
+eq('wild: defaults', (({ enabled, dayBonus, suggest, perHp, distanceDice, distanceUnit }) => [enabled, dayBonus, suggest, perHp, distanceDice, distanceUnit])(wildernessOf(null)), [true, 2, true, { small: 1, medium: 2, large: 4 }, '1d4', 30]);
+eq('wild: default yields and check', [wildernessOf(null).pursuits.fishing.yield, wildernessOf(null).pursuits.foraging.yield, wildernessOf(null).pursuits.hunting.yield, wildernessOf(null).pursuits.hunting.check], ['2d6', '1d6', '', { kind: 'skill', skill: 'Survival', score: 'wis', ability: '', modifier: 0, dice: '1d6', target: 6 }]);
+eq('wild: settings cleaned', [wl.dayBonus, wl.pursuits.fishing.yield, wl.pursuits.fishing.tables.map((t) => [t.ref, t.label]), wl.pursuits.fishing.check.kind, wl.pursuits.fishing.check.dice, wl.pursuits.fishing.check.target, wl.pursuits.hunting.enabled], [10, '2d4', [['t1', 'Edible Fish']], 'skill', '1d6', 1, false]);
+eq('wild: terrain labels from the tables\' names, unless given', wl.pursuits.hunting.tables.map((t) => t.label), ['Bog', 'Wet woods']);
+eq('wild: in activities', activitiesOf({}).wilderness.pursuits.foraging.enabled, true);
+eq('wild: table labels', [tableLabel('Hunting: Game Animals — Forest, Boggy'), tableLabel('Fishing: Edible Fish'), tableLabel('Fish'), tableLabel('')], ['Forest, Boggy', 'Edible Fish', 'Fish', 'Table']);
+eq('wild: dice text', [diceText(' 2D6 '), diceText('1d6 + 1'), diceText('7'), diceText('lots', 'x'), diceText('')], ['2d6', '1d6+1', '7', 'x', '']);
+eq('dice: totals of 2d6 + 1', [...diceTotals('2d6 + 1')].map(([t, p]) => [t, Math.round(p * 36)]).filter(([t]) => t === 3 || t === 8 || t === 13), [[3, 1], [8, 6], [13, 1]]);
+eq('dice: not counted', [diceTotals('2d6 + 1d4'), diceTotals('junk'), diceTotals('11d6')], [null, null, null]);
+eq('chance: a d6 needing 6, then 4 (a whole day)', [passChance('1d6', (t) => t >= 6), passChance('1d6', (t) => t >= 4), passChance('1d100', (t) => t <= 35), passChance('nope', () => true)], [0.166667, 0.5, 0.35, null]);
+eq('chance: as text', [chanceText(0.166667), chanceText(1), chanceText(null)], ['17%', '100%', '']);
+const hunters = [{ id: 'a', check: { chance: 0.5 } }, { id: 'b', check: { chance: 0.166667 } }, { id: 'c', check: { chance: 0.5 } }, { id: 'd', check: null }];
+eq('chance: the best, ties and all', [bestChance(hunters), bestChance([{ id: 'x', check: { chance: null } }, { id: 'y', check: null }]), bestChance([])], [['a', 'c'], ['x'], []]);
+eq('yield: a line\'s own', [tagYield(['wet', 'yield:2d4']), tagYield(['Yield: 3']), tagYield(['yield:lots']), tagYield(undefined)], ['2d4', '3', null, null]);
+eq('quarry: from a line\'s text', [quarryText('Boar (1d6)'), quarryText('Red Deer (3d10)'), quarryText('A stag'), quarryText('Woad ( 4 )'), quarryText('')], [{ name: 'Boar', count: '1d6' }, { name: 'Red Deer', count: '3d10' }, { name: 'A stag', count: '1' }, { name: 'Woad', count: '4' }, null]);
+const forage = findOf([{ depth: 0, range: '1–3', text: 'Fungi', link: { id: 't2', name: 'Foraging: Edible Fungi', type: 'core.table' }, roll: { formula: '1d20', total: 12 } }, { depth: 1, range: '12', text: 'Moonchook', tags: ['gourmet'] }]);
+eq('find: the line under a linked table', [forage.text, forage.from, forage.link, forage.tags], ['Moonchook', 'Edible Fungi', null, ['gourmet']]);
+const boar = findOf([{ depth: 0, range: '3', text: 'Boar', link: { id: 'archive:dolmenwood-mb/dmb-creature-1', name: 'Boar', type: 'osr.creature' }, count: 4, countFormula: '1d6' }]);
+eq('find: a creature and how many', [boar.text, boar.link.type, boar.count, boar.countFormula, boar.from], ['Boar', 'osr.creature', 4, '1d6', '']);
+eq('find: nothing came up', [findOf([]), findOf(undefined)], [null, null]);
+eq('rations: by size, for each HP', [quarryRations(wl, 'small', 5), quarryRations(wl, 'medium', 13), quarryRations(wl, 'large', 20), quarryRations(wl, 'huge', 3), quarryRations(wl, 'large', -4)], [5, 26, 80, 6, 0]);
+eq('rations: shared out evenly', [shareEvenly(7, ['a', 'b', 'c']), shareEvenly(2, ['a', 'b', 'c']), shareEvenly(0, ['a']), shareEvenly(5, [])], [{ a: 3, b: 2, c: 2 }, { a: 1, b: 1 }, {}, {}]);
+eq('wild: a new one', (({ kind, stage, pursuit, day, table, check, find, rations }) => [kind, stage, pursuit, day, table, check, find, rations])(newWild({ pursuit: 'hunting', people: [], day: 1, table: 9 }, wl)), ['wilderness', 'check', 'hunting', true, 1, null, null, null]);
+eq('wild: a suggestion', (({ kind, stage, pursuit, by }) => [kind, stage, pursuit, by])(newSuggestion({ pursuit: 'fishing', by: { id: 'u1', name: 'Ann', role: 'player' } })), ['wilderness', 'suggested', 'fishing', { id: 'u1', name: 'Ann' }]);
 
 // ---- money (TM ADR 0157): Home Brew's denominations as core's register
 {

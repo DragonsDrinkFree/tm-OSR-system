@@ -9,12 +9,14 @@
 import { ABILITIES, SAVES } from '../shared/config.js';
 import {
   ACTIVITIES, ACTIVITY_SOURCES, GATHER_MODES, BEDDING_KINDS, SEASONS, DIFFICULTIES, BED_STATES, FIRE_STATES, CHECK_KINDS, CAMPING_DEFAULTS, RECOVERY_DEFAULTS,
+  WILDERNESS_DEFAULTS, PURSUITS, PURSUIT_FINDS, WILD_CHECK_KINDS, QUARRY_SIZES, tableLabel,
 } from '../shared/activities.js';
 import { esc, icon, options } from './lib.js';
 import { pickDocument } from './steps-editor.js';
 
 const ITEM_TYPES = ['osr.item', 'osr.container', 'osr.treasure', 'osr.weapon', 'osr.armor', 'osr.ammunition'];
 const EFFECT_TYPES = ['osr.ability'];
+const TABLE_TYPES = ['core.table'];
 const open = new Set(['src:general', 'src:dolmenwood']);
 const isOpen = (k) => (open.has(k) ? ' open' : '');
 
@@ -95,7 +97,47 @@ function recovery(r) {
       <label title="Where the panel's Wake at starts">Wake at <input type="time" data-ap="${P}.wakeAt" value="${esc(r.wakeAt)}" /></label></div>
     <p class="hint">Resting takes off Camping's Exhaustion (Camping ▸ Sleep), when one is set.</p>`;
 }
-const BODIES = { camping, recovery };
+
+/** One of Wilderness's three: its switch, its check, its tables, its yield and what the rations are. */
+function pursuit(w, key) {
+  const P = `wilderness.pursuits.${key}`;
+  const p = w.pursuits[key];
+  const c = p.check;
+  const hunting = key === 'hunting';
+  const scores = Object.fromEntries(Object.entries(ABILITIES));
+  const what = c.kind === 'skill' ? txt(`${P}.check.skill`, c.skill, ' placeholder="Survival"')
+    : c.kind === 'score' ? sel(`${P}.check.score`, scores, c.score)
+      : txt(`${P}.check.ability`, c.ability, ' placeholder="The ability\'s name"');
+  const body = !p.enabled ? '' : `
+    <div class="hb-dials"><label>The check ${sel(`${P}.check.kind`, WILD_CHECK_KINDS, c.kind)}</label><label>${c.kind === 'skill' ? 'Skill' : c.kind === 'score' ? 'Ability' : 'Named'} ${what}</label>
+      <label title="Added to the check, always (the whole day's bonus is separate)">Modifier ${num(`${P}.check.modifier`, c.modifier, ' min="-10" max="10" step="1"')}</label>
+      ${c.kind === 'skill' ? `<label title="Someone with no skill of that name (a creature, a retainer) rolls this, needing the number or more. Dolmenwood: everyone's Survival is 6 on a d6.">Without the skill ${txt(`${P}.check.dice`, c.dice, ' placeholder="1d6" size="5"')} needing ${num(`${P}.check.target`, c.target, ' min="1" max="100" step="1"')}</label>` : ''}</div>
+    <div class="hb-act-head hb-table-head"><span>${hunting ? 'Terrain' : 'Called'}</span><span>Table</span><span></span></div>
+    ${p.tables.map((t, i) => `<div class="hb-act-row hb-table-row">${txt(`${P}.tables.${i}.label`, t.label, ' placeholder="Its name on the GM\'s list"')}${itemName(t)}${remove(`${P}.tables.${i}`)}</div>`).join('') || `<p class="empty-hint">No table: the GM types ${hunting ? 'the quarry and how many' : 'what was found'}.</p>`}
+    ${pickBtn(`${P}.tables`, TABLE_TYPES, hunting ? 'Add a terrain\'s table' : 'Add a table')}
+    <div class="hb-dials">${hunting ? '' : `<label title="A number or dice, rolled when something is found. A table line tagged yield:2d4 gives that in its place.">Fresh rations found ${txt(`${P}.yield`, p.yield, ' placeholder="2d6" size="6"')}</label>`}
+      <label title="The item characters get, one for each ration: something with a quantity (Dolmenwood's Rations (Fresh)). The same item can serve all three.">Fresh ration ${slot(`${P}.ration`, p.ration, ITEM_TYPES, 'Choose an item')}</label></div>
+    <div class="hb-act-head hb-gear-row"><span title="What the pursuit needs (Dolmenwood: a fishing rod and tackle). The party is told who carries one, or that no one does; it doesn't stop them.">Gear it needs</span><span></span></div>
+    ${p.gear.map((g, i) => `<div class="hb-act-row hb-gear-row">${itemName(g)}${remove(`${P}.gear.${i}`)}</div>`).join('') || '<p class="empty-hint">None.</p>'}
+    ${pickBtn(`${P}.gear`, ITEM_TYPES, 'Add gear')}`;
+  return `<div class="hb-pursuit${p.enabled ? '' : ' is-off'}"><h4>${tick(`${P}.enabled`, p.enabled, PURSUITS[key])}<span class="hint">${esc(PURSUIT_FINDS[key])}: ${hunting ? 'a table for each terrain' : 'one table, or several to choose from'}</span></h4>${body}</div>`;
+}
+
+function wilderness(w) {
+  const P = 'wilderness';
+  return `
+  <details class="hb-section" data-open="wild:how"${isOpen('wild:how')}><summary>How it runs</summary>
+    <p class="hint">The GM picks fishing, foraging or hunting on the party sheet's Activities tab. Everyone's chance at the check is shown, and whoever has the best makes the one roll. On a success the GM rolls the table linked below (or types what was found), and the party gets fresh rations as items. None of the tables ship with the system: link your own, in the campaign or an archive.</p>
+    <div class="hb-dials"><label title="Added to the check when the party does nothing else all day, and doesn't travel">A whole day adds ${num(`${P}.dayBonus`, w.dayBonus, ' min="-10" max="10" step="1"')}</label></div>
+    <div class="hb-ticks">${tick(`${P}.suggest`, w.suggest, 'Players may suggest one (the GM takes it up or not)')}${tick(`${P}.nameRations`, w.nameRations, 'Name the rations after what was found (Rations (Fresh): Gaffer)')}</div>
+    <h4>A creature found</h4><p class="hint">A table line that links a creature (a hunt's quarry with its number; a fish that fights back), or for hunting one that only names it ("Boar (1d6)", looked up in the archives, then the campaign), makes an <b>encounter</b> the GM drags onto a map. After the fight the GM gives the Hit Points killed, and each gives fresh rations by the creature's size.</p>
+    <div class="hb-dials">${Object.entries(QUARRY_SIZES).map(([k, l]) => `<label>${esc(l)}: for each HP ${num(`${P}.perHp.${k}`, w.perHp[k], ' min="0" max="100" step="1"')}</label>`).join('')}</div>
+    <div class="hb-dials"><label title="A hunt starts this far from the quarry, with the party having surprise">A hunt starts ${txt(`${P}.distanceDice`, w.distanceDice, ' placeholder="1d4" size="5"')} × ${num(`${P}.distanceUnit`, w.distanceUnit, ' min="1" max="1000" step="1"')} feet away</label></div></details>
+  <details class="hb-section" data-open="wild:pursuits"${isOpen('wild:pursuits')}><summary>Fishing, foraging and hunting</summary>
+    <p class="hint">A table's lines can do more than name what's found. A line that links another table is rolled too (foraging: fungi or plants, then which). A line with a count and a creature is that many of them. A line tagged <code>yield:2d4</code> gives that many rations in place of the usual roll.</p>
+    ${Object.keys(PURSUITS).map((k) => pursuit(w, k)).join('')}</details>`;
+}
+const BODIES = { camping, wilderness, recovery };
 
 /** The Activities tab. */
 let names = null; // the campaign's save names, for the crit save pickers
@@ -159,14 +201,17 @@ export async function activityAction(hb, action, el) {
         const here = at(hb.activities, path);
         if (Array.isArray(here)) {
           if (here.some((x) => x.ref === ref)) return resolve(false);
-          here.push(path.endsWith('bedding') ? { ...item, kind: /tent/i.test(item.name) ? 'tent' : 'bedroll', occupants: /tent/i.test(item.name) ? 2 : 1 } : { ...item, hours: 1, gather: true });
+          here.push(path.endsWith('bedding') ? { ...item, kind: /tent/i.test(item.name) ? 'tent' : 'bedroll', occupants: /tent/i.test(item.name) ? 2 : 1 }
+            : path.endsWith('firewood') ? { ...item, hours: 1, gather: true }
+              : path.endsWith('tables') ? { ...item, name: found.name || 'Table', label: tableLabel(found.name) } : item);
         } else setAt(hb.activities, path, item);
         resolve(true);
-      }, { types, title: types.includes('osr.ability') ? 'Choose an ability' : 'Choose an item', noun: types.includes('osr.ability') ? 'abilities' : 'items' });
+      }, types.includes('core.table') ? { types, title: 'Choose a table', noun: 'tables' }
+        : { types, title: types.includes('osr.ability') ? 'Choose an ability' : 'Choose an item', noun: types.includes('osr.ability') ? 'abilities' : 'items' });
     });
   }
   return false;
 }
 
 /** The shipped defaults for the tab. */
-export const activitiesDefaults = () => ({ camping: JSON.parse(JSON.stringify(CAMPING_DEFAULTS)), recovery: { ...RECOVERY_DEFAULTS } });
+export const activitiesDefaults = () => ({ camping: JSON.parse(JSON.stringify(CAMPING_DEFAULTS)), wilderness: JSON.parse(JSON.stringify(WILDERNESS_DEFAULTS)), recovery: { ...RECOVERY_DEFAULTS } });

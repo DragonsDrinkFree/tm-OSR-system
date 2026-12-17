@@ -1,6 +1,7 @@
 // Activities (Home Brew ▸ Activities; the party sheet's Activities tab; the rules' `camp` action):
 // things a party does together by a game's procedure, each grouped under the rules it comes from
-// and switched on or off by the GM: Dolmenwood's Camping, and Recovery (rest in safety, the GM's).
+// and switched on or off by the GM: Dolmenwood's Camping and Wilderness (fishing, foraging and
+// hunting), and Recovery (rest in safety, the GM's).
 //
 // - Home Brew `activities`: each activity's settings, cleaned here (`activitiesOf`).
 // - The store's `activities` area (rules write): a party's activity under way, by the party's id.
@@ -18,6 +19,7 @@ export const ACTIVITY_SOURCES = { general: 'General', dolmenwood: 'Dolmenwood' }
 /** Each activity: its key, name, where it's from, whether the whole group takes part, and whether only the GM sees it. */
 export const ACTIVITIES = [
   { key: 'camping', label: 'Camping', source: 'dolmenwood', group: true, hint: 'Setting up a campsite and sleeping in the wilds: setup, a fire, cooking and camaraderie, watches, and a night\'s rest.' },
+  { key: 'wilderness', label: 'Wilderness', source: 'dolmenwood', group: true, hint: 'Finding food in the wild: fishing, foraging and hunting. One check for the party, by whoever has the best chance; then what was found, and the fresh rations it gives.' },
   { key: 'recovery', label: 'Recovery', source: 'general', group: true, gm: true, hint: 'Days of rest somewhere safe (a settlement, an inn): the GM rests the party, with bedrest for some, and the clock moves on to the morning they wake. Only the GM sees it.' },
 ];
 
@@ -210,10 +212,189 @@ export function healedBy(hp, amount) {
   return Math.max(0, Math.min(Math.max(0, Math.trunc(amount) || 0), max - value));
 }
 
+// ---- wilderness ----
+// Dolmenwood's fishing, foraging and hunting, as one activity: the GM picks one of the three (or a
+// player suggests one and the GM takes it up), the party makes one check (whoever has the best
+// chance rolls), and a success is rolled on a table the GM has linked here. Fishing and foraging
+// give a roll of fresh rations; hunting (or a fish that fights back) gives an encounter to place on
+// a map, and rations for each Hit Point killed. No table ships: Home Brew links the campaign's own.
+//
+// Stages: `suggested` (a player's, waiting for the GM) › `check` › `find` (what was found, and its
+// yield) › `share` (the rations handed out); `done` after a failed check.
+export const PURSUITS = { fishing: 'Fishing', foraging: 'Foraging', hunting: 'Hunting' };
+export const PURSUIT_VERBS = { fishing: 'go fishing', foraging: 'forage', hunting: 'hunt' };
+/** What a pursuit's find is called, and its table. */
+export const PURSUIT_FINDS = { fishing: 'The catch', foraging: 'The find', hunting: 'The quarry' };
+export const WILD_STAGES = ['check', 'find', 'share'];
+export const WILD_CHECK_KINDS = { skill: 'A skill (by name)', score: 'Ability score check', ability: 'An ability they have (by name)' };
+/** Creature sizes that give rations, with Dolmenwood's rations for each Hit Point killed. */
+export const QUARRY_SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
+const WILD_CHECK = { kind: 'skill', skill: 'Survival', score: 'wis', ability: '', modifier: 0, dice: '1d6', target: 6 };
+const pursuitDefaults = (over = {}) => ({ enabled: true, check: { ...WILD_CHECK }, tables: [], yield: '', ration: null, gear: [], ...over });
+export const WILDERNESS_DEFAULTS = {
+  enabled: true,
+  dayBonus: 2,
+  suggest: true,
+  nameRations: true,
+  perHp: { small: 1, medium: 2, large: 4 },
+  distanceDice: '1d4',
+  distanceUnit: 30,
+  pursuits: {
+    fishing: pursuitDefaults({ yield: '2d6' }),
+    foraging: pursuitDefaults({ yield: '1d6' }),
+    hunting: pursuitDefaults(),
+  },
+};
+const DICE_RE = /^\s*(\d+|\d*d\d+(\s*[+-]\s*\d+)?)\s*$/i;
+/** A number or dice (`2d6`, `1d6+1`, `3`) without spaces, or `d` when it's neither. */
+export const diceText = (v, d = '') => (DICE_RE.test(String(v ?? '')) ? String(v).replace(/\s+/g, '').toLowerCase() : d);
+
+function wildCheckOf(raw) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const d = WILD_CHECK;
+  return {
+    kind: c.kind in WILD_CHECK_KINDS ? c.kind : d.kind,
+    skill: c.skill === undefined ? d.skill : text(c.skill, 120),
+    score: c.score in ABILITIES ? c.score : d.score,
+    ability: text(c.ability, 120),
+    modifier: clamp(c.modifier, -10, 10, 0),
+    dice: /^\d*d\d+$/i.test(String(c.dice ?? '').trim()) ? String(c.dice).trim().toLowerCase() : d.dice,
+    target: clamp(c.target, 1, 100, d.target),
+  };
+}
+/** A table's name without the book's lead-in: "Hunting: Game Animals — Bog" is "Bog". */
+export const tableLabel = (name) => text(String(name ?? '').split(/\s+[—–]\s+|:\s+/).pop(), 60) || 'Table';
+function pursuitOf(raw, d) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  return {
+    enabled: p.enabled === undefined ? d.enabled : !!p.enabled,
+    check: wildCheckOf(p.check ?? d.check),
+    tables: (Array.isArray(p.tables) ? p.tables : []).map((t) => { const r = itemRefOf(t); return r && { ...r, label: text(t.label, 60) || tableLabel(r.name) }; }).filter(Boolean).slice(0, 40),
+    yield: p.yield === undefined ? d.yield : diceText(p.yield, ''),
+    ration: itemRefOf(p.ration),
+    gear: (Array.isArray(p.gear) ? p.gear : []).map(itemRefOf).filter(Boolean).slice(0, 20),
+  };
+}
+/** Wilderness's settings, cleaned. */
+export function wildernessOf(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const d = WILDERNESS_DEFAULTS;
+  return {
+    enabled: s.enabled === undefined ? d.enabled : !!s.enabled,
+    dayBonus: clamp(s.dayBonus, -10, 10, d.dayBonus),
+    suggest: s.suggest === undefined ? d.suggest : !!s.suggest,
+    nameRations: s.nameRations === undefined ? d.nameRations : !!s.nameRations,
+    perHp: Object.fromEntries(Object.keys(QUARRY_SIZES).map((k) => [k, clamp(s.perHp?.[k], 0, 100, d.perHp[k])])),
+    distanceDice: /^\d*d\d+$/i.test(String(s.distanceDice ?? '').trim()) ? String(s.distanceDice).trim().toLowerCase() : d.distanceDice,
+    distanceUnit: clamp(s.distanceUnit, 1, 1000, d.distanceUnit),
+    pursuits: Object.fromEntries(Object.keys(PURSUITS).map((k) => [k, pursuitOf(s.pursuits?.[k], d.pursuits[k])])),
+  };
+}
+
+/**
+ * Each total a roll can come to, and how likely: `2d6 + 1` gives 3 to 13. One kind of die (at most
+ * 10 of them, 1,000 sides) with a number added or taken away; null for anything else.
+ */
+export function diceTotals(formula) {
+  const m = /^\s*(\d*)d(\d+)\s*(?:([+-])\s*(\d+))?\s*$/i.exec(String(formula ?? ''));
+  if (!m) return null;
+  const n = Number(m[1] || 1);
+  const sides = Number(m[2]);
+  if (n < 1 || n > 10 || sides < 1 || sides > 1000) return null;
+  const plus = (m[3] === '-' ? -1 : 1) * Number(m[4] || 0);
+  let dist = new Map([[0, 1]]);
+  for (let i = 0; i < n; i++) {
+    const next = new Map();
+    for (const [t, p] of dist) for (let f = 1; f <= sides; f++) next.set(t + f, (next.get(t + f) ?? 0) + p / sides);
+    dist = next;
+  }
+  return new Map([...dist].map(([t, p]) => [t + plus, p]));
+}
+/** The chance a roll passes, by whatever judges its total (`passes(total)`); null when the roll can't be counted. */
+export function passChance(formula, passes) {
+  const dist = diceTotals(formula);
+  if (!dist) return null;
+  let p = 0;
+  for (const [t, q] of dist) if (passes(t)) p += q;
+  return Math.round(p * 1e6) / 1e6;
+}
+/** "33%"; a chance that can't be counted is blank. */
+export const chanceText = (c) => (c == null ? '' : `${Math.round(c * 100)}%`);
+/** Those with the best chance (every one of them, when they tie); none can be counted: everyone. */
+export function bestChance(people) {
+  const known = people.filter((p) => p.check && p.check.chance != null);
+  if (!known.length) return people.filter((p) => p.check).map((p) => p.id);
+  const top = Math.max(...known.map((p) => p.check.chance));
+  return known.filter((p) => p.check.chance >= top - 1e-9).map((p) => p.id);
+}
+
+/** A table line's own yield: its `yield:2d4` tag (a number or dice), else null. */
+export function tagYield(tags) {
+  for (const t of tags ?? []) {
+    const m = /^yield\s*:\s*(.+)$/i.exec(String(t));
+    if (m && diceText(m[1])) return diceText(m[1]);
+  }
+  return null;
+}
+/** "Boar (1d6)", "Red Deer (3d10)", "2 Boars": a line's creature and how many, when the line itself carries no count. */
+export function quarryText(textLine) {
+  const s = String(textLine ?? '').trim();
+  const m = /^(.+?)\s*\(\s*(\d+|\d*d\d+(?:\s*[+-]\s*\d+)?)\s*\)\s*$/i.exec(s);
+  if (m) return { name: m[1].trim(), count: diceText(m[2], '1') };
+  return s ? { name: s, count: '1' } : null;
+}
+/**
+ * What a table's roll found: the last line that isn't another table (a linked table's own lines
+ * follow it, deeper), with the table lines above it as where it's from ("Edible Fungi").
+ * `{ text, from, link, count, countFormula, tags }`, or null with no lines.
+ */
+export function findOf(lines) {
+  const list = (Array.isArray(lines) ? lines : []).filter((l) => l && typeof l === 'object');
+  const leaves = list.filter((l) => l.link?.type !== 'core.table');
+  const leaf = leaves[leaves.length - 1] ?? list[list.length - 1];
+  if (!leaf) return null;
+  const from = list.filter((l) => l.link?.type === 'core.table' && l !== leaf).map((l) => text(l.link?.name || l.text, 120)).filter(Boolean);
+  return {
+    text: text(leaf.link?.name || leaf.text, 200) || 'Something',
+    line: text(leaf.text, 200),
+    from: from.map(tableLabel).join(' › '),
+    link: leaf.link && leaf.link.type !== 'core.table' ? { id: String(leaf.link.id), name: text(leaf.link.name), type: text(leaf.link.type, 112) } : null,
+    count: Number.isFinite(Number(leaf.count)) ? Math.max(0, Math.trunc(Number(leaf.count))) : null,
+    countFormula: text(leaf.countFormula, 40),
+    tags: (Array.isArray(leaf.tags) ? leaf.tags : []).map((t) => text(t, 40)).filter(Boolean),
+  };
+}
+/** Fresh rations from the Hit Points of animals killed, by their size (an unknown size counts as Medium). */
+export function quarryRations(wild, size, hp) {
+  const per = wild.perHp[size in QUARRY_SIZES ? size : 'medium'];
+  return Math.max(0, Math.trunc(Number(hp) || 0)) * per;
+}
+/** What's left, shared out evenly: `{ id: count }` (the first get the odd ones; none get nothing listed). */
+export function shareEvenly(total, ids) {
+  const n = Math.max(0, Math.trunc(Number(total) || 0));
+  if (!ids.length || !n) return {};
+  const each = Math.floor(n / ids.length);
+  const odd = n % ids.length;
+  return Object.fromEntries(ids.map((id, i) => [id, each + (i < odd ? 1 : 0)]).filter(([, c]) => c > 0));
+}
+/** A player's suggestion, waiting for the GM. */
+export const newSuggestion = ({ pursuit, by }) => ({ kind: 'wilderness', stage: 'suggested', started: Date.now(), pursuit, by: { id: String(by?.id ?? ''), name: text(by?.name, 80) || 'A player' } });
+/** A pursuit under way: who's there (each with their `check`), and the GM's conditions. */
+export function newWild({ pursuit, people, day, table, gear }, wild) {
+  const tables = wild.pursuits[pursuit].tables;
+  return {
+    kind: 'wilderness', stage: 'check', started: Date.now(), pursuit,
+    day: !!day,
+    table: tables.length ? Math.min(tables.length - 1, Math.max(0, Math.trunc(Number(table)) || 0)) : 0,
+    people, gear: gear ?? null,
+    check: null, find: null, quarry: null, rations: null,
+  };
+}
+
 /** Every activity's settings, cleaned. */
 export function activitiesOf(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
-  return { camping: campingOf(s.camping), recovery: recoveryOf(s.recovery) };
+  return { camping: campingOf(s.camping), wilderness: wildernessOf(s.wilderness), recovery: recoveryOf(s.recovery) };
 }
 
 // ---- firewood ----

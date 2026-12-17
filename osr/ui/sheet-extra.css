@@ -469,6 +469,10 @@
 .wr-homebrew .hb-bed-head, .wr-homebrew .hb-bed-row { grid-template-columns: 1fr 7rem 5rem 1.5rem; }
 .wr-homebrew .hb-wx-head, .wr-homebrew .hb-wx-row { grid-template-columns: 11rem 1fr 1.5rem; }
 .wr-homebrew .hb-check-head, .wr-homebrew .hb-check-row { grid-template-columns: 1fr 10rem 1fr 4rem 1.5rem; }
+.wr-homebrew .hb-table-head, .wr-homebrew .hb-table-row { grid-template-columns: 12rem 1fr 1.5rem; }
+.wr-homebrew .hb-gear-row { grid-template-columns: 1fr 1.5rem; }
+.wr-homebrew .hb-pursuit { border-top: 1px solid color-mix(in srgb, var(--wr-gold) 25%, transparent); margin-top: .5rem; padding-top: .3rem; }
+.wr-homebrew .hb-pursuit > h4 { display: flex; align-items: center; gap: .6rem; }
 .wr-homebrew .hb-act-row > input, .wr-homebrew .hb-act-row > select { min-width: 0; }
 .wr-homebrew .hb-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-homebrew .hb-slot { display: inline-flex; gap: .4rem; align-items: center; }

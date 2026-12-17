@@ -42,6 +42,7 @@ import {
 import {
   newCamp, SEASONS, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, DIFFICULTIES, splitWood, choiceFits, burnPlan, firewoodOf, beddingOf, matchesRef,
   sleepDifficulty, sleepCheck, bedRoom, restHealing, healedBy, wakeOf, REST_DAYS_MAX,
+  PURSUITS, PURSUIT_VERBS, QUARRY_SIZES, newWild, newSuggestion, passChance, bestChance, tagYield, quarryText, findOf, quarryRations, shareEvenly, diceText,
 } from './shared/activities.js';
 
 const homebrew = () => homebrewOf(tavern.store.get('homebrew'));
@@ -3854,7 +3855,8 @@ tavern.actions.register('builder-discard', (ctx) => {
 // A party's activity under way lives in the store's `activities` area, by the party's id. Only
 // these actions write it, so a page can't change a roll or move someone else's character. A
 // player acts for the characters they can change (worked out when the activity starts); the GM
-// for anyone. Camping is the first: the `camp` action, with `op` saying what to do.
+// for anyone. Camping is the first: the `camp` action, with `op` saying what to do. Wilderness
+// (`wild`) keeps its own in the same place, told apart by `kind`.
 // By party, inside the area: a party's id isn't always a store key (core allows letters, digits, _).
 const campOf = (partyId) => tavern.store.get('activities')?.[partyId] ?? null;
 function saveCamp(partyId, camp) {
@@ -3901,12 +3903,13 @@ const speakAs = (person) => (person && person.kind !== 'helper' ? { as: person.i
 /**
  * How a person rolls one of an activity's checks (an ability score, or an ability they have by
  * name): its formula and label, a line for the card, and how a total is judged (`ok`, `crit` for
- * a natural failure). A helper or a creature without scores counts as 10 (+0).
+ * a natural failure). A helper or a creature without scores counts as 10 (+0). `held`: what they
+ * hold, when it's been read already (their abilities are looked for there).
  */
-function checkPlan(person, actor, check, modifier, checkRules = null) {
+function checkPlan(person, actor, check, modifier, checkRules = null, held = null) {
   const mod = (Number(modifier) || 0) + (Number(check.modifier) || 0);
   if (check.kind === 'ability') {
-    const item = actor ? heldDocs(actor.id, 'osr.ability').find((a) => a.name.trim().toLowerCase() === check.ability.trim().toLowerCase()) : null;
+    const item = actor ? (held ? held.filter((d) => d.type === 'osr.ability') : heldDocs(actor.id, 'osr.ability')).find((a) => a.name.trim().toLowerCase() === check.ability.trim().toLowerCase()) : null;
     if (!item || !item.data.formula) return { error: `${person.name} has no ${check.ability || 'such'} ability to roll.` };
     const a = item.data;
     const bonus = (a.modifier ? actor.derived?.abilities?.[a.modifier]?.mod ?? 0 : 0) + mod;
@@ -4368,10 +4371,359 @@ tavern.actions.register('camp', (ctx) => {
   const op = CAMP_OPS[ctx.args.op];
   if (!op) return { error: 'No such camp step.' };
   const camp = campOf(party.id);
+  // The party's place in the store is shared with Wilderness: one thing at a time.
+  if (camp && camp.kind !== 'camping') return { error: ctx.args.op === 'start' ? 'This party is already doing something: end it first.' : 'The party isn\'t camping.' };
   if (ctx.args.op !== 'start' && !camp) return { error: 'The party isn\'t camping.' };
   const r = op(ctx, party, camp, camping);
   if (r.error) return r;
   saveCamp(party.id, r.camp);
+  return { ok: true };
+});
+
+// ---- wilderness: fishing, foraging and hunting (shared/activities.js) ----
+// The `wild` action, with `op`. It shares the party's place in the store's `activities` area with
+// Camping (`kind` tells them apart), so a party does one thing at a time.
+// - `suggest`: anyone at the party sheet proposes a pursuit; it waits for the GM.
+// - `start` (GM): the pursuit begins: who's there, each with their chance at its check.
+// - `conditions` (GM) / `refresh`: a whole day or not, which table; chances worked out again.
+// - `check`: the one roll, by whoever has the best chance (the GM may roll with anyone).
+// - `find` (GM): what a success found: the linked table rolled, or typed. A creature (a hunt's
+//   quarry, a fish that fights) gets an encounter document to drag onto a map.
+// - `refind` (GM): forget the find, to roll or type another.
+// - `yield` (GM): the fresh rations: a roll, or for a quarry so many for each Hit Point killed.
+// - `take` / `split`: rations become items on the party's sheets.
+// - `end` (GM; or a suggestion's own player): finished or called off.
+
+/**
+ * How a person makes a pursuit's check: `{ formula, label, detail, show, chance, judge }`
+ * (`show`: what they need, "5+"; `chance`: 0 to 1, or null when it can't be counted), or `{ error }`.
+ * `held`: everything they hold (`heldAll`), for their skill systems, classes and abilities.
+ */
+function wildPlan(person, actor, held, check, modifier, checkRules) {
+  const counted = (plan) => (plan.error ? plan : { ...plan, show: plan.show ?? plan.judge(0).need.replace(/^Needs /, ''), chance: passChance(plan.formula, (t) => plan.judge(t).ok) });
+  if (check.kind !== 'skill') {
+    const label = check.kind === 'ability' ? check.ability : ABILITIES[check.score];
+    return counted(checkPlan(person, actor, { ...check, label }, modifier, checkRules, held));
+  }
+  const mod = (Number(modifier) || 0) + (Number(check.modifier) || 0);
+  const want = check.skill.trim().toLowerCase();
+  let best = null;
+  if (actor && want) {
+    const level = Number(actor.derived?.level) || 1;
+    const classes = held.filter((d) => d.type === 'osr.class' && d.parentId === actor.id);
+    const boosts = skillBoostsOf(actor.effects);
+    for (const doc of held.filter((d) => d.type === 'osr.skills' && d.parentId === actor.id)) {
+      const src = skillSourceOf(doc, classes, level);
+      const sys = withTable(skillSystemOf(doc.data), src.table, src.advancement);
+      const skill = sys.skills.find((s) => s.name.trim().toLowerCase() === want);
+      if (!skill) continue;
+      const c = skillCheck(sys, skill, { rank: skillStateOf(doc.data).ranks[skill.key] ?? 0, level: src.level, abilities: actor.derived?.abilities ?? {}, modifier: mod, boost: boosts[skill.ref ?? skill.key] });
+      if (c.needsAttribute || c.target == null) continue;
+      const chance = passChance(c.formula, (t) => checkPasses(c.compare, t, c.target));
+      if (!best || (chance ?? -1) > (best.chance ?? -1)) best = { c, chance, system: doc.name };
+    }
+  }
+  if (best) {
+    const { c } = best;
+    return {
+      formula: c.formula, label: c.name, show: c.display, chance: best.chance,
+      detail: [best.system, ...c.parts.map((p) => `${p.label} ${p.base ? p.value : signed(p.value)}`)].join(' · '),
+      judge: (total) => { const ok = checkPasses(c.compare, total, c.target); return { ok, crit: false, need: `${c.compare === 'lte' ? '≤' : '≥'} ${c.target}`, text: ok ? 'Success' : 'Failure' }; },
+    };
+  }
+  // Without the skill: the settings' own roll (Dolmenwood: everyone's Survival is 6).
+  const target = check.target - mod;
+  return counted({
+    formula: check.dice, label: check.skill || 'Check', show: `${target}+`,
+    detail: [`No ${check.skill || 'skill'} of their own`, mod ? `Modifier ${signed(mod)}` : ''].filter(Boolean).join(' · '),
+    judge: (total) => { const ok = total >= target; return { ok, crit: false, need: `≥ ${target}`, text: ok ? 'Success' : 'Failure' }; },
+  });
+}
+
+/** The party for a pursuit: each with their chance at its check (`check`, or `why` not), and who carries its gear. */
+function wildPeople(party, hb, pursuit, day) {
+  const wild = hb.activities.wilderness;
+  const P = wild.pursuits[pursuit];
+  const people = campPeople(party);
+  const actors = new Map((people.length ? tavern.documents.getMany(people.map((p) => p.id)) : []).filter(Boolean).map((a) => [a.id, a]));
+  const needHeld = P.check.kind !== 'score' || P.gear.length > 0;
+  const gear = [];
+  for (const p of people) {
+    const held = needHeld ? heldAll(p.id) : [];
+    const plan = wildPlan(p, actors.get(p.id) ?? null, held, P.check, day ? wild.dayBonus : 0, hb.checkRules);
+    if (plan.error) { p.check = null; p.why = plan.error; } else p.check = { label: plan.label, show: plan.show, chance: plan.chance };
+    if (P.gear.length && held.some((i) => P.gear.some((g) => matchesRef(g, i)))) gear.push(p.id);
+  }
+  return { people, gear: P.gear.length ? gear : null };
+}
+
+/** A creature by name: an archive's first, then the campaign's. Its link and name, or null. */
+function creatureNamed(name) {
+  const want = String(name ?? '').trim().toLowerCase();
+  if (!want) return null;
+  try {
+    const hit = (tavern.archives.search({ type: 'osr.creature', name })?.entries ?? []).find((e) => String(e.name ?? '').trim().toLowerCase() === want);
+    if (hit?.archive && hit.id) return { link: `archive:${hit.archive}/${hit.id}`, name: hit.name };
+  } catch { /* no archives to look in */ }
+  try {
+    const own = tavern.documents.list({ type: 'osr.creature', name }).find((d) => !d.parentId && String(d.name ?? '').trim().toLowerCase() === want);
+    if (own) return { link: own.id, name: own.name };
+  } catch { /* none */ }
+  return null;
+}
+
+/** Fresh rations onto people's sheets: one stack each, named after what was found. `[{ id, count }]` → the new items, by person. */
+function giveRations(ref, pairs, name) {
+  const a = archiveLink(ref.ref);
+  const made = a
+    ? tavern.calls.many('archives.import', pairs.map((p) => [a, { into: p.id }])).map((ids) => ids?.[0])
+    : pairs.map((p) => tavern.documents.copy([ref.ref], { into: p.id })[0]);
+  const docs = new Map(tavern.documents.getMany(made.filter(Boolean)).filter(Boolean).map((d) => [d.id, d]));
+  const changes = [];
+  const out = {};
+  pairs.forEach((p, i) => {
+    const d = docs.get(made[i]);
+    if (!d) return;
+    out[p.id] = d.id;
+    const change = { ...(name ? { name } : {}), ...(d.data && 'quantity' in d.data ? { data: { quantity: p.count } } : {}) };
+    if (Object.keys(change).length) changes.push({ id: d.id, change });
+  });
+  if (changes.length) tavern.documents.updateMany(changes);
+  return out;
+}
+const rationName = (wild, P, state) => (wild.nameRations && P.ration ? `${P.ration.name}: ${state.quarry?.name ?? state.find?.text ?? ''}`.replace(/: $/, '').slice(0, 100) : '');
+/** Delete a hunt's encounter document, if it's still there. */
+function dropEncounter(state) {
+  if (!state?.quarry?.encounterId) return;
+  try { tavern.documents.delete(state.quarry.encounterId); } catch { /* gone already */ }
+}
+
+const WILD_OPS = {
+  suggest(ctx, party, now, wild) {
+    if (now) return { error: now.stage === 'suggested' ? 'A suggestion is already waiting for the GM.' : 'The party is already busy.' };
+    if (!wild.suggest && !isGm(ctx)) return { error: 'Only the GM starts these.' };
+    const pursuit = String(ctx.args.pursuit ?? '');
+    if (!(pursuit in PURSUITS) || !wild.pursuits[pursuit].enabled) return { error: 'Not on offer.' };
+    tavern.chat.card({ title: PURSUITS[pursuit], subtitle: party.name, rows: [{ label: '', value: `${ctx.user.name} suggests the party ${PURSUIT_VERBS[pursuit]}. The GM takes it up on the party's Activities tab.` }] });
+    return { state: newSuggestion({ pursuit, by: ctx.user }) };
+  },
+  start(ctx, party, now, wild, hb) {
+    if (!isGm(ctx)) return { error: 'Only the GM starts it.' };
+    if (now && now.stage !== 'suggested') return { error: 'This party is already doing something: end it first.' };
+    const pursuit = String(ctx.args.pursuit ?? now?.pursuit ?? '');
+    if (!(pursuit in PURSUITS) || !wild.pursuits[pursuit].enabled) return { error: 'Not on offer.' };
+    const { people, gear } = wildPeople(party, hb, pursuit, !!ctx.args.day);
+    if (!people.length) return { error: 'The party has no members.' };
+    const state = newWild({ pursuit, people, day: ctx.args.day, table: ctx.args.table, gear }, wild);
+    const best = bestChance(people).map((id) => personIn(state, id)).filter(Boolean);
+    const P = wild.pursuits[pursuit];
+    const where = P.tables.length > 1 ? P.tables[state.table]?.label : '';
+    tavern.chat.card({
+      title: PURSUITS[pursuit], subtitle: [party.name, where].filter(Boolean).join(' · '),
+      rows: [
+        ...(state.day ? [{ label: 'A whole day', value: `Without travelling: ${signed(wild.dayBonus)}` }] : []),
+        ...(best.length ? [{ label: 'Best chance', value: `${best.map((p) => p.name).join(', ')} (${best[0].check.label} ${best[0].check.show})` }] : []),
+        ...(gear && !gear.length ? [{ label: '', value: `No one carries ${P.gear.map((g) => g.name).join(' or ')}.`, tone: 'warning' }] : []),
+      ],
+    });
+    return { state };
+  },
+  conditions(ctx, party, now, wild, hb) {
+    if (!isGm(ctx)) return { error: 'Only the GM sets the conditions.' };
+    if (now.stage !== 'check' || now.check) return { error: 'The check is made.' };
+    const tables = wild.pursuits[now.pursuit].tables;
+    if (ctx.args.table !== undefined && tables[Math.trunc(Number(ctx.args.table))]) now.table = Math.trunc(Number(ctx.args.table));
+    if (ctx.args.day !== undefined && !!ctx.args.day !== now.day) {
+      now.day = !!ctx.args.day;
+      Object.assign(now, wildPeople(party, hb, now.pursuit, now.day));
+    }
+    return { state: now };
+  },
+  refresh(ctx, party, now, wild, hb) {
+    if (now.stage !== 'check' || now.check) return { error: 'The check is made.' };
+    Object.assign(now, wildPeople(party, hb, now.pursuit, now.day));
+    return { state: now };
+  },
+  check(ctx, party, now, wild, hb) {
+    if (now.stage !== 'check' || now.check) return { error: 'The check is made.' };
+    const best = bestChance(now.people);
+    const p = personIn(now, ctx.args.person ?? best[0]);
+    if (!p) return { error: 'Not one of the party.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours to roll for.` };
+    if (!isGm(ctx) && !best.includes(p.id)) return { error: `${nameOfPerson(now, best[0])} has the best chance: the roll is theirs.` };
+    const P = wild.pursuits[now.pursuit];
+    const plan = wildPlan(p, actorOfPerson(p), P.check.kind === 'score' ? [] : heldAll(p.id), P.check, now.day ? wild.dayBonus : 0, hb.checkRules);
+    if (plan.error) return plan;
+    let out = { ok: false, text: 'Failure' };
+    rolledCard({ title: `${PURSUITS[now.pursuit]}: ${plan.label}`, subtitle: [p.name, plan.detail, now.day ? 'a whole day' : ''].filter(Boolean).join(' · ') }, [{ formula: plan.formula, label: plan.label }], ([r]) => {
+      out = plan.judge(r.total);
+      return { tone: out.ok ? 'success' : 'danger', rows: [verdictRow(out), { label: '', value: out.ok ? { fishing: 'The party has caught something.', foraging: 'The party has found something to eat.', hunting: 'The party has crept up on game.' }[now.pursuit] : 'Nothing to show for it.' }] };
+    }, speakAs(p));
+    now.check = { by: p.id, ok: !!out.ok, text: out.text };
+    now.stage = out.ok ? 'find' : 'done';
+    return { state: now };
+  },
+  find(ctx, party, now, wild) {
+    if (!isGm(ctx)) return { error: 'Only the GM says what was found.' };
+    if (now.stage !== 'find' || now.find) return { error: 'Not now.' };
+    const P = wild.pursuits[now.pursuit];
+    let found;
+    if (ctx.args.text !== undefined) {
+      const line = String(ctx.args.text ?? '').trim().slice(0, 200);
+      if (!line) return { error: 'Say what was found.' };
+      found = { text: line, line, from: '', link: null, count: null, countFormula: '', tags: [] };
+    } else {
+      const t = P.tables[now.table] ?? P.tables[0];
+      if (!t) return { error: 'No table is linked (Home Brew ▸ Activities ▸ Wilderness): type what was found.' };
+      let r;
+      try { r = tavern.tables.roll(t.ref); } catch (e) { return { error: `Couldn't roll ${t.name}: ${e?.message ?? e}` }; }
+      found = findOf(r?.lines);
+      if (!found) return { error: 'The roll was hidden, or came up empty: type what was found.' };
+    }
+    // A creature: a hunt's quarry, or a fish that fights. Linked on the line, or (hunting) named by it: "Boar (1d6)".
+    let quarry = null;
+    if (found.link && ACTOR_TYPES.has(found.link.type)) quarry = { name: found.link.name, link: found.link.id, count: found.count ?? 1, countFormula: found.countFormula };
+    else if (now.pursuit === 'hunting' && !found.link) {
+      const q = quarryText(found.line) ?? { name: found.text, count: '1' };
+      let count = Number(q.count);
+      if (!Number.isFinite(count)) { try { count = tavern.rolls.evaluate(q.count).total; } catch { count = 1; } }
+      const c = creatureNamed(q.name);
+      quarry = { name: c?.name ?? q.name, link: c?.link ?? '', count: Math.max(1, Math.trunc(count) || 1), countFormula: /d/i.test(q.count) ? q.count : '' };
+      found.text = quarry.name;
+    }
+    if (quarry) {
+      quarry.size = 'medium';
+      if (quarry.link) {
+        try {
+          const a = archiveLink(quarry.link);
+          const doc = a ? tavern.archives.get(a) : tavern.documents.get(quarry.link);
+          if (doc?.data?.size in QUARRY_SIZES) quarry.size = doc.data.size;
+          quarry.hp = String(doc?.data?.hpDice || doc?.data?.hp?.max || '');
+        } catch { /* its size stays the GM's to set */ }
+        // The fight: an encounter the GM drags onto a map (TM ADR 0089), with the number that came up.
+        try {
+          quarry.encounterName = `${PURSUITS[now.pursuit]}: ${quarry.count} × ${quarry.name}`.slice(0, 100);
+          quarry.encounterId = tavern.documents.create({ type: 'core.encounter', name: quarry.encounterName, data: { entries: [{ id: `quarry-${Date.now().toString(36)}`, actorId: quarry.link, count: String(quarry.count), loadouts: [] }], hidden: false } });
+        } catch (e) { quarry.problem = String(e?.message ?? e); }
+      } else quarry.problem = `No creature called ${quarry.name} was found: make its encounter by hand.`;
+      const drag = quarry.encounterId ? ` The GM drags **${quarry.encounterName}** from Encounters onto the map.` : '';
+      if (now.pursuit === 'hunting') {
+        rolledCard(
+          { title: `${quarry.count} × ${quarry.name}`, subtitle: `${party.name} · ${PURSUITS.hunting}`, rows: footerRows([`${wild.distanceDice} × ${wild.distanceUnit}′`, quarry.countFormula ? `Number ${quarry.countFormula}` : '']) },
+          [{ formula: `${wild.distanceDice} * ${wild.distanceUnit}`, label: 'Distance (feet)' }],
+          ([r]) => {
+            quarry.distance = r.total;
+            return {
+              rows: [{ label: 'Distance', value: feet(r.total) }, { label: '', value: 'The party has crept up on them, and has surprise.' }],
+              text: `Place on the party: the quarry is at its edge. @aoetemplate[circle]{Distance to the quarry}(radius: ${Math.max(1, Math.round(r.total))})${drag}`,
+            };
+          },
+        );
+      } else tavern.chat.card({ title: `${quarry.count} × ${quarry.name}`, subtitle: `${party.name} · ${PURSUITS[now.pursuit]}`, text: `A fight, as any other.${drag}` });
+    }
+    now.find = { text: found.text, from: found.from, yield: quarry ? '' : tagYield(found.tags) ?? P.yield };
+    now.quarry = quarry;
+    return { state: now };
+  },
+  refind(ctx, party, now) {
+    if (!isGm(ctx)) return { error: 'Only the GM says what was found.' };
+    if (now.stage !== 'find' || !now.find) return { error: 'Not now.' };
+    dropEncounter(now);
+    now.find = null;
+    now.quarry = null;
+    return { state: now };
+  },
+  yield(ctx, party, now, wild) {
+    if (!isGm(ctx)) return { error: 'Only the GM settles the yield.' };
+    if (now.stage !== 'find' || !now.find) return { error: 'Not now.' };
+    const what = now.quarry?.name ?? now.find.text;
+    let total = 0;
+    let how = '';
+    if (now.quarry) {
+      const hp = Math.trunc(Number(ctx.args.hp));
+      if (!(hp >= 0 && hp <= 100000)) return { error: 'Give the Hit Points of the animals killed.' };
+      const size = ctx.args.size in QUARRY_SIZES ? ctx.args.size : now.quarry.size;
+      total = quarryRations(wild, size, hp);
+      how = `${hp} HP killed × ${wild.perHp[size]} (${QUARRY_SIZES[size]})`;
+      tavern.chat.card({ title: `${PURSUITS[now.pursuit]}: ${what}`, subtitle: party.name, rows: [{ label: 'Fresh rations', value: String(total), tone: total ? 'success' : undefined }, { label: '', value: how }] });
+    } else {
+      const formula = diceText(ctx.args.formula ?? now.find.yield, '');
+      if (!formula) return { error: 'Give the yield: a number, or dice (2d6).' };
+      how = formula;
+      if (/^\d+$/.test(formula)) {
+        total = Number(formula);
+        tavern.chat.card({ title: `${PURSUITS[now.pursuit]}: ${what}`, subtitle: party.name, rows: [{ label: 'Fresh rations', value: String(total), tone: total ? 'success' : undefined }] });
+      } else {
+        rolledCard({ title: `${PURSUITS[now.pursuit]}: ${what}`, subtitle: party.name }, [{ formula, label: 'Fresh rations' }], ([r]) => {
+          total = Math.max(0, Math.trunc(r.total));
+          return { tone: total ? 'success' : undefined, rows: [{ label: 'Fresh rations', value: String(total), tone: total ? 'success' : undefined }] };
+        });
+      }
+    }
+    now.rations = { total, left: total, given: {}, items: {}, how };
+    now.stage = 'share';
+    return { state: now };
+  },
+  take(ctx, party, now, wild) {
+    if (now.stage !== 'share' || !now.rations) return { error: 'There are no rations to take.' };
+    const p = personIn(now, ctx.args.person);
+    if (!p) return { error: 'Not one of the party.' };
+    if (!mayAct(ctx, p)) return { error: `${p.name} isn't yours.` };
+    const n = Math.trunc(Number(ctx.args.count));
+    if (!(n >= 1)) return { error: 'Take at least one.' };
+    if (n > now.rations.left) return { error: `Only ${now.rations.left} left.` };
+    const P = wild.pursuits[now.pursuit];
+    if (!P.ration) return { error: 'No Fresh ration item is linked (Home Brew ▸ Activities ▸ Wilderness).' };
+    // More onto the stack they took before, if it's still theirs; else a new one.
+    const had = now.rations.items[p.id];
+    let added = false;
+    if (had) { try { tavern.documents.update(had, [{ op: 'inc', path: 'quantity', by: n }]); added = true; } catch { added = false; } }
+    if (!added) {
+      try { Object.assign(now.rations.items, giveRations(P.ration, [{ id: p.id, count: n }], rationName(wild, P, now))); } catch (e) { return { error: `Couldn't give ${p.name} rations: ${e?.message ?? e}` }; }
+    }
+    now.rations.left -= n;
+    now.rations.given[p.id] = (now.rations.given[p.id] ?? 0) + n;
+    return { state: now };
+  },
+  split(ctx, party, now, wild) {
+    if (!isGm(ctx)) return { error: 'Only the GM shares them out.' };
+    if (now.stage !== 'share' || !now.rations?.left) return { error: 'There are no rations left.' };
+    const P = wild.pursuits[now.pursuit];
+    if (!P.ration) return { error: 'No Fresh ration item is linked (Home Brew ▸ Activities ▸ Wilderness).' };
+    const shares = shareEvenly(now.rations.left, now.people.map((p) => p.id));
+    const more = Object.entries(shares).filter(([id]) => now.rations.items[id]);
+    const fresh = Object.entries(shares).filter(([id]) => !now.rations.items[id]).map(([id, count]) => ({ id, count }));
+    try {
+      if (more.length) tavern.documents.updateMany(more.map(([id, count]) => ({ id: now.rations.items[id], change: [{ op: 'inc', path: 'quantity', by: count }] })));
+      if (fresh.length) Object.assign(now.rations.items, giveRations(P.ration, fresh, rationName(wild, P, now)));
+    } catch (e) { return { error: `Couldn't share them out: ${e?.message ?? e}` }; }
+    for (const [id, count] of Object.entries(shares)) now.rations.given[id] = (now.rations.given[id] ?? 0) + count;
+    now.rations.left = 0;
+    tavern.chat.card({ title: 'Fresh rations shared out', subtitle: party.name, rows: now.people.filter((p) => now.rations.given[p.id]).map((p) => ({ label: p.name, value: String(now.rations.given[p.id]) })) });
+    return { state: now };
+  },
+  end(ctx, party, now) {
+    const own = now.stage === 'suggested' && now.by?.id === ctx.user.id;
+    if (!isGm(ctx) && !own) return { error: 'Only the GM ends it.' };
+    dropEncounter(now);
+    return { state: null };
+  },
+};
+
+tavern.actions.register('wild', (ctx) => {
+  const party = partyFrom(ctx);
+  if (!party) return { error: 'Open this from a party.' };
+  const hb = homebrew();
+  const wild = hb.activities.wilderness;
+  if (!wild.enabled) return { error: 'Wilderness is switched off (Home Brew ▸ Activities).' };
+  const op = WILD_OPS[ctx.args.op];
+  if (!op) return { error: 'No such step.' };
+  const now = campOf(party.id);
+  if (now && now.kind !== 'wilderness') return { error: 'This party is already doing something: end it first.' };
+  if (!now && !['suggest', 'start'].includes(ctx.args.op)) return { error: 'Nothing is under way.' };
+  const r = op(ctx, party, now, wild, hb);
+  if (r.error) return r;
+  saveCamp(party.id, r.state);
   return { ok: true };
 });
 

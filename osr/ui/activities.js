@@ -1,15 +1,17 @@
 // The party sheet's Activities tab: a sub-tab for each activity switched on in Home Brew ▸
-// Activities (shared/activities.js). Camping is the first. What's under way is in the store's
-// `activities` area, by the party's id; every change is the rules' `camp` action, which checks who
-// may move whom. This page shows it, lets each player drag their characters onto tasks, and gives
+// Activities (shared/activities.js). Camping is the first; Wilderness (fishing, foraging, hunting)
+// is drawn by wilderness.js. What's under way is in the store's `activities` area, by the party's
+// id (one thing at a time, told apart by `kind`); every change is a rules action (`camp`, `wild`),
+// which checks who may move whom. This page shows it, lets each player drag their characters onto tasks, and gives
 // the GM the conditions and the buttons that move the camp on.
 //
 // The party and its actors come from party.js (`window.osrParty`, and the `osr-party` event).
 import { homebrewOf } from '../shared/magic.js';
 import {
   ACTIVITIES, CAMP_STAGES, STAGE_ORDER, SETUP_TASKS, CAMP_TASKS, SEASONS, DIFFICULTIES, BEDDING_KINDS, firewoodOf, beddingOf, sleepDifficulty, sleepCheck, bedRoom,
-  restHealing, REST_DAYS_MAX,
+  restHealing, REST_DAYS_MAX, PURSUITS,
 } from '../shared/activities.js';
+import { wildernessView, wireWilderness } from './wilderness.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,17 +23,20 @@ const opts = (src, value) => Object.entries(src).map(([k, l]) => `<option value=
 // `bedrest`: the store's `recovery` area (GM only): those kept on bedrest, by party.
 const S = { hb: homebrewOf(null), all: {}, viewer: null, sub: 'camping', mine: {}, minesFor: '', busy: false, offers: {}, rest: { days: 1, wake: '', bed: new Set() }, bedrest: {} };
 const party = () => window.osrParty?.party ?? null;
-const camp = () => (party() ? S.all?.[party().id] ?? null : null);
+/** What the party is doing now, whichever activity it is; `camp()`: only a camp. */
+const activity = () => (party() ? S.all?.[party().id] ?? null : null);
+const camp = () => { const a = activity(); return a && (a.kind ?? 'camping') === 'camping' ? a : null; };
+const wild = () => { const a = activity(); return a?.kind === 'wilderness' ? a : null; };
 const isGm = () => S.viewer?.role === 'gm';
 const mine = (p) => isGm() || !!p?.owners?.includes(S.viewer?.id);
 const nameOf = (c, id) => c.people.find((p) => p.id === id)?.name ?? '?';
 const say = (t) => { const s = $('status'); if (s) s.textContent = t; };
 
-async function run(op, args = {}) {
+async function run(op, args = {}, action = 'camp') {
   if (S.busy) return;
   S.busy = true;
   try {
-    const r = await tavern.actions.run('camp', { op, ...args, ...(party() ? { partyId: party().id } : {}) });
+    const r = await tavern.actions.run(action, { op, ...args, ...(party() ? { partyId: party().id } : {}) });
     if (r?.error) say(r.error); else say('');
     S.busy = false;
     return r;
@@ -64,6 +69,7 @@ function zones(c, tasks, assigned, locked) {
 
 function startView() {
   const cg = S.hb.activities.camping;
+  if (wild()) return `<p class="muted">The party is ${esc(wild().stage === 'suggested' ? 'waiting on a suggestion' : PURSUITS[wild().pursuit]?.toLowerCase() ?? 'busy')} (Wilderness). One thing at a time.</p>`;
   if (!isGm()) return '<p class="muted">The party isn\'t camping. The GM starts camp here.</p>';
   return `<div class="act-panel"><h2>Make camp</h2><p class="note">Set the conditions, then start: everyone in the party (members and their retainers) can then be given tasks.</p>
     <div class="row"><label>Season <select id="act-season">${opts(SEASONS, 'autumn')}</select></label>
@@ -292,10 +298,24 @@ function render() {
   if (!root || !party()) return;
   const on = ACTIVITIES.filter((a) => S.hb.activities[a.key]?.enabled && (!a.gm || isGm()));
   if (!on.length) { root.innerHTML = '<p class="muted">No activities are switched on (Home Brew ▸ Activities).</p>'; return; }
+  // Something new under way: its tab comes to the front, once (the GM starts fishing, everyone sees it).
+  const now = activity();
+  const mark = now ? `${now.kind ?? 'camping'}:${now.started ?? ''}` : '';
+  if (mark && mark !== S.seen && on.some((a) => a.key === (now.kind ?? 'camping'))) S.sub = now.kind ?? 'camping';
+  S.seen = mark;
   if (!on.some((a) => a.key === S.sub)) S.sub = on[0].key;
-  const views = { camping: campingView, recovery: recoveryView };
+  const views = { camping: campingView, wilderness: () => wildernessView(wildContext()), recovery: recoveryView };
   root.innerHTML = `<nav class="act-tabs">${on.map((a) => `<button type="button" data-sub="${a.key}" aria-selected="${a.key === S.sub}">${esc(a.label)}</button>`).join('')}</nav>${views[S.sub]()}`;
 }
+
+// ---- wilderness (wilderness.js; the rules' `wild` action)
+function wildContext() {
+  return {
+    wild: S.hb.activities.wilderness, state: wild(), busy: camp() ? 'camping' : '', isGm: isGm(), mine, userId: S.viewer?.id ?? '',
+    run: (op, args) => run(op, args, 'wild'), redraw: render,
+  };
+}
+wireWilderness(wildContext);
 
 // ---- recovery (the GM's; the rules' `recover` action)
 async function runRecover(op, args = {}) {

@@ -25,6 +25,11 @@
         color: var(--wr-text-dim); background: transparent; border: 1px solid color-mix(in srgb, var(--wr-border) 60%, transparent); border-radius: 3px; }
       body.wr-settings section.tab .hb-reset:hover { color: var(--wr-gold-bright); border-color: var(--wr-gold); }
       body.wr-settings .sidebar-field > label { display: block; color: var(--wr-gold); margin-bottom: .25rem; }
+      /* Modals: this frame is as tall as the page, so vh and centring mean nothing here. lib.js's
+         modal() anchors the window at the click that opened it; heights are capped in fixed units. */
+      body.wr-settings .wr-modal.is-anchored { position: absolute; inset: 0 0 auto 0; align-items: flex-start; }
+      body.wr-settings .wr-modal-box { max-height: 34rem; }
+      body.wr-settings .wr-modal .table-pick .lookup-list { max-height: 24rem; }
       .hb-head { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
       .hb-title { margin: 0; font-size: 1.1rem; color: var(--wr-gold-bright); }
       .wr-homebrew .hb-row, .wr-homebrew .hb-score-row { display: flex; gap: .4rem; align-items: center; margin: .2rem 0; }

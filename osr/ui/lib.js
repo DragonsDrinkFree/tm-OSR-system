@@ -167,6 +167,12 @@ export function inputValue(el) {
 }
 
 // ---- an in-page modal (small windows: spell lookup, learned spells) ----
+// Where the last click or tap landed, in page coordinates: a settings page's frame is as tall as
+// its content (ADR 0110) and the app scrolls it, so centring in the frame can put a modal far
+// off screen. There the modal opens beside the click that opened it.
+let lastPointerY = null;
+document.addEventListener('pointerdown', (e) => { lastPointerY = e.pageY; }, true);
+
 export function modal({ title, body, onAction, onRender, className = '' }) {
   close();
   const wrap = document.createElement('div');
@@ -177,6 +183,18 @@ export function modal({ title, body, onAction, onRender, className = '' }) {
   const box = wrap.querySelector('.wr-modal-body');
   const render = () => { box.innerHTML = body(); loadPictures(box); onRender?.(box); };
   render();
+  if (document.body.classList.contains('wr-settings')) {
+    // Anchor the window just above the click, kept inside the frame.
+    wrap.classList.add('is-anchored');
+    const panel = wrap.querySelector('.wr-modal-box');
+    const page = document.documentElement.scrollHeight;
+    wrap.style.height = `${page}px`;
+    const y = lastPointerY ?? window.scrollY + 16;
+    // Room for the window at its largest: search results arrive after it opens and grow it.
+    const tallest = Math.max(panel.offsetHeight, parseFloat(getComputedStyle(panel).maxHeight) || 0);
+    const room = page - tallest - 8;
+    panel.style.marginTop = `${Math.max(8, Math.min(y - 48, room))}px`;
+  }
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap || e.target.closest('[data-modal-close]')) return close();
     const t = e.target.closest('[data-action]');
